@@ -113,6 +113,7 @@ it("updates the signed-in admin in AuthContext and the profile cache after editi
     full_name: "Admin Mới",
     email: "admin.new@st.utc2.edu.vn",
     must_change_password: false,
+    student_code: null
   });
 });
 

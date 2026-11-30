@@ -111,6 +111,7 @@ entity "submission\n(Bài nộp)" as e_submission {
   * passed_count : int
   * submitted_datetime : timestamptz
   judge_tokens : json
+  result_marker : varchar(64)
   testcase_results : json
   grading_claimed_at : timestamptz
 }

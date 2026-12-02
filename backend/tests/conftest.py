@@ -21,9 +21,9 @@ if _root_env.exists():
 
     load_dotenv(_root_env, override=False)
 
-# Fallback nếu vẫn None (an toàn cho test).
-if not os.getenv("JWT_SECRET_KEY"):
-    os.environ["JWT_SECRET_KEY"] = "test-secret-key-for-pytest"
+# Test luôn dùng secret riêng, không dùng secret thật trong .env (có thể ngắn hơn mức
+# validate_jwt_secret yêu cầu, và không nên dùng secret thật để ký token test).
+os.environ["JWT_SECRET_KEY"] = "test-secret-key-for-pytest-at-least-32-chars"
 
 # Phần đầu sheet giống file "DS lớp học phần" thật của phòng đào tạo (hàng 1-10)
 CLASS_LIST_PREAMBLE = [

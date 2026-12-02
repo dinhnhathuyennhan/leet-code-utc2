@@ -9,8 +9,20 @@ from app.core.exceptions import TokenError
 JWT_SECRET_KEY = os.getenv("JWT_SECRET_KEY")
 
 JWT_ALGORITHM = "HS256"
+# HS256 cần khoá ít nhất 256 bit; secret ngắn có thể bị dò offline từ một token bất kỳ
+JWT_SECRET_MIN_LENGTH = 32
 ACCESS_TOKEN_EXPIRE_MINUTES = 15
 REFRESH_TOKEN_EXPIRE_DAYS = 7
+
+
+def validate_jwt_secret() -> None:
+    """Dừng khởi động nếu ``JWT_SECRET_KEY`` thiếu hoặc ngắn hơn ``JWT_SECRET_MIN_LENGTH``."""
+    secret = (JWT_SECRET_KEY or "").strip()
+    if len(secret) < JWT_SECRET_MIN_LENGTH:
+        raise RuntimeError(
+            f"JWT_SECRET_KEY phải dài ít nhất {JWT_SECRET_MIN_LENGTH} ký tự ngẫu nhiên. Sinh mới bằng: "
+            "python -c \"import secrets; print(secrets.token_urlsafe(48))\""
+        )
 
 
 def create_access_token(

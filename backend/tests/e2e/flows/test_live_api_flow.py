@@ -33,7 +33,7 @@ if _root_env.exists():
 
     load_dotenv(_root_env, override=False)
 if not os.getenv("JWT_SECRET_KEY"):
-    os.environ["JWT_SECRET_KEY"] = "test-secret-key-for-pytest"
+    os.environ["JWT_SECRET_KEY"] = "test-secret-key-for-pytest-at-least-32-chars"
 
 from fastapi.testclient import TestClient  # noqa: E402
 from sqlalchemy.pool import StaticPool  # noqa: E402

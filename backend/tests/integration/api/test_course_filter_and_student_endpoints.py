@@ -24,7 +24,7 @@ if _root_env.exists():
 
 # Fallback nếu JWT_SECRET_KEY vẫn None (an toàn cho test)
 if not os.getenv("JWT_SECRET_KEY"):
-    os.environ["JWT_SECRET_KEY"] = "test-secret-key-for-pytest"
+    os.environ["JWT_SECRET_KEY"] = "test-secret-key-for-pytest-at-least-32-chars"
 
 import pytest  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402

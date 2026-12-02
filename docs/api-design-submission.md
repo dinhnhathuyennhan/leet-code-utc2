@@ -33,9 +33,8 @@ Mỗi bài có `judge_kind` gom status thành 4 nhóm: `accepted`, `pending`, `c
 | `graded` | status `accepted` |
 | `error` | status `compile_error` |
 | `needs_grading` | Chưa có `manual_score` và `judge_kind` khác `accepted` |
-| `late_appeal`, `similarity` | Luôn rỗng (chưa có dữ liệu riêng) |
 
-**Response 200 OK**: `PendingSubmissionListResponse` gồm `items`, `total`, `counts`. `counts` được tính sau khi giới hạn theo quyền, các query `course`/`lesson_id`/`problem_id` và `search`, nhưng trước khi áp dụng `filter`. Các key: `all`, `graded`, `ungraded`, `pending`, `wrong_answer`, `compile_error`, `needs_grading`, `error`, `late_appeal`, `similarity` (hai key cuối hiện luôn bằng 0).
+**Response 200 OK**: `PendingSubmissionListResponse` gồm `items`, `total`, `counts`. `counts` được tính sau khi giới hạn theo quyền, các query `course`/`lesson_id`/`problem_id` và `search`, nhưng trước khi áp dụng `filter`. Các key: `all`, `graded`, `ungraded`, `pending`, `wrong_answer`, `compile_error`, `needs_grading`, `error`.
 
 **Response lỗi**: 403 người gọi không phải Teacher (kể cả Admin); 422 query sai kiểu hoặc limit ngoài giới hạn.
 
@@ -107,4 +106,4 @@ Backend gửi testcase lên Judge0 theo lô `GRADING_CHUNK_SIZE` (mặc định 
 
 ## Chưa triển khai
 
-Assignment grade/publish, phát hiện trùng lặp (`similarity`) và phúc khảo (`late_appeal`) chưa có dữ liệu riêng.
+Assignment grade/publish và phúc khảo chưa có. Nhóm đã bỏ chức năng phát hiện đạo văn (trước đây chỉ hiển thị số liệu giả) khỏi phạm vi đồ án.

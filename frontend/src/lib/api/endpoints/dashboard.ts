@@ -49,8 +49,6 @@ export async function getPendingSubmissions(params: PendingSubmissionParams): Pr
         graded: counts.graded ?? 0,
         ungraded: counts.ungraded ?? 0,
         needs_grading: counts.needs_grading ?? 0,
-        late_appeal: counts.late_appeal ?? 0,
-        similarity: counts.similarity ?? 0,
         error: counts.error ?? 0,
       },
     };

@@ -89,19 +89,13 @@ def export_course_grades(session: Session, course_id: str, current_user: User) -
 
     for index, row in enumerate(rows, start=1):
         values: list[object] = [index, _excel_text(row["student_code"] or ""), _excel_text(row["full_name"]), _excel_text(row["class_id"] or "")]
-        session_totals: list[float] = []
+        # Điểm buổi/điểm tổng lấy nguyên từ grade_service (cùng số với bảng điểm trên web).
         for lesson in lessons:
-            scores = row["session_scores"][str(lesson.lesson_id)]
-            numeric_scores = []
-            for score in scores:
-                value = score["value"]
-                numeric = float(value) if value is not None else 0.0
-                numeric_scores.append(numeric)
-                values.append(round(numeric, 1))
-            total = round(sum(numeric_scores) / len(numeric_scores), 1) if numeric_scores else 0.0
-            session_totals.append(total)
-            values.append(total)
-        values.append(round(sum(session_totals) / len(session_totals), 1) if session_totals else 0.0)
+            key = str(lesson.lesson_id)
+            for score in row["session_scores"][key]:
+                values.append(round(float(score["value"] or 0.0), 1))
+            values.append(row["session_totals"][key])
+        values.append(row["overall_score"])
         sheet.append(values)
 
     sheet.freeze_panes = "A2"

@@ -79,11 +79,9 @@ class LessonDuplicateRequest(BaseModel):
 
 class LessonStatsResponse(BaseModel):
     submission_rate: float
+    # Số sinh viên đạt điểm tối đa ở mọi bài của buổi
     completed_students: int
     avg_score: float
-    score_diff: str
-    ast_cases: int
-    ast_similarity: str
 
 
 class LessonAlertResponse(BaseModel):

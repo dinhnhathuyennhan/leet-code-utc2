@@ -1,4 +1,4 @@
-import { CheckSquare, Cpu, Star } from "lucide-react";
+import { CheckSquare, Star } from "lucide-react";
 import type { ReactNode } from "react";
 import type { SessionDetailData } from "@/lib/types/course";
 
@@ -22,12 +22,12 @@ export function SessionStats({ stats, total_students, submitted_students }: Prop
   const hasScores = submitted_students > 0 && stats.avg_score != null;
 
   return (
-    <div className="grid gap-5 md:grid-cols-3">
+    <div className="grid gap-5 md:grid-cols-2">
       <StatCard
         title="Tỉ lệ nộp bài"
         value={`${stats.submission_rate}%`}
         icon={<CheckSquare className="size-4" />}
-        note={`${stats.completed_students}/${total_students} SV hoàn thành`}
+        note={`${stats.completed_students}/${total_students} SV đạt điểm tối đa mọi bài`}
         tone="bg-indigo-100 text-indigo-700 dark:bg-indigo-500/20 dark:text-indigo-300"
       />
       <StatCard
@@ -39,15 +39,8 @@ export function SessionStats({ stats, total_students, submitted_students }: Prop
           </>
         }
         icon={<Star className="size-4 fill-amber-500 text-amber-500" />}
-        note={hasScores ? stats.score_diff : "Chưa có bài nộp để tính điểm"}
+        note={hasScores ? "Trung bình điểm các bài đã nộp" : "Chưa có bài nộp để tính điểm"}
         tone="bg-amber-100 text-amber-700 dark:bg-amber-500/20"
-      />
-      <StatCard
-        title="Nghi vấn AST"
-        value={`${stats.ast_cases} cặp sinh viên`}
-        icon={<Cpu className="size-4" />}
-        note={stats.ast_similarity}
-        tone="bg-orange-100 text-orange-700 dark:bg-orange-500/20 dark:text-orange-300"
       />
     </div>
   );

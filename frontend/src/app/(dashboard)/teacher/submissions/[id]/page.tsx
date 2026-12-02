@@ -21,16 +21,8 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { getSubmissionDetail, regradeSubmission, updateSubmission } from "@/lib/api/endpoints/dashboard";
 import type { SubmissionDetail } from "@/lib/types/dashboard";
+import { safeReturnTo } from "@/lib/helpers/safe-return-to";
 import { testcaseVerdict } from "@/lib/helpers/submission-status";
-
-/**
- * Giữ lại `returnTo` khi đó là đường dẫn nội bộ (`/...`), bỏ qua mọi URL tuyệt đối
- * hoặc `//host` để link "Quay lại" không điều hướng người dùng ra ngoài hệ thống.
- */
-function safeReturnTo(value: string | null): string | null {
-  if (!value || !value.startsWith("/") || value.startsWith("//")) return null;
-  return value;
-}
 
 export default function SubmissionDetailPage() {
   const { id } = useParams<{ id: string }>();

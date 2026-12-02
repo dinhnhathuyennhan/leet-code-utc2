@@ -4,7 +4,7 @@ from sqlalchemy import update
 from sqlmodel import Session, select, func
 
 from app.core.exceptions import AppError, ConflictError, NotFoundError, InvalidFormatError, ForbiddenError
-from app.core.security.passwords import hash_password
+from app.core.security.passwords import hash_password, temporary_password_for
 from app.core.dependencies import Role
 from sqlalchemy.exc import IntegrityError
 
@@ -54,8 +54,10 @@ def create_teacher(session: Session, data: CreateTeacherRequest) -> User:
     teacher = User(
         full_name=data.full_name,
         email=data.email,
-        # Default password = email; teacher bắt buộc đổi mật khẩu lần đầu đăng nhập
-        hashed_password=hash_password(data.email),
+        # Mật khẩu tạm (email); bắt buộc đổi mật khẩu lần đầu đăng nhập
+        hashed_password=hash_password(
+            temporary_password_for(Role.TEACHER, student_code=None, email=data.email)
+        ),
         must_change_password=True,
         avt_link=data.avt_link,
         role_id=Role.TEACHER,  # 1: admin, 2: teacher, 3: student
@@ -85,8 +87,12 @@ def create_student(session: Session, data: CreateStudentRequest) -> User:
         student_code=data.student_code,
         full_name=data.full_name,
         email=data.email,
-        # Default password = student_code (MSSV)
-        hashed_password=hash_password(data.student_code),
+        # Mật khẩu tạm (MSSV); bắt buộc đổi mật khẩu lần đầu đăng nhập
+        hashed_password=hash_password(
+            temporary_password_for(
+                Role.STUDENT, student_code=data.student_code, email=data.email
+            )
+        ),
         must_change_password=True,
         avt_link=data.avt_link,
         role_id=Role.STUDENT,  # 1: admin, 2: teacher, 3: student
@@ -171,14 +177,15 @@ def _temporary_password_for(user: User) -> str:
     - TEACHER, ADMIN: email.
     - Vai trò khác: không cho reset (whitelist, tránh role lạ rơi vào nhánh sai).
     """
+    password = temporary_password_for(
+        user.role_id, student_code=user.student_code, email=user.email
+    )
+    if password is not None:
+        return password
     if user.role_id == Role.STUDENT:
-        if user.student_code is None:
-            raise NotAllowedToResetError(
-                "Tài khoản sinh viên chưa có mã sinh viên để tạo mật khẩu tạm thời"
-            )
-        return user.student_code
-    if user.role_id in (Role.TEACHER, Role.ADMIN):
-        return user.email
+        raise NotAllowedToResetError(
+            "Tài khoản sinh viên chưa có mã sinh viên để tạo mật khẩu tạm thời"
+        )
     raise NotAllowedToResetError(RESET_FORBIDDEN)
 
 

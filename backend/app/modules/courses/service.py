@@ -1,12 +1,13 @@
-import io
-import json
+import logging
 import re
-import zipfile
+from io import BytesIO
+from datetime import timedelta
+from uuid import UUID
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.orm import load_only, selectinload
+from sqlmodel import Session, delete, func, or_, select
+from openpyxl import Workbook
 
-from fastapi import UploadFile
-from sqlmodel import Session, func, or_, select
-
-from app.core.utils.datetime_utils import as_utc, now_utc
 from app.core.exceptions import (
     ConflictError,
     ForbiddenError,
@@ -14,32 +15,23 @@ from app.core.exceptions import (
     NotFoundError,
 )
 from app.core.dependencies import Role
-from app.modules.classrooms.schemas import ClassResponse, ClassStudentResponse
+from app.core.utils.datetime_utils import as_utc, now_utc, today_vn
 from app.modules.courses.schemas import (
-    AddStudentToCourseResponse,
     CourseResponse,
     CourseTermsResponse,
     CreateCourseRequest,
-    GetStudentListResponse,
     StudentDashboardResponse,
     StudentEnrollmentResponse,
     UpdateCourseRequest,
 )
-from app.modules.lessons.schemas import (
-    LessonCreateRequest,
-    LessonDetailResponse,
-    LessonUpdateRequest,
-)
-from app.modules.problems.schemas import ProblemDetailResponse, ProblemUpdateRequest
 from app.modules.courses.access import (
-    get_lesson_in_course,
     get_manageable_course,
-    get_problem_in_lesson,
     get_viewable_course,
 )
+from app.modules.courses import grade_service
 from app.modules.courses.view import build_course_response
 from app.models import (
-    Class,
+    AIReviewUsage,
     Course,
     Enrollment,
     Lesson,
@@ -49,463 +41,79 @@ from app.models import (
     User,
 )
 
+logger = logging.getLogger(__name__)
 
-def _assert_can_copy_problems(
-    session: Session,
-    problem_ids: list[int],
-    current_user: User,
-    target_lesson_id: int | None = None,
-) -> None:
-    """Giáo viên chỉ được dùng/sao chép bài thuộc lớp do chính mình tạo.
 
-    - Admin: được dùng mọi bài.
-    - Bài đã nằm sẵn trong buổi đích (source_lesson_id == target_lesson_id): luôn được.
-    - Bài ở buổi khác: chủ lớp chứa bài đó phải là current_user.
+def _excel_text(value: object) -> object:
+    """Keep text cells safe from Excel formula injection."""
+    if isinstance(value, str) and value.startswith(("=", "+", "-", "@")):
+        return f"'{value}"
+    return value
+
+
+def export_course_grades(session: Session, course_id: str, current_user: User) -> bytes:
+    """Build the teacher/admin grade view as a real XLSX without schema changes.
+
+    Chỉ đọc: Admin xem được mọi lớp, Teacher chỉ lớp của mình (route chặn Student).
     """
-    if not problem_ids or current_user.role_id == Role.ADMIN:
-        return
-
-    rows = session.exec(
-        select(Problem.problem_id, Problem.lesson_id, Course.created_by)
-        .select_from(Problem)
-        .join(Lesson, Lesson.lesson_id == Problem.lesson_id)
-        .join(Course, Course.course_id == Lesson.course_id)
-        .where(Problem.problem_id.in_(problem_ids))
-    ).all()
-
-    if {row[0] for row in rows} != set(problem_ids):
-        raise NotFoundError("Một hoặc nhiều bài tập không tồn tại")
-
-    for _problem_id, source_lesson_id, owner_id in rows:
-        if source_lesson_id == target_lesson_id:
-            continue
-        if owner_id != current_user.user_id:
-            raise ForbiddenError("Bạn không có quyền sao chép bài tập này")
-
-
-def _refresh_assignment_count(session: Session, lesson: Lesson) -> None:
-    """Đếm số bài thật đang có trong buổi rồi ghi vào total_number_assignment."""
-    session.flush()
-    lesson.total_number_assignment = session.exec(
-        select(func.count()).select_from(Problem).where(Problem.lesson_id == lesson.lesson_id)
-    ).one()
-    session.add(lesson)
-
-
-# SỬA: Clone bài tập khi tái sử dụng ở Lesson khác để Submission cũ không bị tính sang buổi mới.
-def _get_lesson_problems(session: Session, problem_ids: list[int], lesson_id: int | None = None) -> list[Problem]:
-    if not problem_ids:
-        return []
-    problem_ids = list(dict.fromkeys(problem_ids))
-    problems = session.exec(select(Problem).where(Problem.problem_id.in_(problem_ids))).all()
-    found_ids = {problem.problem_id for problem in problems}
-    if found_ids != set(problem_ids):
-        raise NotFoundError("Một hoặc nhiều bài tập không tồn tại")
-    if lesson_id is None:
-        return problems
-
-    selected: list[Problem] = []
-    for problem in problems:
-        if problem.lesson_id == lesson_id:
-            selected.append(problem)
-            continue
-
-        cloned_problem = Problem(
-            lesson_id=lesson_id,
-            title=problem.title,
-            description=problem.description,
-            time_limit_seconds=problem.time_limit_seconds,
-            start_format_code=problem.start_format_code,
-            constraints=problem.constraints,
-            level=problem.level,
-            hint=problem.hint,
-            complexity=problem.complexity,
-            start_datetime=problem.start_datetime,
-            end_datetime=problem.end_datetime,
-            total_number_testcase=problem.total_number_testcase,
-            report=problem.report,
-        )
-        session.add(cloned_problem)
-        session.flush()
-        source_testcases = session.exec(select(Testcase).where(Testcase.problem_id == problem.problem_id)).all()
-        for testcase in source_testcases:
-            session.add(Testcase(
-                problem_id=cloned_problem.problem_id,
-                input=testcase.input,
-                expected_output=testcase.expected_output,
-                is_sample=testcase.is_sample,
-                input_type=testcase.input_type,
-                expected_output_type=testcase.expected_output_type,
-            ))
-        selected.append(cloned_problem)
-    return selected
-
-
-# SỬA: Chuẩn hoá response detail cho trang quản trị buổi học từ Lesson/Problem/Submission.
-def get_lesson_detail(
-    session: Session, course_id: str, lesson_id: int, current_user: User
-) -> LessonDetailResponse:
-    course = get_viewable_course(session, course_id, current_user)
-    lesson = get_lesson_in_course(session, course_id, lesson_id)
-    problems = session.exec(select(Problem).where(Problem.lesson_id == lesson_id).order_by(Problem.problem_id)).all()
-    total_students = session.exec(select(Enrollment).where(Enrollment.course_id == course_id)).all()
-    submitted_students = session.exec(
-        select(Submission.student_id).join(Problem, Submission.problem_id == Problem.problem_id)
-        .where(Problem.lesson_id == lesson_id).distinct()
-    ).all()
-    scored_submissions = [
-        (submission.passed_count / problem.total_number_testcase * 10)
-        for problem in problems
-        for submission in session.exec(select(Submission).where(Submission.problem_id == problem.problem_id)).all()
-        if problem.total_number_testcase
-    ]
-    avg_score = round(sum(scored_submissions) / len(scored_submissions), 1) if scored_submissions else 0
-    missing_students = max(len(total_students) - len(submitted_students), 0)
-    first_problem = problems[0] if problems else None
-    return LessonDetailResponse(
-        id=lesson.lesson_id,
-        order=lesson.lesson_number,
-        title=lesson.lesson_name,
-        course_code=course.course_id,
-        course_name=course.course_name,
-        start_date=lesson.start_date,
-        end_date=lesson.end_date,
-        deadline_notice=f"Hạn nộp: {lesson.end_date.strftime('%d/%m/%Y')} - 23:59",
-        submitted_students=len(submitted_students),
-        total_students=len(total_students),
-        stats={
-            "submission_rate": round(len(submitted_students) / len(total_students) * 100, 1) if total_students else 0,
-            "completed_students": len(submitted_students),
-            "avg_score": avg_score,
-            "score_diff": "Chưa có dữ liệu đối chiếu",
-            "ast_cases": 0,
-            "ast_similarity": "Chưa chạy phân tích",
-        },
-        alert={
-            "problem_code": first_problem.report if first_problem and first_problem.report else "—",
-            "missing_students": missing_students,
-            "problem_name": first_problem.title if first_problem else "chưa có bài tập",
-            "deadline_text": lesson.end_date.strftime("%d/%m/%Y 23:59"),
-        },
-        exercises=[
-            {
-                "id": problem.problem_id,
-                "order": index + 1,
-                "title": problem.title,
-                "report": problem.report,
-                "level": problem.level,
-                "description": problem.description,
-                "constraints": problem.constraints,
-                "hint": problem.hint,
-                "complexity": problem.complexity,
-                "time_limit_seconds": problem.time_limit_seconds,
-                "total_number_testcase": problem.total_number_testcase,
-                "starter_code": problem.start_format_code,
-                "testcases": [
-                    {"id": testcase.testcase_id, "input": testcase.input, "expected_output": testcase.expected_output, "is_sample": testcase.is_sample}
-                    for testcase in session.exec(select(Testcase).where(Testcase.problem_id == problem.problem_id).order_by(Testcase.testcase_id)).all()
-                ],
-                "submitted_count": len(session.exec(select(Submission).where(Submission.problem_id == problem.problem_id)).all()),
-            }
-            for index, problem in enumerate(problems)
-        ],
-    )
-
-
-# SỬA: Lấy danh sách lớp theo mã để dropdown ổn định và dễ cache ở frontend.
-def get_classes(session: Session, current_user: User) -> list[ClassResponse]:
-    del current_user
-    return [
-        ClassResponse(class_id=item.class_id, type=item.type, course_number=item.course_number, department=item.department)
-        for item in session.exec(select(Class).order_by(Class.class_id)).all()
-    ]
-
-
-# SỬA: Lấy sinh viên của một lớp trong một query, không tải toàn bộ User về frontend.
-def get_class_students(session: Session, class_id: str, current_user: User) -> list[ClassStudentResponse]:
-    del current_user
-    if session.get(Class, class_id) is None:
-        raise NotFoundError("Không tìm thấy lớp hành chính")
-    return [
-        ClassStudentResponse(user_id=student.user_id, full_name=student.full_name, email=student.email, class_id=student.class_id)
-        for student in session.exec(select(User).where(User.class_id == class_id, User.role_id == Role.STUDENT).order_by(User.user_id)).all()
-    ]
-
-
-# SỬA: Lấy đầy đủ nội dung một bài tập thuộc đúng course/lesson
-def get_problem_detail(
-    session: Session, course_id: str, lesson_id: int, problem_id: int, current_user: User
-) -> ProblemDetailResponse:
     get_viewable_course(session, course_id, current_user)
-    lesson = get_lesson_in_course(session, course_id, lesson_id)
-    problem = get_problem_in_lesson(session, lesson, problem_id)
-
-    is_student = current_user.role_id == Role.STUDENT
-    if is_student and as_utc(problem.start_datetime) > now_utc():
-        raise NotFoundError("Không tìm thấy bài tập trong buổi học")
-
-    testcases = session.exec(
-        select(Testcase).where(Testcase.problem_id == problem_id).order_by(Testcase.testcase_id)
+    lessons = session.exec(
+        select(Lesson).where(Lesson.course_id == course_id).order_by(Lesson.lesson_number)
     ).all()
-    if is_student:
-        testcases = [t for t in testcases if t.is_sample]
-
-    return ProblemDetailResponse(
-        id=problem.problem_id, lesson_id=lesson.lesson_id, course_id=course_id,
-        code=problem.report, title=problem.title, description=problem.description,
-        constraints=problem.constraints, level=problem.level, hint=problem.hint,
-        complexity=problem.complexity, time_limit_seconds=problem.time_limit_seconds,
-        total_number_testcase=problem.total_number_testcase,
-        start_datetime=problem.start_datetime, end_datetime=problem.end_datetime,
-        starter_code=problem.start_format_code,
-        testcases=[
-            {"id": t.testcase_id, "input": t.input,
-             "expected_output": t.expected_output, "is_sample": t.is_sample}
-            for t in testcases
-        ],
+    lesson_ids = [lesson.lesson_id for lesson in lessons]
+    problems = session.exec(
+        select(Problem).where(Problem.lesson_id.in_(lesson_ids)).order_by(Problem.problem_id)
+    ).all() if lesson_ids else []
+    problems_by_lesson = {lesson_id: [] for lesson_id in lesson_ids}
+    for problem in problems:
+        problems_by_lesson[problem.lesson_id].append(problem)
+    enrollments = session.exec(
+        select(Enrollment, User).join(User, Enrollment.student_id == User.user_id).where(
+            Enrollment.course_id == course_id
+        ).order_by(User.student_code, User.full_name)
+    ).all()
+    best = grade_service.best_grade_scores(
+        session, [problem.problem_id for problem in problems], [student.user_id for _, student in enrollments]
     )
+    rows = grade_service.build_grade_rows(lessons, problems_by_lesson, enrollments, best)
 
+    workbook = Workbook()
+    sheet = workbook.active
+    sheet.title = "Bảng điểm"
+    columns = ["STT", "MSSV", "Họ tên", "Lớp"]
+    for lesson in lessons:
+        columns.extend([f"Buổi {lesson.lesson_number}: {problem.report or problem.title}" for problem in problems_by_lesson[lesson.lesson_id]])
+        columns.append(f"Buổi {lesson.lesson_number}: TỔNG")
+    columns.append("ĐIỂM TỔNG")
+    sheet.append([_excel_text(value) for value in columns])
 
-# SỬA: Cập nhật bài tập và testcase
-def update_problem(
-    session: Session,
-    course_id: str,
-    lesson_id: int,
-    problem_id: int,
-    data: ProblemUpdateRequest,
-    current_user: User,
-) -> ProblemDetailResponse:
-    get_manageable_course(course_id, session, current_user, "Bạn không có quyền sửa bài tập")
-    lesson = get_lesson_in_course(session, course_id, lesson_id)
-    problem = get_problem_in_lesson(session, lesson, problem_id)
+    for index, row in enumerate(rows, start=1):
+        values: list[object] = [index, _excel_text(row["student_code"] or ""), _excel_text(row["full_name"]), _excel_text(row["class_id"] or "")]
+        session_totals: list[float] = []
+        for lesson in lessons:
+            scores = row["session_scores"][str(lesson.lesson_id)]
+            numeric_scores = []
+            for score in scores:
+                value = score["value"]
+                numeric = float(value) if value is not None else 0.0
+                numeric_scores.append(numeric)
+                values.append(round(numeric, 1))
+            total = round(sum(numeric_scores) / len(numeric_scores), 1) if numeric_scores else 0.0
+            session_totals.append(total)
+            values.append(total)
+        values.append(round(sum(session_totals) / len(session_totals), 1) if session_totals else 0.0)
+        sheet.append(values)
 
-    updates = data.model_dump(exclude_unset=True, exclude={"testcases", "starter_code"})
-    for field, value in updates.items():
-        setattr(problem, field, value)
-    if data.starter_code is not None:
-        problem.start_format_code = data.starter_code
-    if as_utc(problem.start_datetime) > as_utc(problem.end_datetime):
-        raise InvalidFormatError("start_datetime phải trước hoặc bằng end_datetime")
-
-    if data.testcases is not None:
-        old_testcases = session.exec(select(Testcase).where(Testcase.problem_id == problem_id)).all()
-        for testcase in old_testcases:
-            session.delete(testcase)
-        session.flush()
-        for testcase in data.testcases:
-            session.add(Testcase(problem_id=problem_id, **testcase.model_dump()))
-        problem.total_number_testcase = len(data.testcases)
-
-    session.add(problem)
-    session.commit()
-    session.refresh(problem)
-    return get_problem_detail(session, course_id, lesson_id, problem_id, current_user)
-
-
-# SỬA: Đọc testcase từ JSON hoặc ZIP JSON
-def upload_problem_testcases(
-    session: Session,
-    course_id: str,
-    lesson_id: int,
-    problem_id: int,
-    file: UploadFile,
-    current_user: User,
-) -> ProblemDetailResponse:
-    get_manageable_course(course_id, session, current_user, "Bạn không có quyền sửa testcase")
-    lesson = get_lesson_in_course(session, course_id, lesson_id)
-    problem = get_problem_in_lesson(session, lesson, problem_id)
-
-    raw = file.file.read()
-    try:
-        if (file.filename or "").lower().endswith(".zip"):
-            with zipfile.ZipFile(io.BytesIO(raw)) as archive:
-                json_names = [name for name in archive.namelist() if name.lower().endswith(".json") and not name.endswith("/")]
-                if not json_names:
-                    raise InvalidFormatError("File ZIP không chứa file JSON testcase")
-                payloads = [json.loads(archive.read(name).decode("utf-8")) for name in json_names]
-                payload = next((item for item in payloads if isinstance(item, dict) and "testcases" in item), payloads[0])
-        else:
-            payload = json.loads(raw.decode("utf-8"))
-    except (UnicodeDecodeError, json.JSONDecodeError, zipfile.BadZipFile) as error:
-        raise InvalidFormatError("File testcase phải là JSON hợp lệ hoặc ZIP chứa JSON") from error
-
-    items = payload.get("testcases", payload) if isinstance(payload, dict) else payload
-    if not isinstance(items, list) or not items:
-        raise InvalidFormatError("Danh sách testcase không hợp lệ hoặc đang rỗng")
-    normalized = []
-    for index, item in enumerate(items, start=1):
-        if not isinstance(item, dict) or "input" not in item or "expected_output" not in item:
-            raise InvalidFormatError(f"Testcase #{index} thiếu input hoặc expected_output")
-        normalized.append({
-            "input": str(item["input"]),
-            "expected_output": str(item["expected_output"]),
-            "is_sample": bool(item.get("is_sample", False)),
-            "input_type": str(item.get("input_type", "stdin")),
-            "expected_output_type": str(item.get("expected_output_type", "stdout")),
-        })
-
-    old_testcases = session.exec(select(Testcase).where(Testcase.problem_id == problem_id)).all()
-    for testcase in old_testcases:
-        session.delete(testcase)
-    session.flush()
-    for testcase in normalized:
-        session.add(Testcase(problem_id=problem_id, **testcase))
-    problem.total_number_testcase = len(normalized)
-    session.add(problem)
-    session.commit()
-    session.refresh(problem)
-    return get_problem_detail(session, course_id, lesson_id, problem_id, current_user)
-
-
-# SỬA: Tạo Lesson
-def create_lesson(session: Session, course_id: str, data: LessonCreateRequest, current_user: User) -> CourseResponse:
-    course = get_manageable_course(course_id, session, current_user, "Bạn không có quyền tạo buổi học")
-    _assert_can_copy_problems(session, data.problem_ids, current_user)
-
-    last_order = session.exec(
-        select(Lesson.lesson_number).where(Lesson.course_id == course_id).order_by(Lesson.lesson_number.desc())
-    ).first()
-    lesson = Lesson(
-        lesson_number=(last_order or 0) + 1,
-        lesson_name=data.lesson_name,
-        course_id=course_id,
-        start_date=data.start_date,
-        end_date=data.end_date,
-    )
-    session.add(lesson)
-    session.flush()
-    _get_lesson_problems(session, data.problem_ids, lesson.lesson_id)
-    _refresh_assignment_count(session, lesson)
-    session.commit()
-    session.refresh(course)
-    return build_course_response(course, session)
-
-
-# SỬA: Cập nhật Lesson
-def update_lesson(session: Session, course_id: str, lesson_id: int, data: LessonUpdateRequest, current_user: User) -> CourseResponse:
-    course = get_manageable_course(course_id, session, current_user, "Bạn không có quyền sửa buổi học")
-    lesson = get_lesson_in_course(session, course_id, lesson_id)
-
-    updates = data.model_dump(exclude_unset=True)
-    for field in ("lesson_name", "start_date", "end_date"):
-        if field in updates and updates[field] is not None:
-            setattr(lesson, field, updates[field])
-    if lesson.start_date > lesson.end_date:
-        raise InvalidFormatError("start_date phải trước hoặc bằng end_date")
-
-    if data.problem_ids is not None:
-        _assert_can_copy_problems(session, data.problem_ids, current_user, lesson.lesson_id)
-        _get_lesson_problems(session, data.problem_ids, lesson.lesson_id)
-        _refresh_assignment_count(session, lesson)
-
-    session.add(lesson)
-    session.commit()
-    session.refresh(course)
-    return build_course_response(course, session)
-
-
-# SỬA: Xoá Lesson
-def delete_lesson(session: Session, course_id: str, lesson_id: int, current_user: User) -> None:
-    get_manageable_course(course_id, session, current_user, "Bạn không có quyền xoá buổi học")
-    lesson = get_lesson_in_course(session, course_id, lesson_id)
-    if session.exec(select(Problem).where(Problem.lesson_id == lesson_id)).first():
-        raise ConflictError("Không thể xoá buổi học đã có bài tập")
-    session.delete(lesson)
-    session.commit()
-
-
-def _find_enrollment(
-    session: Session, course_id: str, student_id: str
-) -> Enrollment | None:
-    return session.exec(
-        select(Enrollment).where(
-            Enrollment.course_id == course_id,
-            Enrollment.student_id == student_id,
-        )
-    ).first()
-
-
-def get_course_enrollments(
-    session: Session, course_id: str, current_user: User
-) -> list[GetStudentListResponse]:
-    """Lấy danh sách sinh viên đang enroll 1 lớp (cho teacher xem roster)."""
-    course = session.get(Course, course_id)
-    if course is None:
-        raise NotFoundError("Không tìm thấy lớp học")
-
-    if current_user.role_id == Role.ADMIN:
-        can_view = True
-    elif current_user.role_id == Role.TEACHER:
-        can_view = course.created_by == current_user.user_id
-    elif current_user.role_id == Role.STUDENT:
-        can_view = _find_enrollment(session, course_id, current_user.user_id) is not None
-    else:
-        can_view = False
-
-    if not can_view:
-        raise ForbiddenError("Bạn không có quyền xem lớp học này")
-
-    statement = (
-        select(Enrollment, User)
-        .join(User, Enrollment.student_id == User.user_id)
-        .where(Enrollment.course_id == course_id)
-    )
-    return [
-        GetStudentListResponse(
-            enrollment_id=enrollment.enrollment_id,
-            student_id=student.user_id,
-            full_name=student.full_name,
-            email=student.email,
-        )
-        for enrollment, student in session.exec(statement).all()
-    ]
-
-
-def add_student_to_course(
-    student_id: str, course_id: str, session: Session, current_user: User
-) -> AddStudentToCourseResponse:
-    course = session.get(Course, course_id)
-    if course is None:
-        raise NotFoundError("Không tìm thấy lớp học")
-    if current_user.role_id != Role.ADMIN and course.created_by != current_user.user_id:
-        raise ForbiddenError("Bạn không có quyền thêm sinh viên vào lớp này")
-
-    student = session.get(User, student_id)
-    if not student or student.role_id != Role.STUDENT:
-        raise NotFoundError("Không tìm thấy sinh viên")
-
-    if _find_enrollment(session, course_id, student_id):
-        raise ConflictError("Sinh viên đã có trong lớp học")
-
-    enrollment = Enrollment(course_id=course_id, student_id=student_id)
-    course.total_number_student += 1
-    session.add(enrollment)
-    session.commit()
-    session.refresh(enrollment)
-
-    return AddStudentToCourseResponse(
-        student_id=student_id,
-        course_id=course_id,
-        enrollment_id=enrollment.enrollment_id,
-    )
-
-
-def delete_student_from_course(
-    student_id: str, course_id: str, session: Session, current_user: User
-) -> None:
-    course = session.get(Course, course_id)
-    if course is None:
-        raise NotFoundError("Không tìm thấy lớp học")
-    if current_user.role_id != Role.ADMIN and course.created_by != current_user.user_id:
-        raise ForbiddenError("Bạn không có quyền thực hiện hành động này")
-
-    enrollment = _find_enrollment(session, course_id, student_id)
-    if not enrollment:
-        raise NotFoundError("Sinh viên không thuộc lớp học này")
-
-    session.delete(enrollment)
-    course.total_number_student -= 1
-    session.commit()
+    sheet.freeze_panes = "A2"
+    sheet.auto_filter.ref = sheet.dimensions
+    for cell in sheet[1]:
+        cell.font = cell.font.copy(bold=True)
+    for column in sheet.columns:
+        width = min(max(max(len(str(cell.value or "")) for cell in column) + 2, 10), 32)
+        sheet.column_dimensions[column[0].column_letter].width = width
+    buffer = BytesIO()
+    workbook.save(buffer)
+    return buffer.getvalue()
 
 
 def get_course(session: Session, course_id: str, current_user: User) -> CourseResponse:
@@ -519,7 +127,14 @@ def create_course(
     session: Session,
     current_user: User,
 ) -> CourseResponse:
-    """Tạo lớp học mới."""
+    """Tạo lớp học mới.
+
+    Quy tắc nghiệp vụ (theo api-design-course.md):
+    - `created_by` luôn lấy từ `current_user.user_id`, KHÔNG nhận từ client.
+    - `total_number_student` luôn khởi tạo = 0.
+    - `course_id` phải duy nhất — nếu trùng raise `ConflictError`.
+    - Quyền: Admin hoặc Teacher (đã được `require_role` chặn ở router).
+    """
     if session.get(Course, data.course_id):
         raise ConflictError("Mã lớp học đã tồn tại")
 
@@ -545,7 +160,15 @@ def update_course(
     session: Session,
     current_user: User,
 ) -> CourseResponse:
-    """Cập nhật 1 phần thông tin lớp học."""
+    """Cập nhật 1 phần thông tin lớp học.
+
+    Quy tắc nghiệp vụ (theo api-design-course.md):
+    - Không cho sửa `course_id`, `created_by`, `total_number_student`.
+    - Chỉ field nào client gửi (và không null) mới được cập nhật.
+    - Nếu thay đổi ngày, phải bảo đảm `start_date < end_date` khi đối chiếu
+      với giá trị đang lưu trong DB (kể cả khi client chỉ gửi một trong hai).
+    - Quyền: chỉ Teacher là chủ lớp (`created_by`). Admin chỉ xem, không sửa lớp.
+    """
     course = get_manageable_course(
         course_id,
         session,
@@ -553,6 +176,9 @@ def update_course(
         "Bạn không có quyền thực hiện hành động này",
     )
 
+    # `exclude_unset=True` chỉ chứa các field client thực sự gửi trong body.
+    # Tuy nhiên nếu client gửi field=null thì key vẫn xuất hiện trong dict
+    # với giá trị None — ta phải loại None để tránh ghi đè cột NOT NULL.
     update_fields = {
         key: value
         for key, value in data.model_dump(exclude_unset=True).items()
@@ -560,8 +186,12 @@ def update_course(
     }
 
     if not update_fields:
+        # Body trống hoặc toàn null → no-op, trả về trạng thái hiện tại.
         return build_course_response(course)
 
+    # Validate khoảng ngày khi có thay đổi, đối chiếu với giá trị đang lưu
+    # trong DB để bắt cả trường hợp client chỉ gửi một trong hai ngày.
+    # Cả hai phía đều có múi giờ (DB qua UTCDateTime, input qua require_offset) nên so sánh trực tiếp.
     new_start = update_fields.get("start_date", course.start_date)
     new_end = update_fields.get("end_date", course.end_date)
     if new_start >= new_end:
@@ -574,6 +204,91 @@ def update_course(
     session.commit()
     session.refresh(course)
     return build_course_response(course)
+
+
+class CourseHasSubmissionsError(ConflictError):
+    """Lớp học đã có bài nộp của sinh viên nên không xoá thường được (409)."""
+
+    error_code = "COURSE_HAS_SUBMISSIONS"
+
+
+def _count_submissions(session: Session, problem_ids: list[int]) -> int:
+    if not problem_ids:
+        return 0
+    return session.exec(
+        select(func.count()).select_from(Submission).where(Submission.problem_id.in_(problem_ids))
+    ).one()
+
+
+def delete_course(
+    course_id: str, session: Session, current_user: User, force: bool = False
+) -> None:
+    """Xoá lớp học phần cùng buổi học, bài tập (bản sao trong lớp), testcase và ghi danh.
+
+    - Quyền: Admin mọi lớp, hoặc Teacher là chủ lớp.
+    - Lớp đã có bài nộp: mặc định KHÔNG xoá (giữ lịch sử chấm của sinh viên),
+      raise `CourseHasSubmissionsError` kèm số bài nộp.
+    - `force=True` (chỉ Admin): xoá vĩnh viễn cả bài nộp của lớp đó. Teacher
+      hay role khác dùng `force` đều bị `ForbiddenError`, kiểm tra trước mọi truy vấn.
+    - Nếu có bài nộp mới chen vào sau lúc kiểm tra (đường không force), FK chặn
+      xoá -> rollback và báo `CourseHasSubmissionsError` để thử lại.
+    - Đề nguồn trong ngân hàng (problem.lesson_id = NULL) và tài khoản sinh
+      viên không bị ảnh hưởng.
+    """
+    if force and current_user.role_id != Role.ADMIN:
+        raise ForbiddenError("Chỉ Admin mới được xoá lớp học đã có bài nộp")
+    if current_user.role_id == Role.ADMIN:
+        # Admin không sửa lớp nhưng vẫn được xoá (kể cả xoá cưỡng bức) mọi lớp
+        course = session.get(Course, course_id)
+        if course is None:
+            raise NotFoundError("Không tìm thấy lớp học")
+    else:
+        course = get_manageable_course(
+            course_id, session, current_user, "Bạn không có quyền xoá lớp học này"
+        )
+    lesson_ids = list(session.exec(select(Lesson.lesson_id).where(Lesson.course_id == course_id)).all())
+    problem_ids = (
+        list(session.exec(select(Problem.problem_id).where(Problem.lesson_id.in_(lesson_ids))).all())
+        if lesson_ids
+        else []
+    )
+    submission_count = _count_submissions(session, problem_ids)
+    if submission_count and not force:
+        raise CourseHasSubmissionsError(
+            f"Không thể xoá lớp học đã có bài nộp của sinh viên ({submission_count} bài nộp)"
+        )
+
+    try:
+        if force and problem_ids:
+            # Lượt AI review trỏ tới Submission/Problem nên phải xoá trước
+            session.exec(delete(AIReviewUsage).where(AIReviewUsage.problem_id.in_(problem_ids)))
+            session.exec(delete(Submission).where(Submission.problem_id.in_(problem_ids)))
+        for model, column, ids in (
+            (Testcase, Testcase.problem_id, problem_ids),
+            (Problem, Problem.problem_id, problem_ids),
+            (Lesson, Lesson.lesson_id, lesson_ids),
+        ):
+            if ids:
+                for row in session.exec(select(model).where(column.in_(ids))).all():
+                    session.delete(row)
+                session.flush()
+        for enrollment in session.exec(select(Enrollment).where(Enrollment.course_id == course_id)).all():
+            session.delete(enrollment)
+        session.flush()
+        session.delete(course)
+        session.commit()
+    except IntegrityError as exc:
+        session.rollback()
+        raise CourseHasSubmissionsError(
+            "Lớp học vừa có bài nộp mới của sinh viên, vui lòng thử lại"
+        ) from exc
+    if force:
+        logger.info(
+            "Admin %s đã xoá cưỡng bức lớp %s cùng %s bài nộp",
+            current_user.user_id,
+            course_id,
+            submission_count,
+        )
 
 
 def _parse_term(term: str) -> tuple[int, str]:
@@ -602,6 +317,12 @@ def _visible_courses(session: Session, current_user: User) -> list[Course]:
     return list(session.exec(statement.order_by(Course.course_id)).all())
 
 
+# def get_course(session: Session, course_id: str, current_user: User) -> CourseResponse:
+#     course = get_viewable_course(session, course_id, current_user)
+#     only_student_id = current_user.user_id if current_user.role_id == Role.STUDENT else None  # MỚI
+#     return build_course_response(course, session, only_student_id=only_student_id)
+
+
 def get_courses(
     session: Session,
     current_user: User,
@@ -615,7 +336,7 @@ def get_courses(
         - ``term``: LIKE %%term%% trên cột ``Course.term``.
         - ``search``: LIKE %%search%% trên ``course_id`` HOẶC ``course_name``.
     """
-    statement = select(Course)
+    statement = select(Course).options(selectinload(Course.creator))
 
     if current_user.role_id == Role.ADMIN:
         pass
@@ -662,8 +383,15 @@ def get_course_terms(session: Session, current_user: User) -> CourseTermsRespons
 # ─── Helpers dùng chung cho 2 endpoint mới (Lỗi 7 + Lỗi 8) ──────────────
 
 
+def _student_uuid(student_id: str) -> UUID:
+    try:
+        return UUID(str(student_id))
+    except (TypeError, ValueError, AttributeError):
+        raise NotFoundError("Không tìm thấy sinh viên") from None
+
+
 def _check_can_view_student_courses(
-    session: Session, current_user: User, target_student_id: str
+    session: Session, current_user: User, target_student_id: UUID
 ) -> None:
     """Check quyền xem lớp/enrollments của 1 sinh viên.
 
@@ -706,18 +434,20 @@ def get_student_courses(
     session: Session, student_id: str, current_user: User
 ) -> list[CourseResponse]:
     """Lấy danh sách lớp mà 1 sinh viên đang học (Lỗi 7)."""
-    _check_can_view_student_courses(session, current_user, student_id)
+    student_uuid = _student_uuid(student_id)
+    _check_can_view_student_courses(session, current_user, student_uuid)
 
     statement = (
         select(Course)
+        .options(selectinload(Course.creator))
         .join(Enrollment, Enrollment.course_id == Course.course_id)
-        .where(Enrollment.student_id == student_id)
+        .where(Enrollment.student_id == student_uuid)
         .distinct()
     )
     if current_user.role_id == Role.TEACHER:
         statement = statement.where(Course.created_by == current_user.user_id)
 
-    only_student_id = student_id if current_user.role_id == Role.STUDENT else None
+    only_student_id = student_uuid if current_user.role_id == Role.STUDENT else None
     courses = session.exec(statement.order_by(Course.course_id)).all()
     return [
         build_course_response(course, session, only_student_id=only_student_id)
@@ -729,12 +459,13 @@ def get_student_enrollments(
     session: Session, student_id: str, current_user: User
 ) -> list[StudentEnrollmentResponse]:
     """Lấy danh sách enrollment (kèm thông tin lớp) của 1 sinh viên (Lỗi 8)."""
-    _check_can_view_student_courses(session, current_user, student_id)
+    student_uuid = _student_uuid(student_id)
+    _check_can_view_student_courses(session, current_user, student_uuid)
 
     statement = (
         select(Enrollment, Course)
         .join(Course, Course.course_id == Enrollment.course_id)
-        .where(Enrollment.student_id == student_id)
+        .where(Enrollment.student_id == student_uuid)
     )
     if current_user.role_id == Role.TEACHER:
         statement = statement.where(Course.created_by == current_user.user_id)
@@ -760,12 +491,14 @@ def get_student_dashboard(
     session: Session, student_id: str, current_user: User
 ) -> StudentDashboardResponse:
     """Lấy thống kê tổng quan cho trang Student Dashboard."""
-    _check_can_view_student_courses(session, current_user, student_id)
+    student_uuid = _student_uuid(student_id)
+    _check_can_view_student_courses(session, current_user, student_uuid)
 
     course_statement = (
         select(Course)
+        .options(selectinload(Course.creator))
         .join(Enrollment, Enrollment.course_id == Course.course_id)
-        .where(Enrollment.student_id == student_id)
+        .where(Enrollment.student_id == student_uuid)
         .distinct()
     )
     if current_user.role_id == Role.TEACHER:
@@ -774,7 +507,7 @@ def get_student_dashboard(
         )
     courses = session.exec(course_statement.order_by(Course.course_id)).all()
 
-    only_student_id = student_id if current_user.role_id == Role.STUDENT else None
+    only_student_id = student_uuid if current_user.role_id == Role.STUDENT else None
     course_responses = [
         build_course_response(course, session, only_student_id=only_student_id)
         for course in courses
@@ -795,7 +528,7 @@ def get_student_dashboard(
         .join(Lesson, Lesson.lesson_id == Problem.lesson_id)
         .join(Course, Course.course_id == Lesson.course_id)
         .join(Enrollment, Enrollment.course_id == Course.course_id)
-        .where(Enrollment.student_id == student_id)
+        .where(Enrollment.student_id == student_uuid)
     )
     if current_user.role_id == Role.TEACHER:
         problem_count_statement = problem_count_statement.where(
@@ -803,37 +536,96 @@ def get_student_dashboard(
         )
     total_problems = session.exec(problem_count_statement).one() or 0
 
+    # Đếm số BÀI TẬP khác nhau đã đạt (distinct problem_id), không phải số lượt
+    # nộp accepted — nếu không, nộp lại nhiều lần một bài sẽ đẩy tử số vượt
+    # mẫu số (VD: "36/11"). Phạm vi khoá học phải khớp với `total_problems`
+    # để tử số không bao giờ lớn hơn mẫu số.
     completed_statement = (
-        select(func.count(Submission.submission_id))
+        select(func.count(func.distinct(Submission.problem_id)))
+        .join(Problem, Problem.problem_id == Submission.problem_id)
+        .join(Lesson, Lesson.lesson_id == Problem.lesson_id)
+        .join(Course, Course.course_id == Lesson.course_id)
+        .join(Enrollment, Enrollment.course_id == Course.course_id)
         .where(
-            Submission.student_id == student_id,
+            Enrollment.student_id == student_uuid,
+            Submission.student_id == student_uuid,
             Submission.status == "accepted",
         )
     )
+    if current_user.role_id == Role.TEACHER:
+        completed_statement = completed_statement.where(
+            Course.created_by == current_user.user_id
+        )
     completed_problems = session.exec(completed_statement).one() or 0
 
-    average_statement = (
-        select(
-            func.sum(Submission.passed_count),
-            func.count(Submission.submission_id),
-        )
-        .join(Problem, Problem.problem_id == Submission.problem_id)
-        .where(
-            Submission.student_id == student_id,
-            Problem.total_number_testcase > 0,
-        )
-    )
-    passed_sum, total_subs = session.exec(average_statement).one()
-    if not total_subs:
-        average_score: float | None = None
-    else:
-        ratio = (passed_sum or 0) / float(total_subs)
-        average_score = round(ratio, 2)
+    average_score = _student_average_score(session, student_uuid, current_user)
 
     return StudentDashboardResponse(
         total_classes=total_classes,
         completed_problems=int(completed_problems),
         total_problems=int(total_problems),
         average_score=average_score,
+        due_this_week=_count_due_this_week(session, student_uuid, current_user),
         courses=course_responses,
     )
+
+
+def _student_average_score(
+    session: Session, student_uuid: UUID, current_user: User
+) -> float | None:
+    """Điểm trung bình (thang 10) trên các bài sinh viên đã nộp, cùng phạm vi khoá học với
+    ``total_problems`` (khoá đang ghi danh; giáo viên chỉ thấy khoá mình tạo).
+
+    Mỗi bài lấy bài nộp được chấm điểm như bảng điểm (``grade_service.best_grade_scores``):
+    điểm tay ưu tiên, sau đó passed_count cao nhất. ``None`` khi chưa có bài nào có điểm.
+    """
+    problem_statement = (
+        select(Problem)
+        .options(load_only(Problem.problem_id, Problem.total_number_testcase, raiseload=True))
+        .join(Lesson, Lesson.lesson_id == Problem.lesson_id)
+        .join(Course, Course.course_id == Lesson.course_id)
+        .join(Enrollment, Enrollment.course_id == Course.course_id)
+        .where(Enrollment.student_id == student_uuid)
+        .distinct()
+    )
+    if current_user.role_id == Role.TEACHER:
+        problem_statement = problem_statement.where(Course.created_by == current_user.user_id)
+    problems = {problem.problem_id: problem for problem in session.exec(problem_statement).all()}
+    best = grade_service.best_grade_scores(session, list(problems), [student_uuid])
+    scores = [
+        score
+        for (_student_id, problem_id), row in best.items()
+        if (score := grade_service.graded_score(problems[problem_id], row)) is not None
+    ]
+    return round(sum(scores) / len(scores), 2) if scores else None
+
+
+def _count_due_this_week(session: Session, student_uuid: UUID, current_user: User) -> int:
+    """Đếm bài đang mở có hạn nộp trong 7 ngày tới mà sinh viên chưa nộp đạt."""
+    today = today_vn()
+    now = now_utc()
+    statement = (
+        select(Problem)
+        .join(Lesson, Lesson.lesson_id == Problem.lesson_id)
+        .join(Enrollment, Enrollment.course_id == Lesson.course_id)
+        .join(Course, Course.course_id == Lesson.course_id)
+        .where(
+            Enrollment.student_id == student_uuid,
+            Lesson.start_date <= today,
+            Lesson.end_date >= today,
+            Lesson.end_date <= today + timedelta(days=6),
+        )
+    )
+    if current_user.role_id == Role.TEACHER:
+        statement = statement.where(Course.created_by == current_user.user_id)
+    problems = [p for p in session.exec(statement).all() if as_utc(p.start_datetime) <= now]
+    if not problems:
+        return 0
+    solved = set(session.exec(
+        select(Submission.problem_id).where(
+            Submission.student_id == student_uuid,
+            Submission.status == "accepted",
+            Submission.problem_id.in_([p.problem_id for p in problems]),
+        ).distinct()
+    ).all())
+    return sum(1 for p in problems if p.problem_id not in solved)

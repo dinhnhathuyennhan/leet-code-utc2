@@ -1,5 +1,7 @@
+import uuid
 from datetime import date, datetime
 
+from sqlalchemy import JSON, Index, UniqueConstraint, true
 from sqlmodel import Field, Relationship, SQLModel
 
 from app.core.utils.datetime_utils import UTCDateTime
@@ -17,15 +19,22 @@ class Class(SQLModel, table=True):
 
 # ==================== USER ====================
 class User(SQLModel, table=True):
-    user_id: str = Field(primary_key=True, max_length=50)
+    user_id: uuid.UUID = Field(default_factory=uuid.uuid4, primary_key=True)
+    # MSSV (nếu có)
+    student_code: str | None = Field(default=None, unique=True, index=True, max_length=20)
     full_name: str
     avt_link: str | None = Field(default=None, max_length=2048)
-    date_of_birth: date | None = None
     email: str = Field(unique=True, index=True, max_length=255)
     hashed_password: str
     must_change_password: bool = Field(default=False)
     role_id: int  # 1: admin, 2: teacher, 3: student (tùy quy ước của bạn)
     token_version: int = Field(default=0)
+    is_active: bool = Field(default=True, sa_column_kwargs={"server_default": true()})
+    # Người đã khoá tài khoản (NULL khi đang hoạt động). Dùng để chặn Giáo viên mở
+    # khoá tài khoản do Admin khoá.
+    locked_by: uuid.UUID | None = Field(
+        default=None, foreign_key="user.user_id", ondelete="SET NULL"
+    )
     class_id: str | None = Field(
         default=None, foreign_key="class.class_id", max_length=50
     )
@@ -44,7 +53,7 @@ class Course(SQLModel, table=True):
     course_id: str = Field(primary_key=True, max_length=50)
     course_name: str
     avt_link: str | None = Field(default=None, max_length=2048)
-    created_by: str = Field(foreign_key="user.user_id", max_length=50)
+    created_by: uuid.UUID = Field(foreign_key="user.user_id", index=True)
     term: str
     start_date: datetime = Field(sa_type=UTCDateTime)
     end_date: datetime = Field(sa_type=UTCDateTime)
@@ -57,9 +66,16 @@ class Course(SQLModel, table=True):
 
 # ==================== ENROLLMENT ====================
 class Enrollment(SQLModel, table=True):
+    # unique(course_id, student_id) => không thể thêm cùng một sinh viên vào cùng một khóa học
+    # lớp ràng buộc cuối cùng tại db
+    __table_args__ = (
+        UniqueConstraint(
+            "course_id", "student_id", name="uq_enrollment_course_student"
+        ),
+    )
     enrollment_id: int | None = Field(default=None, primary_key=True)
     course_id: str = Field(foreign_key="course.course_id", max_length=50)
-    student_id: str = Field(foreign_key="user.user_id", max_length=50)
+    student_id: uuid.UUID = Field(foreign_key="user.user_id", index=True)
 
     course: Course | None = Relationship(back_populates="enrollments")
     student: User | None = Relationship(back_populates="enrollments")
@@ -70,7 +86,7 @@ class Lesson(SQLModel, table=True):
     lesson_id: int | None = Field(default=None, primary_key=True)
     lesson_number: int
     lesson_name: str
-    course_id: str = Field(foreign_key="course.course_id", max_length=50)
+    course_id: str = Field(foreign_key="course.course_id", max_length=50, index=True)
     total_number_assignment: int = Field(default=0)
     total_number_student_finished: int = Field(default=0)
     start_date: date
@@ -83,11 +99,18 @@ class Lesson(SQLModel, table=True):
 # ==================== PROBLEM ====================
 class Problem(SQLModel, table=True):
     problem_id: int | None = Field(default=None, primary_key=True)
-    lesson_id: int = Field(foreign_key="lesson.lesson_id")
-    title: str
+    # NULL = bài nằm trong ngân hàng đề, chưa gắn buổi học nào
+    lesson_id: int | None = Field(
+        default=None, foreign_key="lesson.lesson_id", index=True
+    )
+    title: str = Field(max_length=255)
+    # Method runner sẽ gọi; NULL biểu thị Problem chấm theo stdin/stdout.
+    function_name: str | None = Field(default=None, max_length=100)
     description: str
     time_limit_seconds: int
-    start_format_code: str  # code mẫu ban đầu cho sinh viên
+    start_format_code: str  # template Python cũ, giữ để tương thích API/dữ liệu legacy
+    # Mẫu code theo ngôn ngữ, ví dụ {"python": "...", "java": "..."}.
+    starter_codes: dict[str, str] = Field(default_factory=dict, sa_type=JSON)
     constraints: str
     level: str
     hint: str | None = None
@@ -95,7 +118,7 @@ class Problem(SQLModel, table=True):
     start_datetime: datetime = Field(sa_type=UTCDateTime)
     end_datetime: datetime = Field(sa_type=UTCDateTime)
     total_number_testcase: int = Field(default=0)
-    report: str | None = None
+    report: str | None = Field(default=None, max_length=255)
 
     lesson: Lesson | None = Relationship(back_populates="problems")
     testcases: list["Testcase"] = Relationship(back_populates="problem")
@@ -105,7 +128,7 @@ class Problem(SQLModel, table=True):
 # ==================== TESTCASE ====================
 class Testcase(SQLModel, table=True):
     testcase_id: int | None = Field(default=None, primary_key=True)
-    problem_id: int = Field(foreign_key="problem.problem_id")
+    problem_id: int = Field(foreign_key="problem.problem_id", index=True)
     input: str
     expected_output: str
     is_sample: bool = Field(default=False)
@@ -117,17 +140,75 @@ class Testcase(SQLModel, table=True):
 
 # ==================== SUBMISSION ====================
 class Submission(SQLModel, table=True):
+    __table_args__ = (
+        Index("ix_submission_problem_student", "problem_id", "student_id"),
+        Index(
+            "ix_submission_student_submitted",
+            "student_id",
+            "submitted_datetime",
+            "submission_id",
+        ),
+    )
     submission_id: int | None = Field(default=None, primary_key=True)
     problem_id: int = Field(foreign_key="problem.problem_id")
-    # varchar để khớp kiểu với user.user_id
-    student_id: str = Field(foreign_key="user.user_id", max_length=50)
+    student_id: uuid.UUID = Field(foreign_key="user.user_id")
     language: str
     submitted_code: str
     status: str  # pending / accepted / wrong_answer / compile_error...
     compile_output: str | None = None
     feedback: str | None = None
+    manual_score: float | None = None
     passed_count: int = Field(default=0)
     submitted_datetime: datetime = Field(sa_type=UTCDateTime)
+    judge_tokens: list[str] | None = Field(default=None, sa_type=JSON)
+    # Dấu mốc kết quả của harness đã nhúng vào source lúc tạo judge_tokens; cần để chấm
+    # tiếp token cũ sau khi backend khởi động lại. NULL: bài gửi trước khi có cột này.
+    result_marker: str | None = Field(default=None, max_length=64)
+    # Kết quả từng testcase: [{"testcase_id", "status", "time"}]; NULL với bài chấm trước
+    # khi có cột này (khi đó chỉ biết tổng passed_count).
+    testcase_results: list[dict] | None = Field(default=None, sa_type=JSON)
+    # Lease của worker đang chấm bài (status processing); NULL khi không ai giữ quyền chấm.
+    grading_claimed_at: datetime | None = Field(default=None, sa_type=UTCDateTime)
 
     problem: Problem | None = Relationship(back_populates="submissions")
     student: User | None = Relationship(back_populates="submissions")
+
+
+# ==================== LOGIN ATTEMPT ====================
+class LoginAttempt(SQLModel, table=True):
+    """Đếm số lần đăng nhập sai theo email để chống dò mật khẩu.
+
+    Không gắn khoá ngoại tới ``user``: email chưa tồn tại cũng bị đếm và bị chặn
+    giống hệt, để kẻ dò không phân biệt được email nào có tài khoản.
+    """
+
+    __tablename__ = "login_attempt"
+    # Email sau khi strip, giữ nguyên hoa/thường như lúc login tìm tài khoản
+    email: str = Field(primary_key=True, max_length=255)
+    failed_count: int = Field(default=0)
+    window_started_at: datetime = Field(sa_type=UTCDateTime)
+    locked_until: datetime | None = Field(default=None, sa_type=UTCDateTime)
+
+
+# ==================== AI REVIEW USAGE ====================
+class AIReviewUsage(SQLModel, table=True):
+    """Một lượt AI review của sinh viên cho một bài tập (đang chạy hoặc đã thành công).
+
+    Mỗi sinh viên có tối đa ``AI_REVIEW_MAX_PER_PROBLEM`` lượt cho mỗi problem, cố định
+    (nộp lại bài không được thêm lượt). Unique (student_id, problem_id, attempt_no) với
+    attempt_no trong 1..giới hạn chặn vượt lượt kể cả khi nhiều request chạy đồng thời.
+    Lượt gọi AI bị lỗi được xoá đi (hoàn lượt).
+    """
+
+    __tablename__ = "ai_review_usage"
+    __table_args__ = (
+        UniqueConstraint(
+            "student_id", "problem_id", "attempt_no", name="uq_ai_review_usage_slot"
+        ),
+    )
+    usage_id: int | None = Field(default=None, primary_key=True)
+    student_id: uuid.UUID = Field(foreign_key="user.user_id", index=True)
+    problem_id: int = Field(foreign_key="problem.problem_id", index=True)
+    submission_id: int = Field(foreign_key="submission.submission_id")
+    attempt_no: int
+    created_at: datetime = Field(sa_type=UTCDateTime)

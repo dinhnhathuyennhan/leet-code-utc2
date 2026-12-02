@@ -4,6 +4,199 @@ Mục tiêu: dựng Judge0 self-host, gửi code thử và nhận đúng 5 loạ
 (Accepted, Wrong Answer, Time Limit Exceeded, Compile Error, Runtime Error).
 Xem bối cảnh trong [roadmap.md](roadmap.md).
 
+## Cách chạy nhanh với docker-compose (khuyến nghị cho local)
+
+Stack local đã **gộp sẵn Judge0 vào `docker-compose.yml` ở thư mục gốc**, không cần
+làm các bước 1–7 bên dưới (bước đó dành cho khi cần dựng Judge0 trên VM riêng
+để chia sẻ cho cả nhóm).
+
+### Bước 1: tạo file `judge0.conf` ở thư mục gốc
+
+`docker-compose.yml` đọc cấu hình Judge0 bằng `env_file: ./judge0.conf`, giống
+các nhánh khác của nhóm. File này **không commit lên git** (đã có trong
+`.gitignore`), nên mỗi người tự tạo một bản.
+
+Copy nội dung mẫu dưới đây thành `judge0.conf`, rồi điền 3 giá trị
+`<...>`:
+
+```bash
+# judge0.conf (thư mục gốc)
+REDIS_HOST=judge0-redis
+REDIS_PORT=6379
+REDIS_PASSWORD=<mật khẩu Redis>
+POSTGRES_HOST=judge0-db
+POSTGRES_PORT=5432
+POSTGRES_DB=judge0
+POSTGRES_USER=judge0
+POSTGRES_PASSWORD=<mật khẩu Postgres của Judge0>
+
+# Xác thực: backend gửi header X-Auth-Token
+AUTHN_HEADER=X-Auth-Token
+AUTHN_TOKEN=<token giống JUDGE0_AUTH_TOKEN trong .env>
+
+# Hành vi API
+ENABLE_WAIT_RESULT=false
+MAX_QUEUE_SIZE=200
+ENABLE_PER_PROCESS_AND_THREAD_TIME_LIMIT=true
+ENABLE_PER_PROCESS_AND_THREAD_MEMORY_LIMIT=true
+
+# Giới hạn thời gian (giây) — hai trần MAX phải >=
+# JUDGE0_MAX_CPU_TIME_SECONDS / JUDGE0_MAX_WALL_TIME_SECONDS trong
+# backend/app/core/config.py
+CPU_TIME_LIMIT=15
+MAX_CPU_TIME_LIMIT=15
+WALL_TIME_LIMIT=20
+MAX_WALL_TIME_LIMIT=20
+
+# Giới hạn bộ nhớ (KB) — trần bộ nhớ phải >= memory_limit_kb của ngôn ngữ
+# nặng nhất trong backend/app/core/config.py (Java: 6_144_000 KB)
+MEMORY_LIMIT=128000
+MAX_MEMORY_LIMIT=6144000
+```
+
+Sinh 2 mật khẩu ngẫu nhiên:
+
+```bash
+openssl rand -hex 16   # dùng cho REDIS_PASSWORD và POSTGRES_PASSWORD
+openssl rand -hex 24   # dùng cho AUTHN_TOKEN
+```
+
+### Năng lực chấm: số worker và chấm theo lô
+
+Kết quả review production `1.0.0-rc.1` (19/11/2026): Judge0 chạy testcase **gần như tuần tự**. Một bài lặp vô hạn trên đề 50 test chiếm máy chấm khoảng 237 s, nên bài của sinh viên khác phải xếp hàng (và "Kiểm tra đáp án" với `RUN_TIMEOUT_SECONDS=10` bị quá giờ).
+
+- **Tăng số worker:** đặt `COUNT=<số worker>` trong `judge0.conf` (biến của Judge0 cho số tiến trình worker chạy song song), rồi chạy `docker compose restart workers`. Chọn bằng số vCPU của máy Judge0. EC2 1–2 vCPU chỉ đủ cho nhóm nhỏ, nên nâng lên loại 4 vCPU trước buổi thi hoặc demo. Cũng đặt `GRADING_WORKERS` ở backend bằng số này.
+- **Kiểm tra:** gửi 2 bài lặp vô hạn cùng lúc (Admin, `POST /problems/{id}/run-preview` ở 2 tab). Nếu tổng thời gian vẫn gấp đôi một bài, các worker chưa chạy song song.
+- **Backend chấm theo lô** `GRADING_CHUNK_SIZE` (mặc định 10 test). Lô có test quá thời gian thì không gửi các lô sau (test còn lại có trạng thái `skipped`), và lô lỗi biên dịch cũng dừng. Xem docs/api-design-submission.md, mục "Chấm theo lô và dừng sớm".
+- **Không chấm trùng:** mỗi bài chỉ một worker giữ quyền chấm (lease `GRADING_LEASE_SECONDS`, mặc định 120 s, gia hạn trong lúc chờ Judge0). Backend restart giữa chừng thì sau tối đa một lease bài được chấm lại. Xem docs/api-design-submission.md, mục "Nhận bài chấm và chống chấm trùng".
+
+### Phiên bản ngôn ngữ (image `judge0/judge0:1.13.1`)
+
+| Ngôn ngữ | `judge0_id` | Phiên bản | Hệ quả cho sinh viên |
+|---|---|---|---|
+| Python | 71 | 3.8.1 | Không có `match`, `X | Y` trong type hint lúc chạy |
+| JavaScript | 63 | Node 12.14.0 | `?.`, `??` bị báo **lỗi biên dịch** |
+| C++ | 54 | GCC, `-std=c++17` | Không có C++20 (`requires`, concepts) |
+| C | 50 | GCC | — |
+| Java | 62 | OpenJDK 13 | Lớp phải tên `Main` |
+
+Muốn dùng phiên bản mới (Node ≥ 18, C++20, Python ≥ 3.10), cần chuyển sang image Judge0 bản mới hơn hoặc `judge0/judge0-extra`, tra lại `language_id` (`GET /languages`) và ghi đè bằng `JUDGE_LANGUAGES` trong `.env`, ví dụ `{"javascript":{"judge0_id":93}}`. Chỉ các ngôn ngữ python, javascript, c, cpp, java được hỗ trợ; khoá khác (vd `go`) trong `JUDGE_LANGUAGES` bị bỏ qua.
+
+### Bước 2: khai báo token trong `.env`
+
+Backend đọc `JUDGE0_AUTH_TOKEN` (header `X-Auth-Token` gửi kèm mỗi request)
+từ `backend/.env`. Giá trị này **phải khớp** với `AUTHN_TOKEN` trong
+`judge0.conf`, nếu không Judge0 sẽ trả 401.
+
+Mật khẩu Postgres/Redis của Judge0 chỉ nằm trong `judge0.conf` — backend không
+dùng tới, nên không cần khai báo ở `.env`.
+
+```bash
+cp .env.example .env      # điền JUDGE0_AUTH_TOKEN
+```
+
+### Bước 3: chạy
+
+```bash
+docker compose up -d
+```
+
+| Service | Cổng | Vai trò |
+|---|---|---|
+| `judge0-server` | 2358 | API chấm code (chỉ mở cho localhost) |
+| `judge0-workers` | — | Worker chạy code trong sandbox `isolate` |
+| `judge0-db` / `judge0-redis` | — | Lưu trữ nội bộ của Judge0 |
+| `postgres` / `migrate` | 5432 | DB chính của ứng dụng + chạy migration |
+| `pgadmin` | 5050 | Giao diện quản trị DB |
+
+
+### Chuyển giữa Judge0 local và Judge0 trên AWS/VPS
+
+Backend đọc **hai nhóm tên biến**, nhóm chuẩn được ưu tiên:
+
+| Nhóm | URL | Token | Dùng cho |
+|---|---|---|---|
+| Chuẩn | `JUDGE0_URL` | `JUDGE0_AUTH_TOKEN` | Judge0 local (docker compose) |
+| Alias | `JUDGE0_API_URL` | `JUDGE0_API_TOKEN` | Instance dựng trên AWS/VPS |
+
+Nhờ vậy chuyển sang instance từ xa chỉ cần sửa `backend/.env`:
+
+```env
+# Judge0 local (docker compose)
+JUDGE0_URL=http://localhost:2358
+JUDGE0_AUTH_TOKEN=local-dev-token-abc123
+
+# hoặc Judge0 trên AWS/VPS
+JUDGE0_API_URL=https://utc2-judge0.duckdns.org
+JUDGE0_API_TOKEN=<token>
+```
+
+Không cần sửa code, và không nên commit URL/token thật lên git.
+
+### Về cgroup v2
+
+Bản Judge0 chính thức (`judge0/judge0:1.13.1`) dùng sandbox `isolate` chỉ chạy
+được trên **cgroup v1**. Docker Desktop / WSL2 / Ubuntu ≥ 22.04 đều dùng
+**cgroup v2** → mọi bài nộp sẽ trả `Internal Error (13)`.
+
+Mặc định compose dùng image chính thức `judge0/judge0:1.13.1` (giống các nhánh
+khác của nhóm). Nếu máy bạn chạy cgroup v2 thì dùng thêm file override
+`docker-compose.cgroupv2.yml` (file này **không commit**, tự tạo theo mẫu bên
+dưới):
+
+```yaml
+# docker-compose.cgroupv2.yml
+services:
+  judge0-server:
+    image: mrkushalsm/judge0:cgv2
+  judge0-workers:
+    image: mrkushalsm/judge0:cgv2
+    volumes:
+      - /sys/fs/cgroup:/sys/fs/cgroup:rw   # isolate cần quyền ghi vào cgroup
+```
+
+```bash
+docker compose -f docker-compose.yml -f docker-compose.cgroupv2.yml up -d
+```
+
+Kiểm tra máy đang dùng loại nào:
+
+```bash
+docker run --rm --entrypoint sh mrkushalsm/judge0:cgv2 -c "stat -fc %T /sys/fs/cgroup/"
+# cgroup2fs = cgroup v2 (dùng image cgv2) | tmpfs = cgroup v1 (image chính thức cũng được)
+```
+
+### Kiểm tra nhanh sau khi dựng
+
+```bash
+# Judge0 còn sống?
+curl -s -H "X-Auth-Token: <JUDGE0_AUTH_TOKEN>" http://localhost:2358/about
+
+# Chấm thử đủ 5 ngôn ngữ + các trạng thái kết quả (cần backend chạy)
+cd backend && python -m tools.live_judge_check
+```
+
+### Kiểm tra luồng sinh viên và AI review (cần backend + Ollama chạy)
+
+```bash
+# Chấm bài end-to-end qua HTTP: nộp bài -> Judge0 -> kết quả (41 assertion)
+cd backend && python -m tools.e2e_student_flow
+
+# AI review end-to-end với Ollama thật: cả VI và EN (16 assertion)
+cd backend && python -m tools.e2e_ai_review
+```
+
+`tools.e2e_ai_review` cần Ollama ở `http://localhost:11434` với model
+`qwen2.5-coder:7b` (xem `OLLAMA_BASE_URL` / `OLLAMA_MODEL` trong `backend/.env`).
+
+---
+
+## Dựng Judge0 trên VM riêng (khi cần chia sẻ cho cả nhóm)
+
+Các bước 1–7 dưới đây dành cho trường hợp dựng Judge0 trên một VM riêng
+(Multipass/VPS) để **chia sẻ cho cả nhóm** qua Tailscale — xem
+[Chia sẻ Judge0 cho cả nhóm](#chia-sẻ-judge0-cho-cả-nhóm-tailscale).
+
 ## Bước 0: Kiểm tra máy mình thuộc trường hợp nào
 
 Judge0 (bản 1.13.x) dùng sandbox `isolate` và **bắt buộc chạy trên cgroup v1**.

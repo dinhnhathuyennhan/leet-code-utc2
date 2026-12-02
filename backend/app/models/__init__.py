@@ -5,10 +5,12 @@ Import package này là đủ để ``SQLModel.metadata`` thấy tất cả bả
 """
 
 from app.models.entities import (
+    AIReviewUsage,
     Class,
     Course,
     Enrollment,
     Lesson,
+    LoginAttempt,
     Problem,
     Submission,
     Testcase,
@@ -16,10 +18,12 @@ from app.models.entities import (
 )
 
 __all__ = [
+    "AIReviewUsage",
     "Class",
     "Course",
     "Enrollment",
     "Lesson",
+    "LoginAttempt",
     "Problem",
     "Submission",
     "Testcase",

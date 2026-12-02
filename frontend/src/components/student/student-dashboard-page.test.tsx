@@ -27,10 +27,10 @@ vi.mock("@/lib/api/endpoints/dashboard", async (importOriginal) => {
       total_problems: 12,
       average_score: 7.5,
       courses: [
-        { id: "CS101", code: "CS101", name: "Nhập môn lập trình", language: "java", status: "ongoing", teacher_name: "Nguyễn Văn A", semester: 1, academic_year: "2024-2025", group: 1 },
-        { id: "CS201", code: "CS201", name: "Cấu trúc dữ liệu và giải thuật", language: "java", status: "ongoing", teacher_name: "Trần Thị B", semester: 1, academic_year: "2024-2025", group: 1 },
-        { id: "PY101", code: "PY101", name: "Lập trình Python cơ bản", language: "python", status: "ongoing", teacher_name: "Lê Văn C", semester: 2, academic_year: "2024-2025", group: 1 },
-        { id: "JS101", code: "JS101", name: "JavaScript nâng cao", language: "javascript", status: "upcoming", teacher_name: "Phạm Thị D", semester: 2, academic_year: "2024-2025", group: 1 },
+        { id: "CS101", code: "CS101", name: "Nhập môn lập trình", start_date: "2024-09-01", language: "java", status: "ongoing", teacher_name: "Nguyễn Văn A", semester: 1, academic_year: "2024-2025", group: 1 },
+        { id: "CS201", code: "CS201", name: "Cấu trúc dữ liệu và giải thuật", start_date: "2024-09-01", language: "java", status: "ongoing", teacher_name: "Trần Thị B", semester: 1, academic_year: "2024-2025", group: 1 },
+        { id: "PY101", code: "PY101", name: "Lập trình Python cơ bản", start_date: "2025-01-15", language: "python", status: "ongoing", teacher_name: "Lê Văn C", semester: 2, academic_year: "2024-2025", group: 1 },
+        { id: "JS101", code: "JS101", name: "JavaScript nâng cao", start_date: "2025-01-15", language: "javascript", status: "upcoming", teacher_name: "Phạm Thị D", semester: 2, academic_year: "2024-2025", group: 1 },
       ],
     })),
   };
@@ -62,10 +62,11 @@ describe("StudentDashboardPage", () => {
     expect(search).toBeInTheDocument();
 
     expect(screen.getByLabelText("Học kỳ")).toBeInTheDocument();
-    expect(screen.getByLabelText("Năm học")).toBeInTheDocument();
+    // Bộ lọc "Năm học" đã bị bỏ: học kỳ đã bao gồm năm học trong nhãn.
+    expect(screen.queryByLabelText("Năm học")).toBeNull();
 
-    expect(screen.getByRole("button", { name: "Xem dạng lưới" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Xem dạng danh sách" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Dạng lưới" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Dạng danh sách" })).toBeInTheDocument();
   });
 
   it("filters courses by search input", async () => {
@@ -89,21 +90,24 @@ describe("StudentDashboardPage", () => {
 
     await screen.findByText("Nhập môn lập trình");
 
-    const gridLinks = screen.getAllByRole("link", { name: /CS101|CS201|PY101|JS101/ });
+    // Card dùng chung `CourseCard` — link chứa tên lớp, tên GV và học kỳ.
+    const gridLinks = screen.getAllByRole("link", {
+      name: /Nhập môn lập trình|Cấu trúc dữ liệu và giải thuật|Lập trình Python cơ bản|JavaScript nâng cao/,
+    });
     expect(gridLinks.length).toBeGreaterThan(0);
 
-    await user.click(screen.getByRole("button", { name: "Xem dạng danh sách" }));
-    expect(screen.getByRole("button", { name: "Xem dạng danh sách" })).toHaveAttribute("aria-pressed", "true");
+    await user.click(screen.getByRole("button", { name: "Dạng danh sách" }));
+    expect(screen.getByRole("button", { name: "Dạng danh sách" })).toHaveAttribute("aria-pressed", "true");
 
-    await user.click(screen.getByRole("button", { name: "Xem dạng lưới" }));
-    expect(screen.getByRole("button", { name: "Xem dạng lưới" })).toHaveAttribute("aria-pressed", "true");
+    await user.click(screen.getByRole("button", { name: "Dạng lưới" }));
+    expect(screen.getByRole("button", { name: "Dạng lưới" })).toHaveAttribute("aria-pressed", "true");
   });
 
   it("navigates to /student/classes/{id} when clicking a card", async () => {
     renderWithProviders(<StudentDashboardPage />);
     await screen.findByText("Nhập môn lập trình");
 
-    const card = screen.getByRole("link", { name: /CS101/ });
+    const card = screen.getByRole("link", { name: /Nhập môn lập trình/ });
     expect(card).toHaveAttribute("href", "/student/classes/CS101");
   });
 
@@ -116,9 +120,11 @@ describe("StudentDashboardPage", () => {
     const search = screen.getByPlaceholderText("Tìm kiếm lớp học phần…");
     await user.type(search, "khong-co-lop-nao-ca");
 
+    // SV đã có lớp, chỉ là không khớp từ khoá → không được báo "chưa ghi danh".
     await waitFor(() => {
-      expect(screen.getByText(/Chưa có lớp học phần nào/)).toBeInTheDocument();
+      expect(screen.getByText("Không tìm thấy lớp phù hợp")).toBeInTheDocument();
     });
+    expect(screen.queryByText(/Chưa có lớp học phần nào/)).not.toBeInTheDocument();
   });
 
   it("renders the 3 mini-stat cards on top", async () => {

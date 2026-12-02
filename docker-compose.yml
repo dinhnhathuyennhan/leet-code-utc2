@@ -45,6 +45,65 @@ services:
     volumes:
       - pgadmin_data:/var/lib/pgadmin
 
+  # ---------- Judge0 CE (chấm code) ----------
+  # Cấu hình nằm ở judge0.conf (file này KHÔNG commit lên git, xem .gitignore).
+  # DB và Redis riêng cho Judge0, không dùng chung với DB của app.
+  #
+  # Image mặc định là `judge0/judge0:1.13.1` (giống các nhánh khác của nhóm).
+  # Trên máy dùng cgroup v2 (Docker Desktop / WSL2 / Ubuntu >= 22.04) sandbox
+  # `isolate` của bản chính thức không chạy được (mọi bài nộp ra Internal
+  # Error 13) -> dùng thêm file override docker-compose.cgroupv2.yml.
+  # Chi tiết: docs/judge0-setup.md
+  judge0-server:
+    image: judge0/judge0:1.13.1
+    container_name: cham-code-judge0-server
+    privileged: true # isolate (sandbox) cần quyền này
+    ports:
+      - "127.0.0.1:2358:2358"
+    env_file: ./judge0.conf
+    healthcheck:
+      test: [ "CMD-SHELL", "curl -s -o /dev/null http://localhost:2358/about || exit 1" ]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+    depends_on:
+      - judge0-db
+      - judge0-redis
+    restart: unless-stopped
+
+  judge0-workers:
+    image: judge0/judge0:1.13.1
+    container_name: cham-code-judge0-workers
+    command: ["./scripts/workers"]
+    privileged: true
+    env_file: ./judge0.conf
+    depends_on:
+      - judge0-db
+      - judge0-redis
+    restart: unless-stopped
+
+  judge0-db:
+    image: postgres:16.2
+    container_name: cham-code-judge0-db
+    env_file: ./judge0.conf
+    volumes:
+      - judge0_data:/var/lib/postgresql/data
+    restart: unless-stopped
+
+  judge0-redis:
+    image: redis:7.2.4
+    container_name: cham-code-judge0-redis
+    command:
+      - bash
+      - -c
+      - docker-entrypoint.sh --appendonly yes --requirepass "$$REDIS_PASSWORD"
+    env_file: ./judge0.conf
+    volumes:
+      - judge0_redis_data:/data
+    restart: unless-stopped
+
 volumes:
   postgres_data:
   pgadmin_data:
+  judge0_data:
+  judge0_redis_data:

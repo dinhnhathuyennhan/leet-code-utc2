@@ -1,60 +1,125 @@
-from sqlmodel import Session, select
+from uuid import UUID
+from sqlalchemy.exc import IntegrityError
+from sqlmodel import Session, func, select
 
-from app.core.exceptions import ConflictError, NotFoundError
 from app.core.dependencies import Role
+from app.core.exceptions import (
+    ConflictError,
+    EmptyFieldError,
+    InvalidFormatError,
+    NotFoundError,
+)
+from app.models import Class, Course, Enrollment, User
+from app.modules.courses.access import (
+    find_enrollment,
+    get_manageable_course,
+    get_viewable_course,
+)
 from app.modules.enrollments.schemas import (
     AddClassToCourseResponse,
     AddStudentToCourseResponse,
     GetStudentListResponse,
 )
-from app.modules.courses.access import find_enrollment, get_manageable_course, get_viewable_course
-from app.models import Class, Enrollment, Lesson, Problem, Submission, User
+from app.modules.users.schemas import _validate_student_code
+
+
+DUPLICATE_ENROLLMENT = "Sinh viên đã có trong lớp học"
+CONCURRENT_CLASS_ENROLLMENT = (
+    "Danh sách lớp học vừa được thay đổi đồng thời, vui lòng thử lại"
+)
+
+
+def sync_student_count(session: Session, course: Course) -> None:
+    """Đếm lại sĩ số từ bảng ``enrollment`` thay vì cộng/trừ dồn.
+
+    Cộng/trừ ``+= 1`` dễ lệch vĩnh viễn (request đồng thời, dòng enrollment bị xoá
+    ngoài API...); đếm lại mỗi lần ghi danh thay đổi để giá trị tự đúng trở lại.
+    Không commit: hàm gọi commit chung một transaction.
+    """
+    session.flush()
+    course.total_number_student = session.exec(
+        select(func.count())
+        .select_from(Enrollment)
+        .where(Enrollment.course_id == course.course_id)
+    ).one()
+    session.add(course)
+
 
 def get_course_enrollments(
     session: Session, course_id: str, current_user: User
 ) -> list[GetStudentListResponse]:
-    course = get_viewable_course(session, course_id, current_user)
+    get_viewable_course(session, course_id, current_user)
 
     statement = (
         select(Enrollment, User)
         .join(User, Enrollment.student_id == User.user_id)
         .where(Enrollment.course_id == course_id)
     )
-    # SỬA: Trả thêm class_id để bảng sinh viên/bảng điểm hiển thị đúng lớp hành chính.
     enrollments = session.exec(statement).all()
-    student_ids = [student.user_id for _, student in enrollments]
-    lessons = session.exec(select(Lesson).where(Lesson.course_id == course.course_id)).all()
-    problems = session.exec(
-        select(Problem).where(Problem.lesson_id.in_([lesson.lesson_id for lesson in lessons]))
-    ).all() if lessons else []
-    problem_ids = [problem.problem_id for problem in problems]
-
-    # SỬA: Tính AC theo từng problem bằng một lần đọc Submission, thay vì để frontend
-    # khởi tạo toàn bộ tiến độ bằng 0 hoặc gọi lặp từng sinh viên/bài tập.
-    submissions = session.exec(
-        select(Submission).where(
-            Submission.student_id.in_(student_ids),
-            Submission.problem_id.in_(problem_ids),
+    # Whitelist: chỉ Admin/Teacher thấy lớp hành chính và trạng thái khoá
+    can_see_status = current_user.role_id in (Role.ADMIN, Role.TEACHER)
+    return [
+        GetStudentListResponse(
+            enrollment_id=enrollment.enrollment_id,
+            student_id=str(student.user_id),
+            student_code=student.student_code,
+            full_name=student.full_name,
+            email=student.email,
+            class_id=student.class_id if can_see_status else None,
+            is_active=student.is_active if can_see_status else None,
         )
-    ).all() if student_ids and problem_ids else []
-    accepted_pairs = {
-        (submission.student_id, submission.problem_id)
-        for submission in submissions
-        if submission.status.lower() == "accepted"
-    }
-    total_problems = len(problem_ids)
-    results = []
-    for enrollment, student in enrollments:
-        accepted = sum((student.user_id, pid) in accepted_pairs for pid in problem_ids)
-        results.append(GetStudentListResponse(
-            enrollment_id=enrollment.enrollment_id, student_id=student.user_id,
-            full_name=student.full_name, email=student.email, class_id=student.class_id,
-            submitted_lessons=accepted, total_lessons=total_problems,
-            progress_percent=round(accepted / total_problems * 100, 1) if total_problems else 0,
-        ))
-    return results
+        for enrollment, student in enrollments
+    ]
 
-def add_student_to_course(student_id, course_id, session, current_user):
+
+def _blank_to_none(value: str | UUID | None) -> str | None:
+    text = str(value).strip() if value is not None else ""
+    return text or None
+
+
+def _find_student(
+    session: Session, student_id: str | UUID | None, student_code: str | None
+) -> User:
+    """Tìm sinh viên theo MỘT định danh: ``student_id`` hoặc ``student_code`` (MSSV).
+
+    - ``student_code``: MSSV, validate đúng 10 chữ số trước khi tra.
+    - ``student_id``: UUID ``User.user_id``. Để tương thích form FE hiện tại (gửi MSSV
+      vào ``student_id``), giá trị không phải UUID được tra như MSSV.
+    Chuỗi rỗng / toàn khoảng trắng được coi như không truyền.
+    """
+    student_id = _blank_to_none(student_id)
+    student_code = _blank_to_none(student_code)
+    if student_id is None and student_code is None:
+        raise EmptyFieldError("Cần nhập student_id (UUID) hoặc student_code (MSSV)")
+    if student_id is not None and student_code is not None:
+        raise InvalidFormatError(
+            "Chỉ được truyền một trong hai: student_id (UUID) hoặc student_code (MSSV)"
+        )
+
+    if student_code is not None:
+        code = _validate_student_code(student_code)
+        student = session.exec(select(User).where(User.student_code == code)).first()
+    else:
+        try:
+            student = session.get(User, UUID(student_id))
+        except (TypeError, ValueError, AttributeError):
+            student = session.exec(
+                select(User).where(User.student_code == student_id)
+            ).first()
+
+    # Whitelist đúng role STUDENT; role khác (kể cả role lạ) coi như không tìm thấy.
+    if student is None or student.role_id != Role.STUDENT:
+        raise NotFoundError("Không tìm thấy sinh viên")
+    return student
+
+
+def add_student_to_course(
+    student_id: str | UUID | None,
+    course_id: str,
+    session: Session,
+    current_user: User,
+    student_code: str | None = None,
+) -> AddStudentToCourseResponse:
     course = get_manageable_course(
         course_id,
         session,
@@ -62,26 +127,37 @@ def add_student_to_course(student_id, course_id, session, current_user):
         "Bạn không có quyền thêm sinh viên vào lớp này",
     )
 
-    student = session.get(User, student_id)
-    if not student or student.role_id != Role.STUDENT:
-        raise NotFoundError("Không tìm thấy sinh viên")
+    student = _find_student(session, student_id, student_code)
 
-    if find_enrollment(session, course_id, student_id):
-        raise ConflictError("Sinh viên đã có trong lớp học")
+    if find_enrollment(session, course_id, student.user_id):
+        raise ConflictError(DUPLICATE_ENROLLMENT)
 
-    enrollment = Enrollment(course_id=course_id, student_id=student_id)
-    course.total_number_student += 1
+    enrollment = Enrollment(course_id=course_id, student_id=student.user_id)
     session.add(enrollment)
-    session.commit()
+    try:
+        sync_student_count(session, course)
+        session.commit()
+    except IntegrityError:
+        # Hai request thêm cùng lúc: cả hai qua được bước kiểm tra ở trên, ràng buộc
+        # uq_enrollment_course_student chặn request sau.
+        session.rollback()
+        raise ConflictError(DUPLICATE_ENROLLMENT) from None
     session.refresh(enrollment)
 
     return AddStudentToCourseResponse(
-        student_id=student_id,
+        student_id=str(student.user_id),
+        student_code=student.student_code,
         course_id=course_id,
         enrollment_id=enrollment.enrollment_id,
     )
 
-def delete_student_from_course(student_id, course_id, session, current_user):
+
+def delete_student_from_course(
+    student_id: str,
+    course_id: str,
+    session: Session,
+    current_user: User,
+) -> None:
     course = get_manageable_course(
         course_id,
         session,
@@ -89,26 +165,63 @@ def delete_student_from_course(student_id, course_id, session, current_user):
         "Bạn không có quyền thực hiện hành động này",
     )
 
-    enrollment = find_enrollment(session, course_id, student_id)
+    try:
+        student_uuid = UUID(str(student_id))
+    except (TypeError, ValueError, AttributeError):
+        raise NotFoundError("Sinh viên không thuộc lớp học này") from None
+    enrollment = find_enrollment(session, course_id, student_uuid)
     if not enrollment:
         raise NotFoundError("Sinh viên không thuộc lớp học này")
 
     session.delete(enrollment)
-    course.total_number_student -= 1
+    sync_student_count(session, course)
     session.commit()
 
-def add_class_to_course(session: Session, course_id: str, class_id: str, current_user: User) -> AddClassToCourseResponse:
-    course = get_manageable_course(course_id, session, current_user, "Bạn không có quyền thêm sinh viên vào lớp này")
+
+def add_class_to_course(
+    session: Session,
+    course_id: str,
+    class_id: str,
+    current_user: User,
+) -> AddClassToCourseResponse:
+    course = get_manageable_course(
+        course_id,
+        session,
+        current_user,
+        "Bạn không có quyền thêm sinh viên vào lớp này",
+    )
     if session.get(Class, class_id) is None:
         raise NotFoundError("Không tìm thấy lớp hành chính")
-    students = session.exec(select(User).where(User.class_id == class_id, User.role_id == Role.STUDENT)).all()
+    students = session.exec(
+        select(User).where(User.class_id == class_id, User.role_id == Role.STUDENT)
+    ).all()
     student_ids = [student.user_id for student in students]
     existing_ids = set()
     if student_ids:
-        existing_ids = set(session.exec(select(Enrollment.student_id).where(Enrollment.course_id == course_id, Enrollment.student_id.in_(student_ids))).all())
+        existing_ids = set(
+            session.exec(
+                select(Enrollment.student_id).where(
+                    Enrollment.course_id == course_id,
+                    Enrollment.student_id.in_(student_ids),
+                )
+            ).all()
+        )
     new_ids = [student_id for student_id in student_ids if student_id not in existing_ids]
-    session.add_all([Enrollment(course_id=course_id, student_id=student_id) for student_id in new_ids])
-    course.total_number_student += len(new_ids)
-    session.add(course)
-    session.commit()
-    return AddClassToCourseResponse(course_id=course_id, class_id=class_id, added_count=len(new_ids), skipped_count=len(existing_ids), added_student_ids=new_ids)
+    session.add_all(
+        [Enrollment(course_id=course_id, student_id=student_id) for student_id in new_ids]
+    )
+    try:
+        sync_student_count(session, course)
+        session.commit()
+    except IntegrityError:
+        # Có sinh viên vừa được ghi danh bởi request khác chạy đồng thời; huỷ cả lô
+        # để sĩ số không bị lệch, người dùng thử lại sẽ được bỏ qua phần đã có.
+        session.rollback()
+        raise ConflictError(CONCURRENT_CLASS_ENROLLMENT) from None
+    return AddClassToCourseResponse(
+        course_id=course_id,
+        class_id=class_id,
+        added_count=len(new_ids),
+        skipped_count=len(existing_ids),
+        added_student_ids=[str(student_id) for student_id in new_ids],
+    )

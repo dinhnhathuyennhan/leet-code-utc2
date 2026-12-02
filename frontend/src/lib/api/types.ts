@@ -14,6 +14,8 @@ export interface UserResponse {
   email: string;
   role_id: Role;
   must_change_password: boolean;
+  /** MSSV, chỉ Sinh viên có. */
+  student_code?: string | null;
 }
 
 /** Mirrors backend/app/schemas/auth.py::LoginResponse. */
@@ -60,13 +62,12 @@ export interface ResetPasswordResponse {
 }
 
 export interface CreateTeacherRequest {
-  user_id: string;
   full_name: string;
-  date_of_birth: string;
   email: string;
 }
 
 export interface CreateStudentRequest extends CreateTeacherRequest {
+  student_code: string;
   class_id: string;
 }
 
@@ -75,8 +76,22 @@ export interface AccountResponse {
   full_name: string;
   email: string;
   role_id: Role;
-  date_of_birth: string | null;
+  student_code?: string | null;
   class_id?: string | null;
+  /** `false` = tài khoản đang bị khoá. Thiếu field (dữ liệu cũ) coi như đang hoạt động. */
+  is_active?: boolean;
+}
+
+/**
+ * PATCH /users/{user_id} — mọi field đều tuỳ chọn, field không gửi thì giữ nguyên.
+ * Giáo viên/Admin: `full_name`, `email`. Sinh viên: `full_name`, `student_code`, `class_id`
+ * (email sinh viên tự đổi theo MSSV). Xem docs/api-design-auth.md.
+ */
+export interface UpdateUserRequest {
+  full_name?: string;
+  email?: string;
+  student_code?: string;
+  class_id?: string;
 }
 
 export interface ListUsersParams {
@@ -95,6 +110,7 @@ export interface AccountListResponse {
 
 export interface ImportStudentsCreatedRow {
   user_id: string;
+  student_code: string;
   full_name: string;
   email: string;
   class_id: string;
@@ -102,16 +118,17 @@ export interface ImportStudentsCreatedRow {
 }
 
 export interface ImportStudentsSkippedRow {
+  user_id: string;
   sheet: string;
   row: number;
-  user_id: string;
+  student_code: string;
   reason: string;
 }
 
 export interface ImportStudentsErrorRow {
   sheet: string;
   row: number;
-  user_id: string | null;
+  student_code: string | null;
   reason: string;
 }
 

@@ -11,10 +11,15 @@ from app.core.exceptions import EmptyFieldError, InvalidFormatError
 class GradeScoreResponse(BaseModel):
     value: float | None
     submitted: bool = False
+    manual_score: float | None = None
+    is_overridden: bool = False
+    feedback: str | None = None
+    submission_id: int | None = None
 
 
 class CourseGradeRowResponse(BaseModel):
-    student_id: str
+    student_id: str                     # UUID của user (User.user_id)
+    student_code: str | None = None     # MSSV (User.student_code)
     full_name: str
     class_id: str | None
     overall_score: float | None
@@ -82,24 +87,6 @@ class StudentEnrollmentResponse(BaseModel):
     total_number_student: int
 
 
-class AddStudentToCourseResponse(BaseModel):
-    enrollment_id: int
-    course_id: str
-    student_id: str
-
-
-class AddStudentToCourseRequest(BaseModel):
-    student_id: str
-
-
-class GetStudentListResponse(BaseModel):
-    enrollment_id: int
-    student_id: str
-    full_name: str
-    email: str
-
-
-
 class StudentDashboardResponse(BaseModel):
     """Response cho `GET /students/{student_id}/dashboard`.
 
@@ -109,8 +96,11 @@ class StudentDashboardResponse(BaseModel):
     - ``total_classes``: số lớp đang học (đã enroll).
     - ``completed_problems``: số bài tập đã nộp và đạt (status = "accepted").
     - ``total_problems``: tổng số bài tập của tất cả các lớp đang học.
-    - ``average_score``: điểm trung bình (0-10) tính theo passed_count / total_number_testcase.
-      Trả về ``None`` nếu sinh viên chưa có submission nào.
+    - ``average_score``: điểm trung bình (0-10) trên các bài đã nộp; mỗi bài lấy điểm như bảng
+      điểm (điểm tay ưu tiên, sau đó passed_count / total_number_testcase cao nhất), cùng phạm
+      vi khoá học với ``total_problems``. Trả về ``None`` nếu chưa có bài nào có điểm.
+    - ``due_this_week``: số bài đang mở, hạn nộp trong 7 ngày tới (tính cả hôm nay)
+      mà sinh viên chưa nộp đạt.
     - ``courses``: danh sách các lớp đang học (kèm thông tin cơ bản) để FE dựng grid card.
     """
 
@@ -118,6 +108,7 @@ class StudentDashboardResponse(BaseModel):
     completed_problems: int
     total_problems: int
     average_score: float | None
+    due_this_week: int = 0
     courses: list["CourseResponse"]
 
 class CourseResponse(BaseModel):
@@ -130,6 +121,8 @@ class CourseResponse(BaseModel):
     end_date: datetime
     avt_link: str | None
     created_by: str
+    # Tên hiển thị của người tạo lớp; `created_by` là UUID nên không dùng để hiển thị.
+    teacher_name: str | None = None
     total_number_student: int
     sessions: list[CourseLessonResponse] = Field(default_factory=list)
     grades: list[CourseGradeRowResponse] = Field(default_factory=list)

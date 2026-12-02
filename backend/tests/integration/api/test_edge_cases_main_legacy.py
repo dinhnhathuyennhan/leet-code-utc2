@@ -15,7 +15,8 @@ Edge case tests — kiểm thử các tình huống đặc biệt có thể gây
 
 import os
 import sys
-from datetime import UTC, datetime
+import uuid
+from datetime import datetime
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
@@ -36,8 +37,15 @@ from app.core.security.passwords import hash_password  # noqa: E402
 from app.core.security.tokens import create_access_token  # noqa: E402
 from app.core.database import get_session  # noqa: E402
 from app.core.dependencies import Role  # noqa: E402
+from app.core.utils.datetime_utils import VN_TZ  # noqa: E402
 from app.main import app  # noqa: E402
 from app.models import Class, Course, User  # noqa: E402
+
+
+ADMIN_ID = uuid.uuid4()
+STUD_ID = uuid.uuid4()
+TEACH_ID = uuid.uuid4()
+BAD_ID = uuid.uuid4()
 
 
 def setup_edge_db() -> Session:
@@ -51,7 +59,7 @@ def setup_edge_db() -> Session:
     session.add(Class(class_id="C01", type="CĐ", course_number=1, department="CNTT"))
     session.add(
         User(
-            user_id="ADMIN",
+            user_id=ADMIN_ID,
             full_name="Admin",
             email="a@utc2.edu.vn",
             hashed_password=hash_password("x"),
@@ -60,7 +68,7 @@ def setup_edge_db() -> Session:
     )
     session.add(
         User(
-            user_id="STUD",
+            user_id=STUD_ID,
             full_name="Student",
             email="s@st.utc2.edu.vn",
             hashed_password=hash_password("x"),
@@ -70,7 +78,7 @@ def setup_edge_db() -> Session:
     )
     session.add(
         User(
-            user_id="TEACH",
+            user_id=TEACH_ID,
             full_name="Teacher",
             email="t@utc2.edu.vn",
             hashed_password=hash_password("x"),
@@ -85,25 +93,25 @@ def setup_edge_db() -> Session:
                 course_id="CS_100%",
                 course_name="100% Java",
                 term="HK1 2026-2027",
-                created_by="TEACH",
-                start_date=datetime(2026, 9, 7, tzinfo=UTC),
-                end_date=datetime(2026, 12, 27, tzinfo=UTC),
+                created_by=TEACH_ID,
+                start_date=datetime(2026, 9, 7, tzinfo=VN_TZ),
+                end_date=datetime(2026, 12, 27, tzinfo=VN_TZ),
             ),
             Course(
                 course_id="CS_50%",
                 course_name="50% Off Python",
                 term="HK1 2026-2027",
-                created_by="TEACH",
-                start_date=datetime(2026, 9, 7, tzinfo=UTC),
-                end_date=datetime(2026, 12, 27, tzinfo=UTC),
+                created_by=TEACH_ID,
+                start_date=datetime(2026, 9, 7, tzinfo=VN_TZ),
+                end_date=datetime(2026, 12, 27, tzinfo=VN_TZ),
             ),
             Course(
                 course_id="CS_un_der",
                 course_name="underscore_test",
                 term="HK1 2026-2027",
-                created_by="TEACH",
-                start_date=datetime(2026, 9, 7, tzinfo=UTC),
-                end_date=datetime(2026, 12, 27, tzinfo=UTC),
+                created_by=TEACH_ID,
+                start_date=datetime(2026, 9, 7, tzinfo=VN_TZ),
+                end_date=datetime(2026, 12, 27, tzinfo=VN_TZ),
             ),
         ]
     )
@@ -111,7 +119,7 @@ def setup_edge_db() -> Session:
     return session
 
 
-def hdr(user_id: str, role: int) -> dict:
+def hdr(user_id: uuid.UUID, role: int) -> dict:
     return {"Authorization": f"Bearer {create_access_token(user_id, role, 0)}"}
 
 
@@ -119,8 +127,8 @@ def main():
     session = setup_edge_db()
     app.dependency_overrides[get_session] = lambda: (yield session)
     with TestClient(app) as client:
-        h_admin = hdr("ADMIN", Role.ADMIN)
-        h_stud = hdr("STUD", Role.STUDENT)
+        h_admin = hdr(ADMIN_ID, Role.ADMIN)
+        h_stud = hdr(STUD_ID, Role.STUDENT)
 
         print("=" * 70)
         print("  EDGE CASE TESTS")
@@ -191,7 +199,7 @@ def main():
         print("\n[8] Token thiếu field bắt buộc")
         import jwt
         bad_token = jwt.encode(
-            {"sub": "ADMIN", "role": Role.ADMIN, "type": "access"},
+            {"sub": str(ADMIN_ID), "role": Role.ADMIN, "type": "access"},
             "test-secret-key-for-pytest",
             algorithm="HS256",
         )
@@ -204,7 +212,7 @@ def main():
         print("\n[9] User với role_id không hợp lệ (giả lập trong DB)")
         # Tạo user với role_id=99
         bad_user = User(
-            user_id="BAD",
+            user_id=BAD_ID,
             full_name="Bad",
             email="bad@utc2.edu.vn",
             hashed_password=hash_password("x"),
@@ -212,7 +220,7 @@ def main():
         )
         session.add(bad_user)
         session.commit()
-        h_bad = hdr("BAD", 99)
+        h_bad = hdr(BAD_ID, 99)
         r = client.get("/courses", headers=h_bad)
         # Role 99 không nằm trong logic → có thể 403 hoặc empty
         print(f"  Status: {r.status_code} (BE handle unknown role)")
@@ -226,8 +234,8 @@ def main():
                 "course_id": "HACK",
                 "course_name": "Hacked",
                 "term": "HK1",
-                "start_date": "2026-09-01T00:00:00",
-                "end_date": "2026-12-01T00:00:00",
+                "start_date": "2026-09-01T00:00:00+07:00",
+                "end_date": "2026-12-01T00:00:00+07:00",
             },
             headers=h_stud,
         )
@@ -249,8 +257,8 @@ def main():
         r = client.patch(
             "/courses/CS_100%",
             json={
-                "start_date": "2026-12-27T00:00:00",
-                "end_date": "2026-09-07T00:00:00",
+                "start_date": "2026-12-27T00:00:00+07:00",
+                "end_date": "2026-09-07T00:00:00+07:00",
             },
             headers=h_admin,
         )

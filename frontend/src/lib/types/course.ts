@@ -10,10 +10,14 @@ export interface CourseApiRecord {
   course_id: string;
   course_name: string;
   avt_link: string | null;
+  /** UUID người tạo — không hiển thị, dùng `created_by_name`. */
   created_by: string;
+  /** Tên người tạo lớp (giảng viên); `created_by` là UUID, không dùng để hiển thị. */
+  teacher_name?: string | null;
   term: string;
   start_date: string;
   end_date: string;
+  updated_at?: string | null;
   total_number_student: number;
   sessions?: CourseSession[];
   grades?: GradeRow[];
@@ -46,8 +50,8 @@ export interface ProblemApiRecord {
   level: string;
   hint: string | null;
   complexity: string | null;
-  start_datetime: string;
-  end_datetime: string;
+  start_datetime?: string;
+  end_datetime?: string;
   total_number_testcase: number;
   report: string | null;
 }
@@ -62,6 +66,7 @@ export interface CourseSummary {
   semester: number;
   academic_year: string;
   group: number;
+  start_date: string;
   sessions?: CourseSession[];
 }
 
@@ -73,8 +78,8 @@ export interface CourseListParams {
 
 export interface CourseListStats {
   course_count: number;
-  completed_problems: number;
-  total_problems: number;
+  active_course_count: number;
+  upcoming_courses: number;
   due_this_week: number;
 }
 
@@ -115,9 +120,10 @@ export interface CourseSession {
 
 export interface CourseDetail extends CourseSummary {
   room: string;
+  start_date: string;
   end_date: string;
   student_count: number;
-  updated_at: string;
+  updated_at: string | null;
   sessions: CourseSession[];
   grades?: GradeRow[];
 }
@@ -130,7 +136,10 @@ export interface LessonMutationRequest {
 }
 
 export interface StudentSearchResult {
+  /** UUID `user_id` — chỉ dùng làm khoá/gọi API, không hiển thị. */
   user_id: string;
+  /** MSSV hiển thị cho người dùng. */
+  student_code: string | null;
   full_name: string;
   email: string;
   class_id: string | null;
@@ -153,17 +162,30 @@ export interface GradeSessionColumn {
 
 export interface CourseStudent {
   enrollment_id: number;
+  /** UUID `user_id` — chỉ dùng làm khoá/gọi API, không hiển thị. */
   student_id: string;
+  /** MSSV hiển thị cho người dùng (mã sinh viên 10 chữ số). */
+  student_code: string | null;
   full_name: string;
   email: string;
   submitted_lessons: number;
+  accepted_problems: number;
   total_lessons: number;
   progress_percent: number;
-  submission_history: StudentSubmission[];
+  submission_history: CourseStudentSubmission[];
   class_id?: string | null;
+  /** Trạng thái khoá tài khoản; chỉ Admin/Giáo viên nhận được, Sinh viên nhận `null`. */
+  is_active?: boolean | null;
 }
 
-export interface StudentSubmission {
+/**
+ * Lịch sử nộp bài rút gọn ở góc nhìn giáo viên (dùng trong bảng sinh viên).
+ *
+ * Tên cố ý KHÁC `StudentSubmission` trong `@/lib/types/submission` — đó là shape
+ * đầy đủ của API sinh viên (`/submissions/mine`). Hai shape này khác nhau nên
+ * phải tách tên để không nhập nhằng khi import.
+ */
+export interface CourseStudentSubmission {
   id: number;
   session: string;
   problem: string;
@@ -173,7 +195,10 @@ export interface StudentSubmission {
 }
 
 export interface GradeRow {
+  /** UUID `user_id` — chỉ dùng làm khoá/gọi API, không hiển thị. */
   student_id: string;
+  /** MSSV hiển thị cho người dùng. */
+  student_code?: string | null;
   full_name: string;
   class_id: string | null;
   problem_scores: Array<number | null>;
@@ -186,6 +211,11 @@ export interface GradeScore {
   submitted?: boolean;
   is_similar?: boolean;
   is_overridden?: boolean;
+  submission_id?: number | null;
+  feedback?: string | null;
+  status?: string | null;
+  submitted_datetime?: string | null;
+  manual_score?: number | null;
 }
 
 export type GradeScoreValue = number | null | GradeScore;
@@ -194,6 +224,7 @@ export interface SessionExercise {
   id: number;
   order: number;
   title: string;
+  function_name: string | null;
   report: string | null;
   level: "easy" | "medium" | "hard";
   description: string;
@@ -204,7 +235,10 @@ export interface SessionExercise {
   hint: string | null;
   complexity: string | null;
   starter_code: string;
-  testcases: Array<{ id: number; input: string; expected_output: string; is_sample: boolean }>;
+  starter_codes?: Record<string, string>;
+  start_datetime: string;
+  end_datetime: string;
+  testcases: Array<{ id: number; input: unknown; expected_output: unknown; is_sample: boolean }>;
 }
 
 export interface SessionDetailData {
@@ -221,12 +255,12 @@ export interface SessionDetailData {
   stats: {
     submission_rate: number;
     completed_students: number;
-    avg_score: number;
+    avg_score: number | null  ;
     score_diff: string;
     ast_cases: number;
     ast_similarity: string;
   };
-  alert: {
+  alert?: {
     problem_code: string;
     missing_students: number;
     problem_name: string;
@@ -247,15 +281,18 @@ export interface ProblemUpdateRequest {
   start_datetime?: string;
   end_datetime?: string;
   starter_code?: string;
-  testcases?: Array<{ input: string; expected_output: string; is_sample: boolean; input_type?: string; expected_output_type?: string }>;
+  function_name?: string | null;
+  starter_codes?: Record<string, string>;
+  testcases?: Array<{ input: unknown; expected_output: unknown; is_sample: boolean; input_type?: string; expected_output_type?: string }>;
 }
 
 export interface ProblemDetailData {
   id: number;
-  lesson_id: number;
-  course_id: string;
+  lesson_id: number | null;
+  course_id: string | null;
   code: string | null;
   title: string;
+  function_name: string | null;
   description: string;
   constraints: string;
   level: string;
@@ -266,5 +303,9 @@ export interface ProblemDetailData {
   start_datetime: string;
   end_datetime: string;
   starter_code: string;
-  testcases: Array<{ id: number; input: string; expected_output: string; is_sample: boolean }>;
+  /** Mã mẫu theo ngôn ngữ: { python, c, cpp, java }. */
+  starter_codes?: Record<string, string>;
+  supported_languages: string[];
+  testcases: Array<{ id: number; input: unknown; expected_output: unknown; is_sample: boolean }>;
+  submitted_count?: number;
 }

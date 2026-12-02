@@ -71,6 +71,13 @@ DEMO_COURSE_ID = "DEMO101-2026A"
 DEMO_COURSE_ID_2 = "DEMO102-2025B"
 DEMO_COURSE_IDS = [DEMO_COURSE_ID, DEMO_COURSE_ID_2]
 
+# Admin đầu tiên của hệ thống (DB mới không có admin nào). Không nằm trong
+# DEMO_USER_CODES nên --reset không xoá (admin có thể đã tạo đề trong ngân hàng).
+ADMIN = {
+    "code": "admin",
+    "full_name": "Quản Trị Demo",
+}
+
 TEACHER = {
     "code": "1111111117",
     "full_name": "Giảng Viên Demo",
@@ -485,6 +492,7 @@ def _seed_class(session: Session) -> None:
 def _seed_users(session: Session) -> None:
     hashed = hash_password(DEFAULT_PASSWORD)
     rows = [
+        {**ADMIN, "role_id": Role.ADMIN},
         {**TEACHER, "role_id": Role.TEACHER},
         *[{**student, "role_id": Role.STUDENT} for student in DEMO_STUDENTS],
     ]
@@ -504,7 +512,7 @@ def _seed_users(session: Session) -> None:
                 hashed_password=hashed,
                 # Tài khoản demo đăng nhập được ngay, không bị bắt đổi mật khẩu.
                 must_change_password=False,
-                class_id=DEMO_CLASS_ID,
+                class_id=DEMO_CLASS_ID if row["role_id"] != Role.ADMIN else None,
             )
         )
         print(f"  + User {row['code']} ({row['full_name']})")
@@ -830,6 +838,9 @@ def main() -> int:
     print()
     print("SINH VIÊN KHÔNG CÓ LỚP (test empty state):")
     print(f"  {EMPTY_STUDENT['code']}@{EMAIL_DOMAIN}   ({EMPTY_STUDENT['full_name']})")
+    print()
+    print("ADMIN:")
+    print(f"  {ADMIN['code']}@{EMAIL_DOMAIN}   ({ADMIN['full_name']})")
     print()
     print("GIÁO VIÊN (chủ khoá demo):")
     print(f"  {TEACHER['code']}@{EMAIL_DOMAIN}   ({TEACHER['full_name']})")

@@ -67,6 +67,12 @@ class AccountLockedError(AppError):
     status_code = 403
     error_code = "ACCOUNT_LOCKED"
 
+class PasswordChangeRequiredError(AppError):
+    """Tài khoản còn dùng mật khẩu tạm, phải đổi mật khẩu trước khi gọi API khác."""
+    status_code = 403
+    error_code = "PASSWORD_CHANGE_REQUIRED"
+
+
 class TokenError(AppError):
     status_code = 401
     error_code = "INVALID_TOKEN"

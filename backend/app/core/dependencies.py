@@ -4,7 +4,12 @@ from fastapi import Depends
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlmodel import Session
 
-from app.core.exceptions import AccountLockedError, ForbiddenError, UnauthorizedError
+from app.core.exceptions import (
+    AccountLockedError,
+    ForbiddenError,
+    PasswordChangeRequiredError,
+    UnauthorizedError,
+)
 from app.core.security.tokens import decode_token
 from app.core.database import get_session
 from app.models import User
@@ -18,10 +23,15 @@ class Role:
     STUDENT = 3
 
 
-def get_current_user(
+def get_current_user_allow_password_change(
     credentials: HTTPAuthorizationCredentials = Depends(bearer_scheme),
     session: Session = Depends(get_session),
 ) -> User:
+    """Xác thực access token nhưng KHÔNG chặn tài khoản còn mật khẩu tạm.
+
+    Chỉ dùng cho các endpoint người dùng cần trong lúc bắt buộc đổi mật khẩu:
+    đổi mật khẩu và xem hồ sơ của chính mình.
+    """
     try:
         payload = decode_token(credentials.credentials, "access")
     except Exception:
@@ -47,6 +57,18 @@ def get_current_user(
     if payload.get("tv") != user.token_version:
         raise UnauthorizedError("Phiên đăng nhập đã hết hạn")
 
+    return user
+
+
+def get_current_user(
+    credentials: HTTPAuthorizationCredentials = Depends(bearer_scheme),
+    session: Session = Depends(get_session),
+) -> User:
+    user = get_current_user_allow_password_change(credentials, session)
+    # Mật khẩu tạm (MSSV/email) đoán được, nên chặn ở backend chứ không chỉ ở frontend.
+    # Đọc cờ từ DB, không tin claim `mcp` trong token.
+    if user.must_change_password:
+        raise PasswordChangeRequiredError("Bạn cần đổi mật khẩu trước khi tiếp tục")
     return user
 
 

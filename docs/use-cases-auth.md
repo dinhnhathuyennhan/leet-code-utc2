@@ -121,8 +121,8 @@
 | **Description** | Người dùng đã đăng nhập chủ động kết thúc phiên làm việc hiện tại trên thiết bị đang dùng |
 | **Trigger** | Người dùng nhấn nút "Đăng xuất" |
 | **Pre-condition** | Người dùng đã đăng nhập thành công, có access token và cookie refresh token hợp lệ trên thiết bị hiện tại |
-| **Post-condition** | Cookie refresh token trên thiết bị hiện tại bị xoá; access token phía client bị huỷ (không còn được gửi kèm request); các phiên đăng nhập trên thiết bị khác của cùng tài khoản không bị ảnh hưởng |
-| **Basic flow** | 1. Người dùng nhấn nút "Đăng xuất"<br>2. Hệ thống xoá access token đang lưu ở phía client<br>3. Hệ thống gửi yêu cầu đăng xuất lên server<br>4. Server xoá cookie refresh token (đặt cookie hết hạn ngay lập tức)<br>5. Hệ thống chuyển người dùng về trang đăng nhập |
+| **Post-condition** | `token_version` của tài khoản tăng lên 1, nên mọi access/refresh token đã phát hành (trên mọi thiết bị) bị vô hiệu hoá; cookie refresh token trên thiết bị hiện tại bị xoá; access token phía client bị huỷ |
+| **Basic flow** | 1. Người dùng nhấn nút "Đăng xuất"<br>2. Hệ thống gửi yêu cầu đăng xuất lên server (kèm cookie refresh token)<br>3. Server xác định tài khoản từ refresh token và tăng `token_version`<br>4. Server xoá cookie refresh token (đặt cookie hết hạn ngay lập tức)<br>5. Hệ thống xoá access token phía client và chuyển người dùng về trang đăng nhập |
 | **Exception flow** | **E1. Mất kết nối khi gửi yêu cầu đăng xuất**: ở bước 3, request thất bại do mất mạng → hệ thống vẫn xoá access token phía client và chuyển về trang đăng nhập (coi như đăng xuất cục bộ thành công); cookie refresh token trên server có thể vẫn còn hiệu lực đến khi hết hạn tự nhiên |
 
 ### Use-case: Làm mới phiên đăng nhập (Refresh token)

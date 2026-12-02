@@ -65,6 +65,25 @@ function isAccountLockedError(error: unknown): boolean {
   );
 }
 
+const PASSWORD_CHANGE_REQUIRED_CODE = "PASSWORD_CHANGE_REQUIRED";
+let onPasswordChangeRequired: (() => void) | null = null;
+
+/** 403 `PASSWORD_CHANGE_REQUIRED`: tài khoản còn mật khẩu tạm, backend chặn mọi API khác. */
+function isPasswordChangeRequiredError(error: unknown): boolean {
+  if (!axios.isAxiosError(error) || error.response?.status !== 403) return false;
+  const data: unknown = error.response.data;
+  return (
+    typeof data === "object" &&
+    data !== null &&
+    (data as Record<string, unknown>).error_code === PASSWORD_CHANGE_REQUIRED_CODE
+  );
+}
+
+/** AuthProvider đăng ký để bật lại cờ must_change_password (route-guard sẽ điều hướng). */
+export function setPasswordChangeRequiredHandler(handler: (() => void) | null): void {
+  onPasswordChangeRequired = handler;
+}
+
 /** AuthProvider gọi hàm này khi mount để nhận callback logout. */
 export function setSessionExpiredHandler(handler: SessionExpiredHandler | null): void {
   onSessionExpired = handler;
@@ -171,6 +190,11 @@ axiosInstance.interceptors.response.use(
     if (path !== "/auth/login" && isAccountLockedError(error)) {
       setAccessToken(null);
       onSessionExpired?.("account-locked");
+      return Promise.reject(error);
+    }
+
+    if (isPasswordChangeRequiredError(error)) {
+      onPasswordChangeRequired?.();
       return Promise.reject(error);
     }
 

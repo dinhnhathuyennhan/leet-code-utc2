@@ -44,7 +44,10 @@ class SessionRevokedError(AppError):
 
 def _build_login_response(user: User) -> tuple[LoginResponse, str]:
     access_token = create_access_token(
-        user_id=user.user_id, role_id=user.role_id, token_version=user.token_version
+        user_id=user.user_id,
+        role_id=user.role_id,
+        token_version=user.token_version,
+        must_change_password=user.must_change_password,
     )
     refresh_token = create_refresh_token(
         user_id=user.user_id, token_version=user.token_version
@@ -153,7 +156,33 @@ def refresh_access_token(session: Session, refresh_token: str | None) -> str:
     if user.token_version != tv:
         raise SessionRevokedError("Phiên đăng nhập không còn hợp lệ")
 
-    return create_access_token(user.user_id, user.role_id, user.token_version)
+    return create_access_token(
+        user.user_id, user.role_id, user.token_version, user.must_change_password
+    )
+
+def logout(session: Session, refresh_token: str | None) -> None:
+    """Thu hồi mọi phiên của tài khoản bằng cách tăng token_version.
+
+    Không có bảng token nên không thu hồi riêng một thiết bị được: đăng xuất ở một nơi
+    là đăng xuất mọi nơi. Cookie thiếu, hỏng hoặc đã bị thu hồi thì bỏ qua (đăng xuất
+    luôn thành công, route vẫn xoá cookie).
+    """
+    if not refresh_token:
+        return
+    try:
+        payload = decode_token(refresh_token, "refresh")
+        user_id = uuid.UUID(payload["sub"])
+    except (TokenError, TypeError, ValueError, AttributeError):
+        return
+
+    # Chỉ tăng khi tv còn khớp: refresh đã bị thu hồi không được đăng xuất phiên mới hơn.
+    session.exec(
+        update(User)
+        .where(User.user_id == user_id, User.token_version == payload["tv"])
+        .values(token_version=User.token_version + 1)
+    )
+    session.commit()
+
 
 def _safe_verify(password: str, hashed_password: str) -> bool:
     try:

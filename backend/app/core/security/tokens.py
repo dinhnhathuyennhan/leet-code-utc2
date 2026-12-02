@@ -13,12 +13,20 @@ ACCESS_TOKEN_EXPIRE_MINUTES = 15
 REFRESH_TOKEN_EXPIRE_DAYS = 7
 
 
-def create_access_token(user_id: str | UUID, role_id: int, token_version: int) -> str:
+def create_access_token(
+    user_id: str | UUID,
+    role_id: int,
+    token_version: int,
+    must_change_password: bool = False,
+) -> str:
     now = datetime.now(UTC)
     payload = {
         "sub": str(user_id),
         "role": role_id,
         "tv": token_version,
+        # Frontend đọc claim này để dựng lại trạng thái "phải đổi mật khẩu" sau khi tải lại
+        # trang. Chỉ để hiển thị: backend luôn kiểm tra cờ trong DB (get_current_user).
+        "mcp": must_change_password,
         "type": "access",
         "iat": now,
         "exp": now + timedelta(minutes=ACCESS_TOKEN_EXPIRE_MINUTES),

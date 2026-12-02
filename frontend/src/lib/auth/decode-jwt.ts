@@ -1,10 +1,12 @@
 import type { Role } from "@/lib/api/types";
 
-/** Shape of the payload backend puts in an access token (see backend/app/core/token.py). */
+/** Shape of the payload backend puts in an access token (see backend/app/core/security/tokens.py). */
 export interface AccessTokenClaims {
   sub: string;
   role: Role;
   tv: number;
+  /** must_change_password lúc cấp token. Token cấp trước khi có claim này thì không có. */
+  mcp?: boolean;
   type: "access";
   iat: number;
   exp: number;

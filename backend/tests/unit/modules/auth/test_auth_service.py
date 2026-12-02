@@ -451,7 +451,7 @@ class TestRefreshAccessToken:
 
         captured = {}
 
-        def fake_create_access_token(user_id, role_id, token_version):
+        def fake_create_access_token(user_id, role_id, token_version, must_change_password=False):
             captured.update(user_id=user_id, role_id=role_id, token_version=token_version)
             return "fake-access"
 

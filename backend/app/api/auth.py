@@ -4,7 +4,7 @@ from fastapi import APIRouter, Depends, Request, Response
 from sqlmodel import Session
 
 from app.core.database import get_session
-from app.core.dependencies import get_current_user
+from app.core.dependencies import get_current_user_allow_password_change
 from app.modules.auth.schemas import (
     AccessTokenResponse,
     ChangePasswordRequest,
@@ -15,6 +15,7 @@ from app.modules.auth.service import change_password as change_password_service
 from app.modules.auth.service import (
     login as login_service,
 )
+from app.modules.auth.service import logout as logout_service
 from app.modules.auth.service import (
     refresh_access_token as refresh_access_token_service,
 )
@@ -59,7 +60,7 @@ def login(
 def change_password(
     data: ChangePasswordRequest,
     response: Response,
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(get_current_user_allow_password_change),
     session: Session = Depends(get_session),
 ):
     result, refresh_token = change_password_service(session, current_user, data)
@@ -68,8 +69,11 @@ def change_password(
 
 @router.post("/auth/logout", status_code=204)
 def logout(
-    response: Response
+    request: Request,
+    response: Response,
+    session: Session = Depends(get_session),
 ):
+    logout_service(session, request.cookies.get("refresh_token"))
     _clear_refresh_token_cookie(response)
 
 @router.post("/auth/refresh-access-token", response_model=AccessTokenResponse)

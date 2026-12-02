@@ -3,7 +3,12 @@ from sqlmodel import Session
 from starlette import status
 
 from app.core.database import get_session
-from app.core.dependencies import get_current_user, require_role, Role
+from app.core.dependencies import (
+    Role,
+    get_current_user,
+    get_current_user_allow_password_change,
+    require_role,
+)
 from app.modules.students.schemas import StudentImportResponse
 from app.modules.students.service import MAX_IMPORT_FILE_BYTES, import_students
 from app.modules.users.schemas import (
@@ -100,7 +105,7 @@ def unlock_user_route(
 
 
 @router.get("/users/me", response_model=UserResponse)
-def get_me_route(current_user: User = Depends(get_current_user)):
+def get_me_route(current_user: User = Depends(get_current_user_allow_password_change)):
     return user_response(current_user)
 
 

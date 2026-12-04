@@ -53,4 +53,5 @@ postman/
 .vscode/
 graphify-out/
 .graphifyignore
-.claude/"CLAUDE.md" 
+.claude/
+CLAUDE.md 

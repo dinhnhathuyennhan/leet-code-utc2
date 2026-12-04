@@ -1,6 +1,7 @@
 """Kiểm tra các đoạn code mẫu dùng trong hướng dẫn test tay.
 
 Chạy: python -m tools.check_guide_solutions
+Yêu cầu: DB local có sẵn khoá DEMO101-2026A và SV bên dưới (mật khẩu SEED_DEFAULT_PASSWORD).
 """
 
 from __future__ import annotations

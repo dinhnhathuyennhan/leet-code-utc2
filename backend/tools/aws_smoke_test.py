@@ -23,7 +23,7 @@ BASE_URL = os.getenv("E2E_BASE_URL", "http://127.0.0.1:8000")
 STUDENT_EMAIL = os.getenv("E2E_STUDENT_EMAIL", "6251071001@st.utc2.edu.vn")
 STUDENT_PASSWORD = os.getenv("E2E_STUDENT_PASSWORD", "Password@123")
 
-# Bài "Tổng hai số" — 3 testcase, code ngắn nhất trong bộ seed.
+# Bài "Tổng hai số" — 3 testcase, code ngắn nhất trong bộ dữ liệu demo.
 CODE = "a, b = map(int, input().split())\nprint(a + b)\n"
 
 PASSED = 0

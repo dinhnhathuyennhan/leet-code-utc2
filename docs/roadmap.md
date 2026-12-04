@@ -25,7 +25,7 @@ Các phase 0–3 đã xong, phase 4 (AI review) đã chạy được với Ollam
 
 **Hạ tầng**
 
-- `docker compose up -d --build` dựng toàn hệ thống (xem [README.md](../README.md)).
+- README ở root hướng dẫn chạy local: hạ tầng bằng `docker compose`, backend và frontend chạy trên máy (xem [README.md](../README.md)).
 - Có pipeline deploy EC2 ([deploy-ec2-cd.md](deploy-ec2-cd.md)).
 
 **Hạn chế đã biết**

@@ -1,7 +1,8 @@
 """Kiểm tra bộ dữ liệu demo qua HTTP API thật (không đụng DB trực tiếp).
 
 Chạy: python -m tools.verify_demo_data
-Yêu cầu: backend đang chạy ở :8000 và Judge0 đang chạy.
+Yêu cầu: backend đang chạy ở :8000 và Judge0 đang chạy; DB local có sẵn bộ dữ liệu demo
+(khoá DEMO101-2026A và các SV bên dưới, mật khẩu SEED_DEFAULT_PASSWORD).
 """
 
 from __future__ import annotations

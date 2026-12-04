@@ -20,67 +20,35 @@ Trình duyệt ──► frontend :3000 ──► backend :8000 ──► Postgr
                                         └──► Ollama (AI review, tuỳ chọn)
 ```
 
-## Chạy toàn hệ thống bằng Docker
+## Chạy local
 
-Cần Docker Desktop, hoặc Docker Engine với Compose v2.
+Hạ tầng (PostgreSQL, pgAdmin, Judge0) chạy bằng Docker. Backend và frontend chạy trực tiếp trên máy. Production dùng file compose riêng, xem mục [Triển khai production](#triển-khai-production).
+
+Cần Docker Desktop (hoặc Docker Engine với Compose v2), Python 3.11 và Node 20.
+
+**1. Cấu hình (lần đầu)**
 
 ```bash
-cp .env.example .env                 # điền POSTGRES_PASSWORD, JWT_SECRET_KEY, JUDGE0_AUTH_TOKEN
+cp .env.example .env                 # điền POSTGRES_PASSWORD, DB_PASSWORD (= POSTGRES_PASSWORD), JWT_SECRET_KEY, JUDGE0_AUTH_TOKEN
 cp judge0.conf.example judge0.conf   # đổi 3 giá trị change-me; AUTHN_TOKEN = JUDGE0_AUTH_TOKEN
-docker compose up -d --build
 ```
 
-Lệnh `docker compose up` dựng các dịch vụ theo thứ tự sau:
+`JWT_SECRET_KEY` phải dài ít nhất 32 ký tự, nếu không backend sẽ không khởi động.
 
-1. PostgreSQL.
-2. `migrate`, chạy `alembic upgrade head`.
-3. Judge0.
-4. Backend.
-5. Frontend.
-
-Sau khi chạy xong:
-
-| Dịch vụ | Địa chỉ |
-|---|---|
-| Giao diện | http://localhost:3000 |
-| API và Swagger | http://localhost:8000/docs |
-| pgAdmin | http://localhost:5050 |
-| Judge0 | http://localhost:2358 |
-
-Mọi cổng chỉ mở trên `127.0.0.1`.
-
-**Máy dùng cgroup v2** (Docker Desktop trên Windows/macOS, WSL2, Ubuntu ≥ 22.04): image Judge0 chính thức trả `Internal Error (13)` cho mọi bài nộp. Tạo file `docker-compose.cgroupv2.yml` theo [docs/judge0-setup.md](docs/judge0-setup.md#về-cgroup-v2), rồi chạy:
-
-```bash
-docker compose -f docker-compose.yml -f docker-compose.cgroupv2.yml up -d --build
-```
-
-**AI review** cần Ollama chạy trên máy host (`ollama pull qwen2.5-coder:7b`). Backend gọi Ollama qua `host.docker.internal:11434`. Không có Ollama thì các chức năng khác vẫn chạy bình thường.
-
-### Dữ liệu demo
-
-DB mới không có tài khoản nào. Lệnh sau tạo 1 admin, 1 giảng viên, 3 sinh viên, 2 khoá học, bài tập và bài nộp mẫu:
-
-```bash
-docker compose exec backend python -m tools.seed_demo_data
-```
-
-Mọi tài khoản demo có mật khẩu `SEED_DEFAULT_PASSWORD`, mặc định là `Password@123`:
-
-| Vai trò | Email |
-|---|---|
-| Admin | `admin@st.utc2.edu.vn` |
-| Giảng viên | `1111111117@st.utc2.edu.vn` |
-| Sinh viên | `6751071001@st.utc2.edu.vn` |
-
-## Chạy từng phần để phát triển
-
-Chạy hạ tầng bằng Docker, còn backend và frontend chạy trực tiếp trên máy:
+**2. Hạ tầng**
 
 ```bash
 docker compose up -d postgres migrate judge0-server judge0-workers
+```
 
-# Backend (Python 3.11). Trong .env đặt DB_SERVER=localhost
+Service `migrate` chạy `alembic upgrade head` lên DB.
+
+**Máy dùng cgroup v2** (Docker Desktop trên Windows/macOS, WSL2, Ubuntu ≥ 22.04): image Judge0 chính thức trả `Internal Error (13)` cho mọi bài nộp. Tạo file `docker-compose.cgroupv2.yml` theo [docs/judge0-setup.md](docs/judge0-setup.md#về-cgroup-v2), rồi thêm `-f docker-compose.yml -f docker-compose.cgroupv2.yml` vào lệnh trên.
+
+**3. Backend và frontend**
+
+```bash
+# Backend (Python 3.11)
 cd backend
 pip install -r requirements.txt -r requirements-dev.txt
 uvicorn app.main:app --reload
@@ -91,7 +59,23 @@ npm install --legacy-peer-deps
 npm run dev
 ```
 
-Kiểm tra code giống như CI:
+| Dịch vụ | Địa chỉ |
+|---|---|
+| Giao diện | http://localhost:3000 |
+| API và Swagger | http://localhost:8000/docs |
+| pgAdmin | http://localhost:5050 |
+| Judge0 | http://localhost:2358 |
+
+Mọi cổng Docker chỉ mở trên `127.0.0.1`.
+
+**AI review** cần Ollama chạy trên máy (`ollama pull qwen2.5-coder:7b`). Không có Ollama thì các chức năng khác vẫn chạy bình thường.
+
+**Tài khoản đầu tiên:** DB mới không có tài khoản nào.
+1. Thêm một dòng admin vào bảng `user` (`role_id = 1`, email đuôi `@st.utc2.edu.vn`), ví dụ qua pgAdmin.
+2. Đặt mật khẩu cho tài khoản đó: `cd backend && python tools/set_password.py <email> <mật-khẩu>`.
+3. Đăng nhập bằng tài khoản admin, rồi tạo giảng viên và import sinh viên từ file Excel trên giao diện.
+
+### Kiểm tra code giống như CI
 
 ```bash
 cd backend  && ruff check . && pytest

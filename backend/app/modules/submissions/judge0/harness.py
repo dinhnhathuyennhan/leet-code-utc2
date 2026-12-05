@@ -592,23 +592,35 @@ static void qstr(const char *s) { static const char *hex="0123456789abcdef"; put
 '''
 
 
+# Từ khoá được phép trong kiểu C của function harness. So theo TỪ, không theo chuỗi con:
+# trước đây "struct Point" bị nhận là integer (Po-int) và lọt qua validate_starter_codes.
+_C_INTEGER_WORDS = frozenset({"signed", "unsigned", "short", "int", "long", "size_t"})
+_C_FIXED_WIDTH_INT = re.compile(r"u?int(8|16|32|64)_t")
+
+
 def _c_type_kind(type_name: str) -> str:
     normalized = re.sub(r"\b(const|volatile|restrict|static)\b", "", type_name).strip()
+    words = re.findall(r"[A-Za-z_]\w*", normalized)
+    unknown = [
+        word for word in words
+        if word not in _C_INTEGER_WORDS | {"char", "float", "double", "bool", "_Bool"}
+        and not _C_FIXED_WIDTH_INT.fullmatch(word)
+    ]
+    if not words or unknown:
+        raise InvalidFormatError(f"Kiểu C chưa được hỗ trợ trong function harness: {type_name}")
     if "*" in normalized:
         if re.fullmatch(r"char\s*\*\s*\*", normalized):
             return "string_array"
-        if "char" in normalized:
+        if "char" in words:
             return "string"
         return "array"
-    if "char" in normalized:
+    if "char" in words:
         return "char"
-    if "float" in normalized or "double" in normalized:
+    if "float" in words or "double" in words:
         return "number"
-    if "bool" in normalized or "_Bool" in normalized:
+    if "bool" in words or "_Bool" in words:
         return "bool"
-    if any(word in normalized for word in ("int", "short", "long", "size_t", "uint")):
-        return "integer"
-    raise InvalidFormatError(f"Kiểu C chưa được hỗ trợ trong function harness: {type_name}")
+    return "integer"
 
 
 def build_c_function_source(

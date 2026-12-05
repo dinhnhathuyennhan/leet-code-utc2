@@ -50,3 +50,8 @@ next-env.d.ts
 # Hệ điều hành (Windows)
 Thumbs.db
 Desktop.ini
+# Playwright (kết quả chạy E2E)
+/playwright-report/
+/test-results/
+/blob-report/
+/playwright/.cache/

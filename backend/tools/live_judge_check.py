@@ -15,9 +15,10 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from dotenv import load_dotenv
 
-# App dùng `load_dotenv()` trong app/main.py + app/core/database.py -> script
-# phải làm giống để đọc đúng JUDGE0_URL / JUDGE0_AUTH_TOKEN.
-load_dotenv(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), ".env"))
+# File .env nằm ở gốc repo (không có backend/.env). Đọc trước khi import app.core.config
+# để lấy đúng JUDGE0_URL / JUDGE0_AUTH_TOKEN, nếu không Judge0 có bật auth sẽ trả 401.
+_REPO_ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+load_dotenv(os.path.join(_REPO_ROOT, ".env"))
 
 from app.core import config  # noqa: E402
 from app.modules.submissions.judge0.harness import text_outputs_match  # noqa: E402

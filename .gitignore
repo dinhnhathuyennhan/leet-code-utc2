@@ -55,3 +55,6 @@ graphify-out/
 .graphifyignore
 .claude/
 CLAUDE.md 
+
+/test-results/
+/playwright-report/

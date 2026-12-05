@@ -27,6 +27,12 @@ beforeEach(() => {
   vi.mocked(api.listUsers).mockResolvedValue({ items: [], total: 0, page: 1, page_size: 20 });
 });
 
+/** Dán chữ vào ô thay vì gõ từng ký tự: `user.type` chậm, dễ vượt timeout 5s khi CI tải nặng. */
+async function fill(user: ReturnType<typeof userEvent.setup>, field: HTMLElement, value: string) {
+  await user.click(field);
+  await user.paste(value);
+}
+
 async function openForm() {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   render(
@@ -44,10 +50,10 @@ it("creates a student with student_code and shows MSSV rather than UUID as the p
     user_id: uuid, student_code: "6851071001", full_name: "Student", email: "student@st.utc2.edu.vn", role_id: 3,
   });
   const { user, dialog } = await openForm();
-  await user.type(dialog.getByLabelText("Mã sinh viên (MSSV)"), "6851071001");
-  await user.type(dialog.getByLabelText("Họ và tên"), "Student");
-  await user.type(dialog.getByLabelText("Email UTC2"), "student@st.utc2.edu.vn");
-  await user.type(dialog.getByLabelText("Mã lớp hành chính"), "CQ.68.CNTT");
+  await fill(user, dialog.getByLabelText("Mã sinh viên (MSSV)"), "6851071001");
+  await fill(user, dialog.getByLabelText("Họ và tên"), "Student");
+  await fill(user, dialog.getByLabelText("Email UTC2"), "student@st.utc2.edu.vn");
+  await fill(user, dialog.getByLabelText("Mã lớp hành chính"), "CQ.68.CNTT");
   await user.click(dialog.getByRole("button", { name: "Cấp phát tài khoản" }));
 
   expect(await dialog.findByText("6851071001", { selector: "code" })).toBeInTheDocument();
@@ -64,8 +70,8 @@ it("creates a teacher without MSSV or birthday and shows email as the password",
   await user.click(dialog.getByRole("button", { name: "Giảng viên" }));
   expect(dialog.queryByLabelText("Mã sinh viên (MSSV)")).not.toBeInTheDocument();
   expect(dialog.queryByLabelText("Ngày sinh")).not.toBeInTheDocument();
-  await user.type(dialog.getByLabelText("Họ và tên"), "Teacher");
-  await user.type(dialog.getByLabelText("Email UTC2"), email);
+  await fill(user, dialog.getByLabelText("Họ và tên"), "Teacher");
+  await fill(user, dialog.getByLabelText("Email UTC2"), email);
   await user.click(dialog.getByRole("button", { name: "Cấp phát tài khoản" }));
 
   expect(await dialog.findByText(email, { selector: "code" })).toBeInTheDocument();
@@ -75,8 +81,8 @@ it("creates a teacher without MSSV or birthday and shows email as the password",
 
 it("blocks an invalid student code before calling the API", async () => {
   const { user, dialog } = await openForm();
-  await user.type(dialog.getByLabelText("Mã sinh viên (MSSV)"), "123");
-  await user.type(dialog.getByLabelText("Họ và tên"), "Student");
+  await fill(user, dialog.getByLabelText("Mã sinh viên (MSSV)"), "123");
+  await fill(user, dialog.getByLabelText("Họ và tên"), "Student");
   const form = dialog.getByLabelText("Họ và tên").closest("form")!;
   fireEvent.submit(form);
   expect(api.createStudent).not.toHaveBeenCalled();

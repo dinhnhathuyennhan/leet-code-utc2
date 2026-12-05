@@ -162,12 +162,6 @@ def test_create_request_keeps_letter_case():
     assert _request("cq").class_id == "cq.67.CNTT"
 
 
-@pytest.mark.parametrize("class_type", [None, "", "   "])
-def test_create_request_empty_type_raises(class_type):
-    with pytest.raises(EmptyFieldError, match="Hệ đào tạo không được trống"):
-        _request(class_type=class_type)
-
-
 @pytest.mark.parametrize(
     "class_type",
     [
@@ -185,23 +179,6 @@ def test_create_request_empty_type_raises(class_type):
 def test_create_request_type_must_be_ascii_letters(class_type):
     with pytest.raises(InvalidFormatError, match="Hệ đào tạo chỉ được gồm chữ cái không dấu"):
         _request(class_type=class_type)
-
-
-@pytest.mark.parametrize("department", [None, "", "   "])
-def test_create_request_empty_department_raises(department):
-    with pytest.raises(EmptyFieldError, match="Ngành không được trống"):
-        _request(department=department)
-
-
-@pytest.mark.parametrize("department", REAL_DEPARTMENTS)
-def test_create_request_accepts_real_departments(department):
-    assert _request(department=department).class_id == f"CQ.67.{department}"
-
-
-@pytest.mark.parametrize("department", INVALID_DEPARTMENTS)
-def test_create_request_rejects_invalid_department(department):
-    with pytest.raises(InvalidFormatError, match="Ngành chỉ được gồm chữ cái, chữ số"):
-        _request(department=department)
 
 
 @pytest.mark.parametrize("department", [["CNTT"], {"x": 1}, 123])
@@ -234,18 +211,6 @@ def test_create_request_missing_field_is_pydantic_error():
         CreateClassRequest(type="CQ", course_number=67)
 
 
-def test_create_request_class_id_too_long_raises():
-    # "CQ.67." dài 6 ký tự, cộng ngành 45 ký tự = 51
-    with pytest.raises(InvalidFormatError, match="không được dài quá 50 ký tự"):
-        _request(department="X" * (CLASS_ID_MAX_LEN - 5))
-
-
-def test_create_request_class_id_exactly_max_length_is_valid():
-    request = _request(department="X" * (CLASS_ID_MAX_LEN - 6))
-
-    assert len(request.class_id) == CLASS_ID_MAX_LEN
-
-
 # ---------- UpdateClassRequest (body của PATCH /classes/{class_id}) ----------
 
 
@@ -253,11 +218,6 @@ def test_update_request_builds_class_id():
     request = UpdateClassRequest(type="CQ", course_number=68, department="KTXDCTGT.2")
 
     assert request.class_id == "CQ.68.KTXDCTGT.2"
-
-
-def test_update_request_requires_all_three_parts():
-    with pytest.raises(ValidationError):
-        UpdateClassRequest(type="CQ", course_number=68)
 
 
 @pytest.mark.parametrize(

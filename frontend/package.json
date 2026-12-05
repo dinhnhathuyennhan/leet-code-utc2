@@ -10,10 +10,11 @@
     "test": "node scripts/run-vitest.mjs run",
     "test:watch": "node scripts/run-vitest.mjs",
     "test:coverage": "node scripts/run-vitest.mjs run --coverage",
-    "test:ui": "node test/ui-test-student.mjs",
-    "test:ui-ai-review": "node test/ui-test-ai-review.mjs",
     "test:ui-admin": "node test/ui-test-admin.mjs",
-    "test:e2e-create": "node test/e2e-create-and-solve.mjs"
+    "test:e2e-create": "node test/e2e-create-and-solve.mjs",
+    "test:e2e": "playwright test",
+    "test:e2e:student": "playwright test e2e/student",
+    "test:e2e:ai": "playwright test e2e/ai-review"
   },
   "dependencies": {
     "@base-ui/react": "^1.8.0",
@@ -34,6 +35,7 @@
     "zod": "^4.6.5"
   },
   "devDependencies": {
+    "@playwright/test": "1.64.1",
     "@tailwindcss/postcss": "^4",
     "@tanstack/react-query-devtools": "^5.102.8",
     "@testing-library/dom": "^10.4.0",
@@ -48,7 +50,7 @@
     "eslint-config-next": "16.4.6",
     "jsdom": "^24.1.3",
     "msw": "^2.15.0",
-    "playwright": "^1.64.1",
+    "playwright": "1.64.1",
     "shadcn": "^4.21.0",
     "tailwindcss": "^4",
     "typescript": "^5",

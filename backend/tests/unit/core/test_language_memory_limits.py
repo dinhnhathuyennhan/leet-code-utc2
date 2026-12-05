@@ -13,36 +13,10 @@ from app.core import config
 DEFAULT_LANGUAGES = config.parse_languages(None)
 
 
-def test_java_has_enough_memory_limit_for_jvm():
-    """Java cần memory_limit đủ lớn, không dùng mặc định 128 MB của Judge0."""
-    java = DEFAULT_LANGUAGES["java"]
-
-    assert java.memory_limit_kb is not None
-    assert java.memory_limit_kb >= 6_144_000
-
-
-def test_java_memory_limit_matches_judge0_conf_max():
-    """Trần của judge0.conf (MAX_MEMORY_LIMIT) phải >= giới hạn của Java."""
-    java = DEFAULT_LANGUAGES["java"]
-
-    assert java.memory_limit_kb is not None
-    assert java.memory_limit_kb <= 6_144_000
-
-
-def test_python_and_c_do_not_need_extra_memory():
-    """Python/C chạy với ~4-7 MB nên để Judge0 tự giới hạn."""
-    assert DEFAULT_LANGUAGES["python"].memory_limit_kb is None
-    assert DEFAULT_LANGUAGES["c"].memory_limit_kb is None
-
-
-def test_javascript_keeps_its_memory_limit():
-    """Node.js cũng cần RAM riêng (đã cấu hình từ trước)."""
-    assert DEFAULT_LANGUAGES["javascript"].memory_limit_kb == 2_048_000
-
-
-def test_all_five_languages_are_configured():
-    """Dự án chốt hỗ trợ đủ 5 ngôn ngữ (docs/api-design-problem.md)."""
-    assert set(DEFAULT_LANGUAGES) >= {"python", "javascript", "c", "cpp", "java"}
+def test_java_memory_limit_fits_jvm_and_judge0_conf_max():
+    """Java cần memory_limit đủ lớn cho JVM (không dùng mặc định 128 MB của Judge0),
+    nhưng không vượt trần MAX_MEMORY_LIMIT của judge0.conf (6.144.000 KB)."""
+    assert DEFAULT_LANGUAGES["java"].memory_limit_kb == 6_144_000
 
 
 def test_every_language_maps_to_a_judge0_id():

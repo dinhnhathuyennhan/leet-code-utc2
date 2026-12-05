@@ -176,18 +176,20 @@ curl -s -H "X-Auth-Token: <JUDGE0_AUTH_TOKEN>" http://localhost:2358/about
 cd backend && python -m tools.live_judge_check
 ```
 
-### Kiểm tra luồng sinh viên và AI review (cần backend + Ollama chạy)
+### Kiểm tra luồng sinh viên và AI review (E2E Playwright)
 
-```bash
-# Chấm bài end-to-end qua HTTP: nộp bài -> Judge0 -> kết quả (41 assertion)
-cd backend && python -m tools.e2e_student_flow
+Cần backend, frontend và Judge0 đang chạy, cùng một tài khoản admin. Kịch bản tự tạo giảng
+viên, sinh viên, lớp và bài, không cần dữ liệu seed.
 
-# AI review end-to-end với Ollama thật: cả VI và EN (16 assertion)
-cd backend && python -m tools.e2e_ai_review
+```powershell
+cd frontend
+$env:E2E_ADMIN_EMAIL = "<email admin>"; $env:E2E_ADMIN_PASSWORD = "<mật khẩu admin>"
+npm run test:e2e:student   # luồng sinh viên + chấm đủ ngôn ngữ trên Judge0 thật
+npm run test:e2e:ai        # AI review, cần thêm Ollama (không có thì tự bỏ qua)
 ```
 
-`tools.e2e_ai_review` cần Ollama ở `http://localhost:11434` với model
-`qwen2.5-coder:7b` (xem `OLLAMA_BASE_URL` / `OLLAMA_MODEL` trong `backend/.env`).
+Luồng AI review cần Ollama ở `OLLAMA_BASE_URL` có sẵn model `OLLAMA_MODEL`
+(mặc định `qwen2.5-coder:7b`, xem `.env` ở gốc repo).
 
 ---
 

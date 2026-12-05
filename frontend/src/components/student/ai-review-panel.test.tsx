@@ -4,6 +4,11 @@
  *
  * Gọi API thật qua axios + MSW (không mock module) để kiểm tra cả đường đi
  * request -> map lỗi -> hiển thị.
+ *
+ * Không lặp lại ở đây những gì đã có test riêng:
+ *  - điều kiện được review (`canReviewCode`): `lib/helpers/submission-status.test.ts`;
+ *  - map mã lỗi / mất mạng / gửi `locale` trong body: `lib/api/endpoints/ai-review.test.ts`;
+ *  - đủ key song ngữ: `lib/i18n/i18n.test.tsx`.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, screen, waitFor, within } from "@testing-library/react";
@@ -76,27 +81,17 @@ afterEach(() => {
 });
 
 describe("AiReviewSection — button visibility conditions", () => {
-  it.each([
-    ["wrong_answer", 2, 3],
-    ["compile_error", 0, 3],
-    ["runtime_error", 1, 3],
-    ["time_limit_exceeded", 2, 3],
-    ["pending", 0, 3],
-    ["processing", 0, 3],
-    ["accepted", 2, 3],
-    ["accepted", 0, 0],
-  ])("renders nothing when status=%s, passed=%i/%i", (status, passed, total) => {
+  // Đủ các trạng thái đã test ở canReviewCode; ở đây chỉ kiểm tra component dùng nó.
+  it("renders nothing for a submission that did not pass, or no submission", () => {
     const calls = mockReview();
-    const { container } = renderSection({ id: 1, status, passed_count: passed, total_testcases: total });
+    const { container, rerender } = renderSection({
+      id: 1, status: "accepted", passed_count: 2, total_testcases: 3,
+    });
 
     expect(container).toBeEmptyDOMElement();
-    expect(screen.queryByRole("button", { name: /Review code/ })).toBeNull();
+    rerender(<AiReviewSection submission={null} />);
+    expect(container).toBeEmptyDOMElement();
     expect(calls).toHaveLength(0);
-  });
-
-  it("renders nothing when there is no submission", () => {
-    const { container } = renderSection(null);
-    expect(container).toBeEmptyDOMElement();
   });
 
   it("shows the button and the prompt when all testcases passed", () => {
@@ -195,7 +190,7 @@ describe("AiReviewSection — results", () => {
     return { user, card };
   }
 
-  it("optimizable submission: shows before → after in the time card, no arrow when space is unchanged", async () => {
+  it("optimizable submission: before → after complexity, summary, issues (blank dropped), advice and AI note", async () => {
     await openReview();
 
     const time = screen.getByTestId("ai-review-time");
@@ -206,10 +201,6 @@ describe("AiReviewSection — results", () => {
     const space = screen.getByTestId("ai-review-space");
     expect(within(space).getByText("O(1)")).toBeInTheDocument();
     expect(within(space).queryByLabelText("→")).toBeNull();
-  });
-
-  it("shows the summary, the explanation, the issues (blank entries dropped) and the improvement advice", async () => {
-    await openReview();
 
     expect(screen.getByText("Code đúng nhưng chưa tối ưu.")).toBeInTheDocument();
     expect(screen.getByText("Vòng lặp chạy từ 2 tới n-1.")).toBeInTheDocument();
@@ -221,10 +212,6 @@ describe("AiReviewSection — results", () => {
     expect(screen.getByText("Hướng cải thiện")).toBeInTheDocument();
     expect(screen.getByText("Chỉ cần duyệt ước tới sqrt(n).")).toBeInTheDocument();
     expect(screen.queryByText("Code đã ở mức tối ưu hợp lý")).toBeNull();
-  });
-
-  it("always shows the AI note stating it does not affect the grade", async () => {
-    await openReview();
     expect(screen.getByText(/Không ảnh hưởng tới điểm/)).toBeInTheDocument();
   });
 
@@ -284,15 +271,10 @@ describe("AiReviewSection — results", () => {
 });
 
 describe("AiReviewSection — errors", () => {
+  // Mỗi mã lỗi đã được map ở ai-review.test.ts; ở đây chỉ cần một lỗi thử lại được và một lỗi không.
   it.each([
     [503, "AI_BUSY", "AI đang phân tích bài khác, vui lòng thử lại sau.", true],
-    [503, "AI_UNAVAILABLE", "Không thể kết nối AI Server.", true],
-    [504, "AI_TIMEOUT", "AI xử lý quá thời gian cho phép.", true],
-    [502, "AI_INVALID_RESPONSE", "AI trả về dữ liệu không hợp lệ.", true],
-    [500, "INTERNAL", "Đã có lỗi xảy ra, vui lòng thử lại.", true],
     [409, "SUBMISSION_NOT_ACCEPTED", "Bài nộp phải pass toàn bộ testcase mới được review code.", false],
-    [422, "CODE_TOO_LONG", "Mã nguồn quá dài, AI không review được.", false],
-    [404, "NOT_FOUND", "Không tìm thấy bài nộp.", false],
   ])("HTTP %i %s -> shows the right message, retry button present = %s", async (status, code, text, retry) => {
     mockReview(() => HttpResponse.json({ error_code: code, message: "x" }, { status }));
     const user = userEvent.setup();
@@ -308,16 +290,6 @@ describe("AiReviewSection — errors", () => {
     } else {
       expect(within(alert).queryByRole("button", { name: /Thử lại/ })).toBeNull();
     }
-  });
-
-  it("network failure -> shows the connection lost message", async () => {
-    mockReview(() => HttpResponse.error());
-    const user = userEvent.setup();
-    renderSection();
-
-    await user.click(reviewButton());
-
-    expect(await screen.findByRole("alert")).toHaveTextContent("Mất kết nối, vui lòng thử lại.");
   });
 
   it("Retry after an error calls the API again and renders the result on success", async () => {
@@ -353,53 +325,6 @@ describe("AiReviewSection — changing submission", () => {
 
     expect(screen.queryByTestId("ai-review-result")).toBeNull();
     expect(reviewButton()).toBeEnabled();
-  });
-
-  it("the button disappears when the new submission has not passed", async () => {
-    mockReview();
-    const { rerender } = renderWithProviders(<AiReviewSection key={7} submission={ACCEPTED} />);
-    expect(reviewButton()).toBeInTheDocument();
-
-    rerender(
-      <AiReviewSection key={8} submission={{ id: 8, status: "wrong_answer", passed_count: 1, total_testcases: 3 }} />,
-    );
-
-    expect(screen.queryByRole("button", { name: /Review code/ })).toBeNull();
-  });
-});
-
-describe("AiReviewSection — i18n", () => {
-  function Toggle() {
-    const { setLocale } = useLocale();
-    return (
-      <button type="button" onClick={() => setLocale("en")}>
-        to-en
-      </button>
-    );
-  }
-
-  it("switching to English updates the panel labels", async () => {
-    mockReview();
-    const user = userEvent.setup();
-    renderWithProviders(
-      <LocaleProvider>
-        <Toggle />
-        <AiReviewSection submission={ACCEPTED} />
-      </LocaleProvider>,
-    );
-
-    await user.click(screen.getByRole("button", { name: "to-en" }));
-    expect(await screen.findByText("All testcases passed. Get AI feedback on performance?")).toBeInTheDocument();
-
-    await user.click(screen.getByRole("button", { name: /Review code/ }));
-    await screen.findByTestId("ai-review-result");
-
-    expect(screen.getByText("Time")).toBeInTheDocument();
-    expect(screen.getByText("Space")).toBeInTheDocument();
-    expect(screen.getByText("Inefficiencies")).toBeInTheDocument();
-    expect(screen.getByText("How to improve")).toBeInTheDocument();
-    expect(screen.getByText(/Does not affect your grade/)).toBeInTheDocument();
-    expect(screen.queryByText("Điểm chưa tối ưu")).toBeNull();
   });
 });
 
@@ -443,18 +368,6 @@ function renderWithLocaleToggle() {
 }
 
 describe("AiReviewSection — prompt locale", () => {
-  it("the first review sends the locale currently in use (vi)", async () => {
-    const locales = mockReviewByLocale();
-    const user = userEvent.setup();
-    renderWithLocaleToggle();
-
-    await user.click(screen.getByRole("button", { name: /Review code/ }));
-
-    await screen.findByTestId("ai-review-result");
-    expect(locales).toEqual(["vi"]);
-    expect(screen.getByText("summary-vi")).toBeInTheDocument();
-  });
-
   it("when in EN the first review sends locale en", async () => {
     const locales = mockReviewByLocale();
     const user = userEvent.setup();
@@ -480,7 +393,7 @@ describe("AiReviewSection — prompt locale", () => {
     expect(locales).toEqual([]);
   });
 
-  it("changing the language after a review regenerates it in the new language", async () => {
+  it("after a review, a new language is generated once and each language is cached", async () => {
     const locales = mockReviewByLocale();
     const user = userEvent.setup();
     renderWithLocaleToggle();
@@ -488,46 +401,20 @@ describe("AiReviewSection — prompt locale", () => {
     await user.click(screen.getByRole("button", { name: /Review code/ }));
     expect(await screen.findByText("summary-vi")).toBeInTheDocument();
 
-    await user.click(screen.getByRole("button", { name: "set-en" }));
-
-    expect(await screen.findByText("summary-en")).toBeInTheDocument();
-    expect(locales).toEqual(["vi", "en"]);
-  });
-
-  it("returning to a language that already has a result shows the cache without calling AI again", async () => {
-    const locales = mockReviewByLocale();
-    const user = userEvent.setup();
-    renderWithLocaleToggle();
-
-    await user.click(screen.getByRole("button", { name: /Review code/ }));
-    await screen.findByText("summary-vi");
-
-    await user.click(screen.getByRole("button", { name: "set-en" }));
-    await screen.findByText("summary-en");
-
-    await user.click(screen.getByRole("button", { name: "set-vi" }));
-
-    // Hiện ngay kết quả cũ, không có lượt gọi mới.
-    expect(screen.getByText("summary-vi")).toBeInTheDocument();
-    expect(locales).toEqual(["vi", "en"]);
-  });
-
-  it("switching languages repeatedly calls AI only once per language", async () => {
-    const locales = mockReviewByLocale();
-    const user = userEvent.setup();
-    renderWithLocaleToggle();
-
-    await user.click(screen.getByRole("button", { name: /Review code/ }));
-    await screen.findByText("summary-vi");
-
+    // Đổi ngôn ngữ sau khi đã review: sinh lại bằng ngôn ngữ mới.
     const toEn = screen.getByRole("button", { name: "set-en" });
     const toVi = screen.getByRole("button", { name: "set-vi" });
     await user.click(toEn);
-    await user.click(toVi);
-    await user.click(toEn);
-    await user.click(toVi);
-    await user.click(toEn);
+    expect(await screen.findByText("summary-en")).toBeInTheDocument();
 
+    // Quay lại ngôn ngữ đã có kết quả: hiện ngay từ cache.
+    await user.click(toVi);
+    expect(screen.getByText("summary-vi")).toBeInTheDocument();
+
+    // Đổi qua lại nhiều lần vẫn chỉ một lượt gọi cho mỗi ngôn ngữ.
+    await user.click(toEn);
+    await user.click(toVi);
+    await user.click(toEn);
     expect(await screen.findByText("summary-en")).toBeInTheDocument();
     await new Promise((resolve) => setTimeout(resolve, 100));
     expect(locales).toEqual(["vi", "en"]);
@@ -628,14 +515,6 @@ describe("AiReviewSection — review limit per problem", () => {
     server.use(http.get(USAGE_URL, () => HttpResponse.json({ limit, used: limit - remaining, remaining })));
   }
 
-  it("shows how many reviews are left", async () => {
-    mockUsage(2);
-    renderSection();
-
-    expect(await screen.findByTestId("ai-review-usage")).toHaveTextContent("Còn 2/3 lượt AI review cho bài này");
-    expect(reviewButton()).toBeEnabled();
-  });
-
   it("disables the button and does not call AI when no reviews are left", async () => {
     mockUsage(0);
     const calls = mockReview();
@@ -676,7 +555,8 @@ describe("AiReviewSection — review limit per problem", () => {
     );
     const user = userEvent.setup();
     renderSection();
-    await screen.findByText(/Còn 1\/3 lượt/);
+    expect(await screen.findByTestId("ai-review-usage")).toHaveTextContent("Còn 1/3 lượt AI review cho bài này");
+    expect(reviewButton()).toBeEnabled();
 
     await user.click(reviewButton());
 

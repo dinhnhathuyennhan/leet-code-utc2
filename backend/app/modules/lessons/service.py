@@ -175,6 +175,7 @@ def get_lesson_detail(session: Session, course_id: str, lesson_id: int, current_
     testcases_by_problem: dict[int, list[Testcase]] = {pid: [] for pid in problem_ids}
     submitted_by_problem: dict[int, int] = {}
     submitted_student_ids: set[UUID] = set()
+    full_marks_by_student: dict[UUID, int] = {}
     scores: list[float] = []
     if problem_ids:
         testcase_query = select(Testcase).where(Testcase.problem_id.in_(problem_ids))
@@ -193,7 +194,14 @@ def get_lesson_detail(session: Session, course_id: str, lesson_id: int, current_
                 score = grade_service.graded_score(problem_by_id[problem_id], row)
                 if score is not None:
                     scores.append(score)
+                    if score >= grade_service.MAX_SCORE_PER_PROBLEM:
+                        full_marks_by_student[student_id] = full_marks_by_student.get(student_id, 0) + 1
             submitted_students = len(submitted_student_ids)
+
+    # Hoàn thành buổi = đạt điểm tối đa ở mọi bài của buổi (không chỉ là đã nộp).
+    completed_students = sum(
+        1 for count in full_marks_by_student.values() if problem_ids and count == len(problem_ids)
+    )
 
     avg_score = round(sum(scores) / len(scores), 1) if scores else 0
     first = problems[0] if problems else None
@@ -207,8 +215,7 @@ def get_lesson_detail(session: Session, course_id: str, lesson_id: int, current_
         total_students=None if is_student else total_students,
         stats=None if is_student else {
             "submission_rate": round(submitted_students / total_students * 100, 1) if total_students else 0,
-            "completed_students": submitted_students, "avg_score": avg_score,
-            "score_diff": "Chưa có dữ liệu đối chiếu", "ast_cases": 0, "ast_similarity": "Chưa chạy phân tích",
+            "completed_students": completed_students, "avg_score": avg_score,
         },
         alert=None if is_student else {
             "problem_code": first.report if first and first.report else "—",

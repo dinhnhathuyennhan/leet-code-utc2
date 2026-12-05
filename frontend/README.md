@@ -1,36 +1,36 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# ChamCode: frontend
 
-## Getting Started
+Giao diện Next.js 16 (App Router) / React 19 của ChamCode. Hướng dẫn chạy toàn hệ thống nằm ở [README.md](../README.md) ở thư mục gốc.
 
-First, run the development server:
+## Chạy riêng frontend
+
+Cần Node 20 và backend đang chạy ở `NEXT_PUBLIC_API_URL` (mặc định `http://localhost:8000`).
 
 ```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+npm install --legacy-peer-deps
+npm run dev          # http://localhost:3000
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+## Kiểm tra (giống CI)
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+```bash
+npm run lint         # eslint --max-warnings=0
+npx tsc --noEmit
+npm test             # vitest, API được mock bằng MSW
+npm run build
+```
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+Chạy một file test: `npm test -- path/to/file.test.tsx`. Trên Windows đừng gọi thẳng `npx vitest`.
 
-## Learn More
+Các script `npm run test:ui*` và `test:e2e-create` là test Playwright. Chúng cần backend và frontend đang chạy, và không nằm trong CI.
 
-To learn more about Next.js, take a look at the following resources:
+## Cấu trúc
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
-
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
-
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+| Thư mục | Nội dung |
+|---|---|
+| `src/app/(auth)` | Đăng nhập và đổi mật khẩu |
+| `src/app/(dashboard)/{admin,teacher,student}` | Trang theo vai trò. `route-guard.tsx` chặn truy cập sai vai trò và bắt đổi mật khẩu tạm |
+| `src/lib/api` | Axios client, `endpoints/` và `transformers/` (chuyển response backend sang kiểu UI) |
+| `src/context/auth-context.tsx` | Phiên đăng nhập. Sau khi tải lại trang, phiên được dựng lại từ cookie refresh và claim của access token |
+| `src/lib/validations` | Schema zod cho form (react-hook-form) |
+| `src/lib/i18n` | Song ngữ vi/en |

@@ -22,8 +22,11 @@ class CourseGradeRowResponse(BaseModel):
     student_code: str | None = None     # MSSV (User.student_code)
     full_name: str
     class_id: str | None
+    # Điểm tổng = TB điểm các buổi có bài tập (grade_service.overall_score)
     overall_score: float | None
     session_scores: dict[str, list[GradeScoreResponse]]
+    # lesson_id -> điểm buổi (TB các bài, chưa nộp = 0); None nếu buổi chưa có bài
+    session_totals: dict[str, float | None] = Field(default_factory=dict)
 
 
 # ----- hằng số giới hạn độ dài (khớp với column max_length trong models.py) -----

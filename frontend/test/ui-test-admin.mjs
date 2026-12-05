@@ -4,9 +4,9 @@
  * Chạy (từ thư mục frontend/):  npm run test:ui-admin
  * Yêu cầu:
  *  - backend :8000, frontend :3000, Judge0 và Ollama đều đang chạy.
- *  - Đã seed dữ liệu demo (tools/seed_demo_data.py).
- *  - Có tài khoản admin (role_id=1). Seed demo KHÔNG tạo admin, nên phải tạo sẵn
- *    rồi truyền qua UI_ADMIN_EMAIL / UI_ADMIN_PASSWORD nếu khác mặc định.
+ *  - DB local có sẵn dữ liệu demo: lớp hành chính UI_CLASS_ID, lớp học phần UI_COURSE_ID
+ *    có bài "Tổng hai số", cùng tài khoản SV/GV dùng chung mật khẩu UI_SEED_PASSWORD.
+ *  - Có tài khoản admin (role_id=1), truyền qua UI_ADMIN_EMAIL / UI_ADMIN_PASSWORD nếu khác mặc định.
  *
  * Dữ liệu tạo ra mang mã theo timestamp và KHÔNG tự xoá hết được (hệ thống không
  * có API xoá tài khoản). Chỉ chạy trên DB local.

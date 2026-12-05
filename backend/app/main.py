@@ -25,12 +25,14 @@ from fastapi import FastAPI  # noqa: E402
 from fastapi.middleware.cors import CORSMiddleware  # noqa: E402
 
 from app.core.exception_handlers import register_exception_handlers  # noqa: E402
+from app.core.security.tokens import validate_jwt_secret  # noqa: E402
 
 from app.api.router import api_router  # noqa: E402
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+    validate_jwt_secret()
     startup_started_at = time.monotonic()
     try:
         #queue recovery use synchronous SQLAlchemy sessions.

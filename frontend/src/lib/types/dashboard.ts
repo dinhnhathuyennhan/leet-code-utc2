@@ -1,6 +1,6 @@
 import type { CourseApiRecord, CourseSummary } from "@/lib/types/course";
 
-export type JudgeKind = "pending" | "accepted" | "wrong_answer" | "similarity" | "compile_error" | "graded";
+export type JudgeKind = "pending" | "accepted" | "wrong_answer" | "compile_error" | "graded";
 
 export type PendingFilter = "all" | "pending" | "wrong_answer" | "compile_error";
 
@@ -47,7 +47,7 @@ export interface PendingSubmissionParams {
 export interface PendingSubmissionsResponse {
   items: PendingSubmission[];
   total: number;
-  counts: Record<PendingFilter, number> & { graded?: number; ungraded?: number; needs_grading?: number; late_appeal?: number; similarity?: number; error?: number };
+  counts: Record<PendingFilter, number> & { graded?: number; ungraded?: number; needs_grading?: number; error?: number };
 }
 
 export interface SubmissionTestcase {

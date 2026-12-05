@@ -202,14 +202,16 @@ export interface GradeRow {
   full_name: string;
   class_id: string | null;
   problem_scores: Array<number | null>;
+  /** Điểm tổng = TB điểm các buổi có bài tập (backend tính). null khi khoá chưa có bài. */
   overall_score: number | null;
   session_scores?: Record<string, GradeScoreValue[]>;
+  /** lesson_id -> điểm buổi (TB các bài, chưa nộp = 0), backend tính; null khi buổi chưa có bài. */
+  session_totals?: Record<string, number | null>;
 }
 
 export interface GradeScore {
   value: number | null;
   submitted?: boolean;
-  is_similar?: boolean;
   is_overridden?: boolean;
   submission_id?: number | null;
   feedback?: string | null;
@@ -254,11 +256,9 @@ export interface SessionDetailData {
   total_students: number;
   stats: {
     submission_rate: number;
+    /** Số sinh viên đạt điểm tối đa ở mọi bài của buổi. */
     completed_students: number;
-    avg_score: number | null  ;
-    score_diff: string;
-    ast_cases: number;
-    ast_similarity: string;
+    avg_score: number | null;
   };
   alert?: {
     problem_code: string;

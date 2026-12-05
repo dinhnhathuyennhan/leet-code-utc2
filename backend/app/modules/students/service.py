@@ -37,7 +37,7 @@ from app.shared.excel import (
     read_workbook,
 )
 from app.core.exceptions import AppError
-from app.core.security.passwords import hash_password
+from app.core.security.passwords import hash_password, temporary_password_for
 from app.core.dependencies import Role
 from app.modules.classrooms.schemas import parse_class_id
 from app.modules.students.schemas import (
@@ -293,8 +293,14 @@ def _save_students(
     errors: list[StudentImportErrorRow],
 ) -> list[StudentImportCreatedRow]:
     """Băm mật khẩu song song rồi lưu từng sinh viên."""
-    # Mật khẩu tạm = student_code (MSSV)
-    passwords = [student.student_code for student in students]
+    passwords = [
+        temporary_password_for(
+            Role.STUDENT,
+            student_code=student.student_code,
+            email=_student_email(student.student_code),
+        )
+        for student in students
+    ]
     # bcrypt nhả GIL khi băm nên các thread chạy song song thật sự
     with ThreadPoolExecutor(max_workers=HASH_WORKERS) as pool:
         hashed_passwords = list(pool.map(hash_password, passwords))

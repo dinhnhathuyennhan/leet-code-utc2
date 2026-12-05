@@ -99,19 +99,36 @@ def participants_by_lesson(session: Session, lesson_ids: list[int]) -> dict[int,
     return dict(rows)
 
 
+def session_total(scores: list[float | None]) -> float | None:
+    """Điểm buổi = TB điểm các bài của buổi, bài chưa nộp/chưa có điểm tính 0.
+
+    Buổi chưa có bài tập trả None (không kéo điểm tổng xuống).
+    """
+    if not scores:
+        return None
+    return round(sum(score or 0.0 for score in scores) / len(scores), 1)
+
+
+def overall_score(totals: list[float | None]) -> float | None:
+    """Điểm tổng = TB điểm các buổi có bài tập (đã làm tròn như hiển thị)."""
+    counted = [total for total in totals if total is not None]
+    if not counted:
+        return None
+    return round(sum(counted) / len(counted), 1)
+
+
 def build_grade_rows(lessons, problems_by_lesson, enrollments, best) -> list[dict]:
+    """Bảng điểm của khoá. Đây là nơi DUY NHẤT tính điểm buổi/điểm tổng:
+    API bảng điểm và file xlsx đều dùng kết quả này, frontend chỉ hiển thị."""
     rows = []
     for _enrollment, student in enrollments:
         session_scores: dict[str, list[dict]] = {}
-        total, has_any = 0.0, False
+        session_totals: dict[str, float | None] = {}
         for lesson in lessons:
             cells = []
             for problem in problems_by_lesson.get(lesson.lesson_id, []):
                 submission = best.get((student.user_id, problem.problem_id))
                 score = graded_score(problem, submission)
-                if score is not None:
-                    total += score
-                    has_any = True
                 cells.append({
                     "value": score,
                     "submitted": submission is not None,
@@ -123,12 +140,14 @@ def build_grade_rows(lessons, problems_by_lesson, enrollments, best) -> list[dic
                     "submitted_datetime": submission.submitted_datetime if submission else None,
                 })
             session_scores[str(lesson.lesson_id)] = cells
+            session_totals[str(lesson.lesson_id)] = session_total([cell["value"] for cell in cells])
         rows.append({
             "student_id": str(student.user_id),
             "student_code": student.student_code,
             "full_name": student.full_name,
             "class_id": student.class_id,
-            "overall_score": round(total, 1) if has_any else None,
+            "overall_score": overall_score(list(session_totals.values())),
             "session_scores": session_scores,
+            "session_totals": session_totals,
         })
     return rows

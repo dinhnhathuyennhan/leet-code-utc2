@@ -1,0 +1,28 @@
+# Mẫu cấu hình Judge0 cho docker-compose.yml (env_file: ./judge0.conf).
+# Copy thành judge0.conf rồi đổi 3 giá trị "change-me" (judge0.conf không commit).
+# AUTHN_TOKEN phải trùng JUDGE0_AUTH_TOKEN trong .env.
+# Giải thích từng biến: docs/judge0-setup.md
+REDIS_HOST=judge0-redis
+REDIS_PORT=6379
+REDIS_PASSWORD=change-me-redis
+POSTGRES_HOST=judge0-db
+POSTGRES_PORT=5432
+POSTGRES_DB=judge0
+POSTGRES_USER=judge0
+POSTGRES_PASSWORD=change-me-postgres
+
+AUTHN_HEADER=X-Auth-Token
+AUTHN_TOKEN=change-me-judge0-token
+
+ENABLE_WAIT_RESULT=false
+MAX_QUEUE_SIZE=200
+ENABLE_PER_PROCESS_AND_THREAD_TIME_LIMIT=true
+ENABLE_PER_PROCESS_AND_THREAD_MEMORY_LIMIT=true
+
+CPU_TIME_LIMIT=15
+MAX_CPU_TIME_LIMIT=15
+WALL_TIME_LIMIT=20
+MAX_WALL_TIME_LIMIT=20
+
+MEMORY_LIMIT=128000
+MAX_MEMORY_LIMIT=6144000

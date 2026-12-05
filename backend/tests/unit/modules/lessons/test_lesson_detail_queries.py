@@ -68,6 +68,36 @@ class TestLessonDetailStats:
         assert detail.alert.missing_students == 0
         assert len(_submission_reads(queries)) == 1
 
+    def test_completed_students_need_full_score_on_every_problem(
+        self, session, lesson_teacher, lesson_course, lesson_record, stats_setup,
+        lesson_submission_factory,
+    ):
+        """'Hoàn thành' = đạt điểm tối đa ở MỌI bài của buổi, không phải chỉ đã nộp."""
+        _p1, p2, _s1, s2 = stats_setup
+        detail = lesson_service.get_lesson_detail(
+            session, lesson_course.course_id, lesson_record.lesson_id, lesson_teacher
+        )
+        # s1 chưa đạt tối đa bài nào; s2 đạt P1 nhưng chưa nộp P2
+        assert detail.stats.completed_students == 0
+
+        lesson_submission_factory(p2, s2, passed_count=2)
+        session.commit()
+        detail = lesson_service.get_lesson_detail(
+            session, lesson_course.course_id, lesson_record.lesson_id, lesson_teacher
+        )
+        assert detail.stats.completed_students == 1
+
+    def test_stats_no_longer_expose_placeholder_fields(
+        self, session, lesson_teacher, lesson_course, lesson_record, stats_setup
+    ):
+        detail = lesson_service.get_lesson_detail(
+            session, lesson_course.course_id, lesson_record.lesson_id, lesson_teacher
+        )
+        dumped = detail.stats.model_dump()
+        assert "ast_cases" not in dumped
+        assert "ast_similarity" not in dumped
+        assert "score_diff" not in dumped
+
     def test_student_viewer_gets_no_stats_and_no_submission_query(
         self, engine, session, lesson_course, lesson_record, stats_setup
     ):

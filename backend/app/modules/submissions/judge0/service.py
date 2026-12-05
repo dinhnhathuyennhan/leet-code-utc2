@@ -118,6 +118,13 @@ def _get_student_problem(
         raise NotFoundError("Không tìm thấy bài tập trong buổi học")
     return problem
 
+# Judge0 status "Compilation Error": chỉ có ở ngôn ngữ biên dịch, không phụ thuộc input
+JUDGE0_STATUS_COMPILE_ERROR = 6
+HIDDEN_COMPILE_ERROR_NOTE = (
+    "Chương trình báo lỗi cú pháp khi chạy với testcase ẩn."
+    " Chi tiết lỗi chỉ hiển thị khi lỗi xảy ra ở testcase mẫu."
+)
+
 INVALID_RESULT_NOTE = (
     "Kết quả trả về của hàm không hợp lệ: chương trình kết thúc trước khi hàm trả về,"
     " hoặc in thêm dữ liệu sau kết quả."
@@ -292,17 +299,30 @@ def run_admin_preview(
     )
 
 
-def _compile_output_of(judged: list[tuple[Judge0Result, str, Any]]) -> str | None:
+def _compile_output_of(
+    judged: list[tuple[Judge0Result, str, Any]],
+    testcases: list[Testcase] | None = None,
+) -> str | None:
     """Lấy output lỗi của testcase đầu tiên bị lỗi biên dịch.
 
     Với C/C++/Java, Judge0 trả lỗi ở `compile_output`. Với Python không có
     bước biên dịch nên lỗi cú pháp nằm ở `stderr` -> cần lấy cả hai.
+
+    Truyền ``testcases`` khi kết quả sẽ hiển thị cho sinh viên (chấm bài nộp): stderr do
+    code sinh viên điều khiển (vd ``raise SyntaxError(sys.stdin.read())``), nên chỉ lấy
+    stderr từ testcase mẫu để không lộ input của testcase ẩn. Lỗi trình biên dịch thật
+    (status 6) không phụ thuộc input nên lấy ở testcase nào cũng được.
     """
-    for result, status, _ in judged:
+    found_hidden_error = False
+    for index, (result, status, _) in enumerate(judged):
         if status != "compile_error" or result is None:
             continue
-        return result.compile_output or result.stderr or result.message
-    return None
+        if result.status_id == JUDGE0_STATUS_COMPILE_ERROR or testcases is None:
+            return result.compile_output or result.stderr or result.message
+        if testcases[index].is_sample:
+            return result.stderr or result.message
+        found_hidden_error = True
+    return HIDDEN_COMPILE_ERROR_NOTE if found_hidden_error else None
 
 
 def submit(
@@ -588,7 +608,7 @@ def grade_submission(submission_id: int) -> None:
         statuses = [status for _, status, _ in judged]
         status = _overall_status(statuses)
         passed_count = statuses.count("accepted")
-        compile_output = _compile_output_of(judged)
+        compile_output = _compile_output_of(judged, testcases)
         results = _testcase_results(problem, data.language, testcases, judged)
     except _SubmissionDeleted:
         return

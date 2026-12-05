@@ -94,6 +94,10 @@ Problem bank có `lesson_id = null` nên chưa thuộc Course; bản nguồn kh�
 
 - Cùng quy tắc scope như `GET /courses`, áp dụng cho 1 lớp cụ thể.
 - `sessions[].participant_count`: số sinh viên **đang ghi danh** trong lớp đã nộp ít nhất một bài của buổi học đó. Bài nộp của sinh viên đã bị xoá khỏi lớp không được đếm. Sinh viên gọi thì nhận `null`.
+- `grades[]` (bảng điểm, mỗi sinh viên một dòng). Backend là nơi **duy nhất** tính điểm (`courses/grade_service.py`). Frontend và file xlsx chỉ hiển thị lại số này.
+  - `session_scores[lesson_id][]`: điểm từng bài. Lấy `manual_score` nếu có, nếu không thì lấy `10 × passed_count / total_number_testcase`. Bài chưa nộp có `value = null`.
+  - `session_totals[lesson_id]`: điểm buổi, bằng trung bình điểm các bài của buổi. Bài chưa nộp tính 0, làm tròn 1 chữ số. Buổi chưa có bài nào thì là `null`.
+  - `overall_score`: điểm tổng, bằng trung bình các `session_totals` khác `null`, làm tròn 1 chữ số. Buổi chưa có bài không bị tính là 0. Lớp chưa có bài nào thì là `null`.
 - **Yêu cầu quyền**: Bearer token hợp lệ, đúng phạm vi truy cập theo vai trò.
 
 ## PATCH /courses/{course_id} — Cập nhật lớp học
@@ -348,8 +352,9 @@ Ví dụ một phần tử (Admin/Teacher gọi):
 `bang-diem-{course_id}.xlsx`.
 
 Sheet `Bảng điểm` gồm MSSV, họ tên, lớp, điểm từng bài, tổng từng buổi và điểm
-tổng. Số liệu được tính cùng quy tắc với bảng điểm trên UI: điểm tay được ưu
-tiên, bài chưa nộp hiển thị 0 khi tính tổng; các tổng được làm tròn 1 chữ số.
+tổng. Tổng từng buổi và điểm tổng lấy nguyên từ `session_totals` / `overall_score`
+của `GET /courses/{course_id}`, nên luôn khớp với bảng điểm trên UI. Bài chưa nộp
+ghi 0. Buổi chưa có bài để trống ô tổng.
 MSSV được xuất dạng text để giữ số 0 ở đầu. Các chuỗi bắt đầu bằng `=`, `+`,
 `-`, hoặc `@` được escape trước khi ghi vào workbook để tránh Excel formula
 injection.

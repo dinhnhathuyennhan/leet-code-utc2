@@ -164,7 +164,7 @@ Hàng 13  : 2   | 675107A002   | Trần Thị         | Bình | CQ.67.CNTT |
 
 **Response lỗi**: 401 token không hợp lệ/hết hạn; 403 `ACCOUNT_LOCKED` nếu tài khoản đang bị khoá (xem `POST /users/{user_id}/lock`).
 
-- **Yêu cầu quyền**: Bearer token hợp lệ, mọi vai trò.
+- **Yêu cầu quyền**: Bearer token hợp lệ, mọi vai trò. Gọi được cả khi tài khoản còn `must_change_password = true`.
 
 ## GET /users — Danh sách tài khoản
 
@@ -404,7 +404,8 @@ Các lỗi 422 về định dạng (`EMPTY_FIELD`, `INVALID_FORMAT`) được ki
 **Quy tắc nghiệp vụ**
 
 - `access_token`/`refresh_token` đều nhúng claim `tv` (token_version hiện tại của tài khoản) và claim `type` (`"access"` hoặc `"refresh"`) để phân biệt 2 loại token — server phải kiểm tra đúng `type` tương ứng ở từng endpoint, không chấp nhận lẫn loại token.
-- Client dựa vào `user.must_change_password` để tự điều hướng sang trang đổi mật khẩu.
+- `access_token` còn có claim `mcp` (= `must_change_password` lúc cấp token). Client dựa vào `user.must_change_password` (lúc đăng nhập) hoặc claim `mcp` (khi dựng lại phiên sau tải lại trang) để điều hướng sang trang đổi mật khẩu.
+- **Bắt buộc đổi mật khẩu**: khi `must_change_password = true`, mọi API dùng Bearer token trả `403 {"error_code": "PASSWORD_CHANGE_REQUIRED", "message": "Bạn cần đổi mật khẩu trước khi tiếp tục"}`. Chỉ trừ `POST /auth/change-password` và `GET /users/me`. Login, refresh và logout không dùng access token nên không bị ảnh hưởng. Server đọc cờ từ database, không tin claim `mcp` (`core/dependencies.py::get_current_user`).
 - Trạng thái khoá chỉ được báo **sau khi** mật khẩu đúng. Tài khoản bị khoá mà nhập sai mật khẩu vẫn nhận 401 lỗi chung, để người lạ không dò được tài khoản nào đang bị khoá.
   - Đánh đổi có chủ ý: 403 cho biết mật khẩu vừa nhập là đúng. Nhóm chấp nhận điều này để chủ tài khoản hiểu vì sao không vào được, thay vì tưởng mình quên mật khẩu. Rủi ro thấp vì tài khoản bị khoá không đăng nhập được, việc dò vẫn bị giới hạn số lượt ở dưới, và lượt đoán trúng không xoá bộ đếm.
 - **Chống dò mật khẩu** (bảng `login_attempt`): sai `LOGIN_MAX_FAILED_ATTEMPTS` lần (mặc định 5) trong `LOGIN_FAILURE_WINDOW_MINUTES` phút (mặc định 15) thì email bị tạm chặn `LOGIN_LOCKOUT_MINUTES` phút (mặc định 15).
@@ -449,20 +450,22 @@ Các lỗi 422 về định dạng (`EMPTY_FIELD`, `INVALID_FORMAT`) được ki
 
 - Tăng `token_version` (vô hiệu hoá mọi token cũ trên mọi thiết bị), rồi cấp ngay token mới cho chính request này (tránh tự đăng xuất chính mình).
 - Đặt `must_change_password = false`.
-- **Yêu cầu quyền**: Bearer token hợp lệ (bất kỳ role nào, chỉ tác động lên chính tài khoản đang đăng nhập).
+- **Yêu cầu quyền**: Bearer token hợp lệ (bất kỳ role nào, chỉ tác động lên chính tài khoản đang đăng nhập). Gọi được khi `must_change_password = true`.
 
 ## POST /auth/logout — Đăng xuất
 
 **Request body**: không có
 
-**Response**: `204 No Content` — xoá cookie `refresh_token`.
+**Response**: `204 No Content`. Thu hồi phiên rồi xoá cookie `refresh_token`.
 
 **Response lỗi**: không có mã lỗi nghiệp vụ nào (endpoint luôn thành công/idempotent); lỗi mất kết nối là do phía client tự xử lý, không phải response code từ server.
 
 **Quy tắc nghiệp vụ**
 
-- Không thay đổi `token_version` (không ảnh hưởng tới các thiết bị khác đang đăng nhập).
-- **Yêu cầu quyền**: không bắt buộc (hoạt động kể cả khi access token đã hết hạn, vì mục đích chỉ là xoá cookie).
+- Nếu cookie `refresh_token` hợp lệ và `tv` còn khớp database thì tăng `token_version`, thu hồi **mọi** access/refresh token của tài khoản. Refresh token bị lộ không dùng lại được sau khi đăng xuất.
+  - Đánh đổi: hệ thống không lưu từng token nên không thu hồi riêng một thiết bị được. Đăng xuất ở một nơi sẽ đăng xuất mọi thiết bị.
+- Cookie thiếu, sai chữ ký, hết hạn hoặc đã bị thu hồi (`tv` cũ) thì chỉ xoá cookie, không đổi `token_version`.
+- **Yêu cầu quyền**: không bắt buộc (hoạt động kể cả khi access token đã hết hạn; danh tính lấy từ cookie refresh).
 
 ## POST /auth/refresh-access-token — Làm mới phiên đăng nhập
 

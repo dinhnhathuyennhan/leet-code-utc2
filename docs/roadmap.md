@@ -6,7 +6,35 @@
 
 **Mục tiêu tiến độ:** hoàn thiện sản phẩm trước **04/12**, chừa phần **buffer từ 05/12** tới hạn demo (giữa tháng 12).
 
-### Tình trạng hiện tại (tính trên nhánh `develop`, ngày 29/09)
+### Tình trạng ngày 02/12/2026
+
+Các phase 0–3 đã xong, phase 4 (AI review) đã chạy được với Ollama. Phần dưới mục này là ảnh chụp lúc lập kế hoạch (29/09), giữ lại để đối chiếu.
+
+**Chức năng**
+
+- Chấm bài qua Judge0 cho 5 ngôn ngữ (Python, JavaScript, C, C++, Java), có chế độ chấm stdin/stdout.
+- Hàng đợi chấm có lease, nên khi chạy nhiều worker không bị chấm trùng.
+- Bảng điểm và file xlsx dùng chung một nguồn tính điểm ở backend.
+- Admin quản lý tài khoản (tạo, import Excel, reset mật khẩu, khoá/mở khoá), lớp hành chính và ngân hàng đề. Admin chỉ xem khoá học; mọi thao tác trên khoá học thuộc về giảng viên sở hữu.
+- AI review song ngữ. Sinh viên được dùng 3 lần cho mỗi bài.
+- Bảo mật đăng nhập:
+  - Sai 5 lần thì email bị chặn tạm.
+  - Luật mật khẩu mạnh, kiểm tra cả ở backend.
+  - Backend bắt buộc đổi mật khẩu tạm trước khi gọi API khác.
+  - Đăng xuất thu hồi refresh token.
+
+**Hạ tầng**
+
+- README ở root hướng dẫn chạy local: hạ tầng bằng `docker compose`, backend và frontend chạy trên máy (xem [README.md](../README.md)).
+- Có pipeline deploy EC2 ([deploy-ec2-cd.md](deploy-ec2-cd.md)).
+
+**Hạn chế đã biết**
+
+- Mật khẩu tạm là MSSV/email. Nhóm chấp nhận hạn chế này và bù lại bằng việc bắt buộc đổi mật khẩu.
+- Đã bỏ chức năng phát hiện đạo văn khỏi phạm vi đồ án.
+- Đăng xuất thu hồi phiên trên mọi thiết bị, vì hệ thống không lưu từng token.
+
+### Tình trạng lúc lập kế hoạch (nhánh `develop`, ngày 29/09)
 
 **Backend: đã có**
 

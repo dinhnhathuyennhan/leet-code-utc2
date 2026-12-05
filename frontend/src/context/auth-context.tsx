@@ -15,6 +15,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { setSessionExpiredHandler } from "@/lib/api/client";
 import {
   getLastRefreshStatus,
+  setPasswordChangeRequiredHandler,
   wasLastRefreshAccountLocked,
   wasLastRefreshNetworkError,
   type SessionEndReason,
@@ -117,16 +118,15 @@ function stateAfterFailedRefresh(): AuthState {
 /**
  * POST /auth/refresh-access-token returns only a fresh access token, no user object (a
  * gap in the current backend contract — recommend adding GET /auth/me).
- * user_id/role_id are recovered from the token's own claims (always
- * accurate: they come from the token just issued); full_name/email/
- * must_change_password are best-effort from the last login/change-password
- * response (or the user's own edit, see `updateCurrentUser`), cached in
- * sessionStorage, purely to avoid a blank-profile flash.
- *
- * This is safe even when stale: any server-side change to
- * must_change_password also bumps token_version, which invalidates the
- * refresh token itself — so a truly stale cache can only occur in a fresh
- * tab that never completed a real login in this session.
+ * user_id/role_id/must_change_password are recovered from the token's own
+ * claims (always accurate: they come from the token just issued). Không lấy
+ * must_change_password từ cache: cache theo tab (sessionStorage) nên trống khi
+ * mở tab mới hoặc mở lại trình duyệt trong lúc refresh cookie vẫn còn, khiến
+ * người dùng bỏ qua được bước đổi mật khẩu. Cache chỉ còn là dự phòng cho token
+ * cấp trước khi backend có claim `mcp`.
+ * full_name/email are best-effort from the last login/change-password response
+ * (or the user's own edit, see `updateCurrentUser`), cached in sessionStorage,
+ * purely to avoid a blank-profile flash.
  */
 function buildUserFromAccessToken(accessToken: string): UserResponse | null {
   const claims = decodeAccessToken(accessToken);
@@ -138,7 +138,7 @@ function buildUserFromAccessToken(accessToken: string): UserResponse | null {
     role_id: claims.role,
     full_name: cached?.full_name ?? "",
     email: cached?.email ?? "",
-    must_change_password: cached?.must_change_password ?? false,
+    must_change_password: claims.mcp ?? cached?.must_change_password ?? false,
     student_code: cached?.student_code ?? null,
   };
 }
@@ -170,6 +170,20 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setSessionExpiredHandler(handleSessionExpired);
     return () => setSessionExpiredHandler(null);
   }, [handleSessionExpired]);
+
+  // Backend chặn bằng 403 PASSWORD_CHANGE_REQUIRED (vd: admin vừa reset mật khẩu nhưng
+  // tab này còn trạng thái cũ): bật lại cờ để route-guard đưa sang trang đổi mật khẩu.
+  useEffect(() => {
+    setPasswordChangeRequiredHandler(() => {
+      setState((current) => {
+        if (current.status !== "authenticated" || current.user.must_change_password) return current;
+        const user = { ...current.user, must_change_password: true };
+        cacheProfile(user);
+        return { status: "authenticated", user };
+      });
+    });
+    return () => setPasswordChangeRequiredHandler(null);
+  }, []);
 
   // Silent session hydration: runs once on mount so a hard reload can
   // re-establish the session from the HttpOnly refresh cookie alone.

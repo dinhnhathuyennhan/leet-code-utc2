@@ -1,10 +1,12 @@
 .env
 .env.local
-CLAUDE.md
 .idea/
 .playwright-mcp/
 .chamcode-api.bruno_collection.json
 .tmp-admin-playwright/
+
+# Ghi chú tài khoản test cá nhân (tài khoản demo đã có trong README.md)
+TEST-ACCOUNTS.md
 
 # judge0.conf: cấu hình cho 4 service Judge0 trong docker-compose.yml (env_file).
 # Chứa mật khẩu nội bộ + token nên KHÔNG commit. Mẫu nằm trong docs/judge0-setup.md.
@@ -32,7 +34,7 @@ __pycache__/
 # Log khi chạy dev local (backend uvicorn, frontend next dev)
 *.log
 
-# Generated test artifacts (recreated by frontend/test/ui-test-student.mjs, frontend/test/render_secreg_png.py)
+# Generated test artifacts (recreated by frontend/test/ui-test-student.mjs)
 docs/ui-shots/
 docs/security-regression-result.png
 docs/screenshot-secreg.html
@@ -44,7 +46,6 @@ docs/_*.png
 docs/_*.jpg
 docs/_*.html
 /backend/bruno
-CLAUDE.md
 
 # Cấu hình/dữ liệu cục bộ của công cụ cá nhân (Postman CLI, VS Code, graphify)
 postman/
@@ -53,3 +54,4 @@ postman/
 graphify-out/
 .graphifyignore
 .claude/
+CLAUDE.md 

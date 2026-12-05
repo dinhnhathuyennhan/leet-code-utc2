@@ -164,8 +164,6 @@ def list_pending_submissions(
         "wrong_answer": sum(_judge_kind(row[0].status) == "wrong_answer" for row in rows),
         "compile_error": sum(_judge_kind(row[0].status) == "compile_error" for row in rows),
         "needs_grading": sum(_needs_grading(row[0]) for row in rows),
-        "late_appeal": 0,
-        "similarity": 0,
         "error": sum(row[0].status.lower() == "compile_error" for row in rows),
     }
 
@@ -177,8 +175,6 @@ def list_pending_submissions(
         filtered = [row for row in rows if _judge_kind(row[0].status) == filter_name]
     elif filter_name == "needs_grading":
         filtered = [row for row in rows if _needs_grading(row[0])]
-    elif filter_name in {"late_appeal", "similarity"}:
-        filtered = []
     else:
         filtered = rows
 

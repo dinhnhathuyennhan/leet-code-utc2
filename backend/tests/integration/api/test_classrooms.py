@@ -502,3 +502,49 @@ def test_update_class_missing_field_returns_validation_error(client, session):
 
     assert response.status_code == 422
     assert response.json()["error_code"] == "VALIDATION_ERROR"
+
+
+# ---------- Phân quyền: endpoint x vai trò ----------
+
+# Vai trò bị từ chối (403) của từng endpoint; không đăng nhập thì mọi endpoint trả 401.
+_STAFF_ONLY = (Role.STUDENT, 99)
+_ADMIN_ONLY = (Role.TEACHER, Role.STUDENT, 99)
+_ENDPOINTS = [
+    ("POST", "/classes", CNTT_68, _STAFF_ONLY),
+    ("GET", "/classes", None, _STAFF_ONLY),
+    ("GET", "/classes/CQ.67.CNTT", None, _STAFF_ONLY),
+    ("GET", "/classes/CQ.67.CNTT/students", None, _STAFF_ONLY),
+    ("DELETE", "/classes/CQ.67.CNTT", None, _ADMIN_ONLY),
+    ("PATCH", "/classes/CQ.67.CNTT", CNTT_68, _ADMIN_ONLY),
+]
+
+
+def _access_denied_cases():
+    cases = []
+    for method, path, body, denied_roles in _ENDPOINTS:
+        for role_id in denied_roles:
+            cases.append(
+                pytest.param(method, path, body, role_id, 403, id=f"{method} {path} role={int(role_id)}")
+            )
+        cases.append(pytest.param(method, path, body, None, 401, id=f"{method} {path} no-login"))
+    return cases
+
+
+@pytest.mark.parametrize(
+    ("method", "path", "body", "role_id", "expected_status"), _access_denied_cases()
+)
+def test_endpoint_rejects_unauthorized_callers(
+    client, session, method, path, body, role_id, expected_status
+):
+    _add_class(session)
+    if role_id is not None:
+        _login_as(role_id)
+
+    response = client.request(method, path, json=body)
+
+    assert response.status_code == expected_status
+    if expected_status == 403:
+        assert response.json()["error_code"] == "FORBIDDEN"
+    # request bị chặn thì lớp cũ còn nguyên và không có lớp mới
+    assert session.get(Class, "CQ.67.CNTT") is not None
+    assert session.get(Class, "CQ.68.CNTT") is None

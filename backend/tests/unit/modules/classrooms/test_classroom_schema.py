@@ -220,6 +220,11 @@ def test_update_request_builds_class_id():
     assert request.class_id == "CQ.68.KTXDCTGT.2"
 
 
+def test_update_request_requires_all_three_parts():
+    with pytest.raises(ValidationError):
+        UpdateClassRequest(type="CQ", course_number=68)
+
+
 @pytest.mark.parametrize(
     ("kwargs", "error", "message"),
     [

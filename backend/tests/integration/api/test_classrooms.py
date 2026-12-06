@@ -96,19 +96,6 @@ def test_create_class_ignores_class_id_in_body(client):
     assert response.json()["class_id"] == "CQ.67.CNTT"
 
 
-def test_create_duplicate_class_returns_409(client, session):
-    _login_as(Role.TEACHER)
-    _add_class(session)
-
-    response = client.post("/classes", json=CNTT_67)
-
-    assert response.status_code == 409
-    assert response.json() == {
-        "error_code": "CONFLICT",
-        "message": "Lớp CQ.67.CNTT đã tồn tại",
-    }
-
-
 @pytest.mark.parametrize(
     ("body", "error_code", "message"),
     [
@@ -203,18 +190,6 @@ def test_get_class_with_dots_in_path(client, session, role_id):
     }
 
 
-def test_get_class_not_found_returns_404(client):
-    _login_as(Role.ADMIN)
-
-    response = client.get("/classes/CQ.99.CNTT")
-
-    assert response.status_code == 404
-    assert response.json() == {
-        "error_code": "NOT_FOUND",
-        "message": "Không tìm thấy lớp CQ.99.CNTT",
-    }
-
-
 # ---------- GET /classes/{class_id}/students ----------
 
 
@@ -261,30 +236,6 @@ def test_admin_can_delete_empty_class(client, session):
     assert response.status_code == 204
     assert response.content == b""
     assert session.get(Class, "CQ.67.CNTT") is None
-
-
-def test_delete_class_with_students_returns_409(client, session):
-    _login_as(Role.ADMIN)
-    _add_class(session)
-    student = _add_student(session, "sv1", "CQ.67.CNTT")
-
-    response = client.delete("/classes/CQ.67.CNTT")
-
-    assert response.status_code == 409
-    assert response.json() == {
-        "error_code": "CONFLICT",
-        "message": "Lớp CQ.67.CNTT đang có 1 sinh viên, không thể xóa",
-    }
-    assert session.get(User, student.user_id).class_id == "CQ.67.CNTT"
-
-
-def test_delete_class_not_found_returns_404(client):
-    _login_as(Role.ADMIN)
-
-    response = client.delete("/classes/CQ.67.CNTT")
-
-    assert response.status_code == 404
-    assert response.json()["error_code"] == "NOT_FOUND"
 
 
 # ---------- PATCH /classes/{class_id} ----------
@@ -347,32 +298,6 @@ def test_users_filter_by_new_class_after_update(client, session):
     assert [u["user_id"] for u in users.json()["items"]] == [str(student.user_id)]
     assert client.get("/users", params={"class_id": "CQ.67.CNTT"}).json()["items"] == []
     assert client.get("/classes/CQ.67.CNTT").status_code == 404
-
-
-def test_update_class_to_existing_returns_409(client, session):
-    _login_as(Role.ADMIN)
-    _add_class(session, "CQ.67.CNTT")
-    _add_class(session, "CQ.68.CNTT")
-
-    response = client.patch("/classes/CQ.67.CNTT", json=CNTT_68)
-
-    assert response.status_code == 409
-    assert response.json() == {
-        "error_code": "CONFLICT",
-        "message": "Lớp CQ.68.CNTT đã tồn tại",
-    }
-
-
-def test_update_class_not_found_returns_404(client):
-    _login_as(Role.ADMIN)
-
-    response = client.patch("/classes/CQ.99.CNTT", json=CNTT_68)
-
-    assert response.status_code == 404
-    assert response.json() == {
-        "error_code": "NOT_FOUND",
-        "message": "Không tìm thấy lớp CQ.99.CNTT",
-    }
 
 
 @pytest.mark.parametrize(

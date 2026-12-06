@@ -10,6 +10,7 @@ import pytest
 
 from app.core.dependencies import get_current_user
 from app.main import app
+from tests.support.fixtures.builders import SOLVE_SIGNATURE
 
 pytest_plugins = (
     "tests.support.fixtures.api_fixtures",
@@ -23,6 +24,12 @@ def login_as():
         app.dependency_overrides[get_current_user] = lambda: user
 
     return _login
+
+
+@pytest.fixture
+def testcase_problem(testcase_problem_factory, testcase_lesson):
+    """Đề ``solve(a: int, b: int) -> int`` để testcase dạng [a, b] -> a + b khớp chữ ký."""
+    return testcase_problem_factory(testcase_lesson, signature=SOLVE_SIGNATURE, function_name="solve")
 
 
 @pytest.fixture
@@ -122,7 +129,7 @@ class TestLessonProblemTestcases:
         testcase_submission_factory(testcase_problem, testcase_student)
         login_as(testcase_teacher)
 
-        assert client.post(base_url, json={"input": [1], "expected_output": 1}).status_code == 409
+        assert client.post(base_url, json={"input": [1, 2], "expected_output": 3}).status_code == 409
         assert client.patch(f"{base_url}/{case.testcase_id}", json={"expected_output": 5}).status_code == 409
         assert client.delete(f"{base_url}/{case.testcase_id}").status_code == 409
         assert _upload(client, base_url, json.dumps(_cases()).encode()).status_code == 409
@@ -132,7 +139,7 @@ class TestBankProblemTestcases:
     def test_admin_manages_bank_testcases_and_teacher_is_forbidden(
         self, client, login_as, testcase_admin, testcase_teacher, testcase_problem_factory
     ):
-        bank_problem = testcase_problem_factory()
+        bank_problem = testcase_problem_factory(signature=SOLVE_SIGNATURE, function_name="solve")
         url = f"/problems/{bank_problem.problem_id}/testcases"
 
         login_as(testcase_teacher)
@@ -146,3 +153,61 @@ class TestBankProblemTestcases:
         stdin_case = {"input": "1 2", "expected_output": "3",
                       "input_type": "stdin", "expected_output_type": "stdout"}
         assert client.post(url, json=stdin_case).status_code == 422
+
+
+class TestTestcasesFollowSignature:
+    def test_testcase_with_wrong_type_is_rejected_with_position(
+        self, client, login_as, base_url, testcase_teacher
+    ):
+        login_as(testcase_teacher)
+
+        response = client.post(base_url, json={"input": [1, "2"], "expected_output": 3})
+
+        assert response.status_code == 422
+        assert response.json()["message"] == (
+            'Testcase, tham số b: cần int (số nguyên 32-bit; số lớn hơn hãy dùng long), nhận "2"'
+        )
+
+    def test_upload_with_wrong_argument_count_is_rejected(
+        self, client, login_as, base_url, testcase_teacher
+    ):
+        login_as(testcase_teacher)
+        cases = _cases()
+        cases[4] = {"input": [4], "expected_output": 9, "is_sample": False}
+
+        response = _upload(client, base_url, json.dumps(cases).encode())
+
+        assert response.status_code == 422
+        assert response.json()["message"] == "Testcase #5: input cần 2 đối số theo chữ ký, nhận 1"
+
+    def test_preview_validates_against_problem_signature(
+        self, client, login_as, base_url, testcase_teacher
+    ):
+        login_as(testcase_teacher)
+        cases = _cases()
+        cases[2] = {"input": [2, 3], "expected_output": "5", "is_sample": True}
+
+        body = client.post(f"{base_url}/preview", json={"testcases": cases}).json()
+
+        assert body["valid"] is False
+        # Testcase sai kiểu không được tính vào số mẫu, nên còn thêm lỗi thiếu mẫu ở cuối.
+        assert body["errors"][0] == {
+            "index": 3,
+            "message": 'Testcase #3, expected_output: cần int (số nguyên 32-bit; số lớn hơn hãy dùng long), nhận "5"',
+        }
+
+    def test_legacy_problem_without_signature_needs_reimport(
+        self, client, login_as, testcase_teacher, testcase_course, testcase_lesson,
+        testcase_problem_factory,
+    ):
+        legacy = testcase_problem_factory(testcase_lesson, signature=None)
+        url = (
+            f"/courses/{testcase_course.course_id}/lessons/{testcase_lesson.lesson_id}"
+            f"/problems/{legacy.problem_id}/testcases"
+        )
+        login_as(testcase_teacher)
+
+        response = client.post(url, json={"input": [[1, 2], 3], "expected_output": [0, 1]})
+
+        assert response.status_code == 409
+        assert response.json()["message"] == "Bài tập cần được import lại theo định dạng mới"

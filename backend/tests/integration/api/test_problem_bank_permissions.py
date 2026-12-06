@@ -36,15 +36,16 @@ def _login(user) -> None:
 def _payload(**overrides) -> dict:
     base = {
         "title": "Sum Two Numbers",
-        "function_name": "sumTwoNumbers",
+        "signature": {
+            "function_name": "sumTwoNumbers",
+            "params": [{"name": "a", "type": "int"}, {"name": "b", "type": "int"}],
+            "return_type": "int",
+        },
+        "tags": ["math"],
         "description": "Return the sum of two numbers.",
         "constraints": "-1000 <= a, b <= 1000",
         "level": "easy",
         "time_limit_seconds": 2,
-        "starter_codes": {
-            "python": "class Solution:\n    def sumTwoNumbers(self, a, b): pass",
-            "javascript": "function sumTwoNumbers(a, b) { return a + b; }",
-        },
         "start_datetime": "2026-01-01T00:00:00+07:00",
         "end_datetime": "2099-12-31T23:59:00+07:00",
         "testcases": [
@@ -74,7 +75,15 @@ def test_admin_can_create_bank_problem(client, problem_admin):
     response = client.post("/problems", json=_payload())
 
     assert response.status_code == 201, response.text
-    assert response.json()["lesson_id"] is None
+    body = response.json()
+    assert body["lesson_id"] is None
+    assert body["function_name"] == "sumTwoNumbers"
+    assert body["signature"] == _payload()["signature"]
+    assert body["tags"] == [{"slug": "math", "name_vi": "Toán", "name_en": "Math"}]
+    assert body["supported_languages"] == ["python", "javascript", "c", "cpp", "java"]
+    assert set(body["starter_codes"]) == set(body["supported_languages"])
+    assert "var sumTwoNumbers = function(a, b) {" in body["starter_codes"]["javascript"]
+    assert body["starter_code"] == body["starter_codes"]["python"]
 
 
 @pytest.mark.parametrize("endpoint", ["/problems/import", "/problems/import/preview"])

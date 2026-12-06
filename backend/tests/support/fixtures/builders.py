@@ -76,6 +76,18 @@ def make_lesson(
     return lesson
 
 
+TWO_SUM_SIGNATURE: dict[str, Any] = {
+    "function_name": "two_sum",
+    "params": [{"name": "nums", "type": "int[]"}, {"name": "target", "type": "int"}],
+    "return_type": "int[]",
+}
+SOLVE_SIGNATURE: dict[str, Any] = {
+    "function_name": "solve",
+    "params": [{"name": "a", "type": "int"}, {"name": "b", "type": "int"}],
+    "return_type": "int",
+}
+
+
 def make_problem(
     session: Session,
     lesson: Lesson | None = None,
@@ -83,23 +95,19 @@ def make_problem(
     title: str = "Two Sum",
     start_datetime: datetime = datetime(2026, 1, 1, tzinfo=VN_TZ),
     end_datetime: datetime = datetime(2027, 1, 1, tzinfo=VN_TZ),
-    starter_codes: dict[str, str] | None = None,
     **overrides: Any,
 ) -> Problem:
-    codes = starter_codes or {
-        "python": "class Solution:\n    def two_sum(self, nums, target): pass",
-        "c": "int two_sum(void) { return 0; }",
-        "cpp": "int two_sum() { return 0; }",
-        "javascript": "function two_sum() { return []; }",
-    }
+    """Đề chấm theo chữ ký ``two_sum(nums: int[], target: int) -> int[]``.
+
+    Truyền ``signature=None`` để có đề cũ chưa có chữ ký (cần import lại).
+    """
     fields: dict[str, Any] = {
         "lesson_id": lesson.lesson_id if lesson else None,
         "title": title,
         "function_name": "two_sum",
+        "signature": dict(TWO_SUM_SIGNATURE),
         "description": "Return matching indexes.",
         "time_limit_seconds": 2,
-        "start_format_code": codes.get("python", "legacy python template"),
-        "starter_codes": codes,
         "constraints": "1 <= n <= 100",
         "level": "easy",
         "hint": "Use a map.",
@@ -123,16 +131,12 @@ def make_testcase(
     input_value: str = "[[2,7,11,15],9]",
     expected_output: str = "[0,1]",
     is_sample: bool = False,
-    input_type: str = "json_args",
-    expected_output_type: str = "json",
 ) -> Testcase:
     testcase = Testcase(
         problem_id=problem.problem_id,
         input=input_value,
         expected_output=expected_output,
         is_sample=is_sample,
-        input_type=input_type,
-        expected_output_type=expected_output_type,
     )
     session.add(testcase)
     session.flush()
@@ -171,17 +175,11 @@ def make_enrollment(session: Session, course: Course, student: User) -> Enrollme
 def make_problem_create_request(**overrides: Any) -> ProblemCreateRequest:
     payload: dict[str, Any] = {
         "title": "  Bank Problem  ",
-        "function_name": "solve",
+        "signature": dict(SOLVE_SIGNATURE),
         "description": "Solve the task.",
         "constraints": "1 <= n <= 100",
         "level": "easy",
         "time_limit_seconds": 2,
-        "starter_codes": {
-            "python": "class Solution:\n    def solve(self): pass",
-            "c": "int solve(void) { return 0; }",
-            "cpp": "int solve() { return 0; }",
-            "javascript": "function solve() { return 0; }",
-        },
         "start_datetime": datetime(2026, 1, 1, tzinfo=VN_TZ),
         "end_datetime": datetime(2026, 2, 1, tzinfo=VN_TZ),
         "testcases": [

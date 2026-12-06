@@ -6,7 +6,8 @@ from app.core.utils.datetime_utils import as_utc, now_utc, vn_day_end, vn_day_st
 from app.core.exceptions import ConflictError, ForbiddenError, InvalidFormatError, NotFoundError
 from app.core.dependencies import Role
 from app.modules.testcases.testcase_format import (
-    problem_testcase_to_storage,
+    decode_testcase_value,
+    signature_testcase_to_storage,
     testcase_to_storage,
     testcase_to_api_values,
 )
@@ -16,29 +17,36 @@ from app.modules.problems.deduplication import duplicate_problem_pairs, problem_
 from app.modules.problems.schemas import (
     MAX_PROBLEM_TESTCASES,
     MIN_PROBLEM_TESTCASES,
+    SignaturePreviewRequest,
+    SignaturePreviewResponse,
+    validate_signature_testcases,
     validate_testcase_coverage,
-    validate_problem_testcase_mode,
 )
 from app.modules.problems.importer import ProblemImportInspection
 from app.modules.courses.access import (
     get_lesson_in_course, get_manageable_course, get_problem_in_lesson, get_viewable_course,
 )
-from app.models import Course, Lesson, Problem, Submission, Testcase, User
-from app.modules.submissions.judge0.harness import (
-    starter_codes_of, supported_languages, validate_starter_codes,
+from app.models import Course, Lesson, Problem, ProblemTag, Submission, Testcase, User
+from app.modules.submissions.judge0.signature import parse_signature, validate_testcase
+from app.modules.submissions.judge0.signature.problem import (
+    LEGACY_PROBLEM_MESSAGE,
+    problem_languages,
+    problem_starter_codes,
+    require_problem_signature,
+    signature_languages,
+    signature_starter_codes,
 )
+from app.modules.tags import service as tag_service
 
 
-def _first_starter(starter_codes: dict[str, str]) -> str:
-    return starter_codes.get("python") or next(iter(starter_codes.values()), "")
+def preview_signature(data: SignaturePreviewRequest) -> SignaturePreviewResponse:
+    """Starter code sinh từ chữ ký (không ghi DB) để FE xem trước khi soạn đề."""
+    signature = parse_signature(data.signature)
+    return SignaturePreviewResponse(
+        supported_languages=signature_languages(signature),
+        starter_codes=signature_starter_codes(signature),
+    )
 
-
-def _check_function_and_starters(problem: Problem, data: ProblemUpdateRequest, updates: dict) -> None:
-    if "function_name" in updates and updates["function_name"] != problem.function_name:
-        raise ConflictError("Không thể đổi function_name sau khi tạo bài, hãy tạo bài mới")
-    updates.pop("function_name", None)
-    if data.starter_codes is not None:
-        validate_starter_codes(problem.function_name, data.starter_codes)
 
 def assert_can_copy_problems(
     session: Session, problem_ids: list[int], current_user: User, target_lesson_id: int | None = None
@@ -98,7 +106,8 @@ def create_lesson_problem(
 
 
 def _insert_bank_problem(session: Session, data: ProblemCreateRequest, lesson: Lesson | None = None) -> Problem:
-    starter_code = _first_starter(data.starter_codes)
+    signature = parse_signature(data.signature)
+    tags = tag_service.resolve_tags(session, data.tags)
     start_datetime, end_datetime = (
         lesson_problem_window(lesson) if lesson is not None else (data.start_datetime, data.end_datetime)
     )
@@ -106,13 +115,12 @@ def _insert_bank_problem(session: Session, data: ProblemCreateRequest, lesson: L
         lesson_id=lesson.lesson_id if lesson is not None else None,
         title=data.title,
         report=data.report,
-        function_name=data.function_name,
+        signature=data.signature,
+        function_name=signature.function_name,
         description=data.description,
         constraints=data.constraints,
         level=data.level,
         time_limit_seconds=data.time_limit_seconds,
-        start_format_code=starter_code,
-        starter_codes=data.starter_codes,
         start_datetime=start_datetime,
         end_datetime=end_datetime,
         hint=data.hint,
@@ -121,12 +129,25 @@ def _insert_bank_problem(session: Session, data: ProblemCreateRequest, lesson: L
     )
     session.add(problem)
     session.flush()
-    for testcase in data.testcases:
+    tag_service.set_problem_tags(session, problem.problem_id, tags)
+    for index, testcase in enumerate(data.testcases, start=1):
         session.add(Testcase(
             problem_id=problem.problem_id,
-            **problem_testcase_to_storage(testcase.model_dump(), data.function_name),
+            **signature_testcase_to_storage(testcase.model_dump(), signature, f"Testcase #{index}"),
         ))
     return problem
+
+
+def _unknown_tag_issues(
+    session: Session, items: list[ProblemCreateRequest]
+) -> list[tuple[int, list[str]]]:
+    """(vị trí 1-based, slug lạ) của các problem dùng tag không tồn tại."""
+    unknown = set(tag_service.unknown_tag_slugs(session, (slug for item in items for slug in item.tags)))
+    return [
+        (index, [slug for slug in item.tags if slug in unknown])
+        for index, item in enumerate(items, start=1)
+        if unknown.intersection(item.tags)
+    ]
 
 
 def import_bank_problems(
@@ -138,6 +159,10 @@ def import_bank_problems(
         raise InvalidFormatError(
             f"Nội dung problem #{duplicate_index} trùng với problem #{first_index} trong file"
         )
+    unknown_tags = _unknown_tag_issues(session, items)
+    if unknown_tags:
+        problem_index, slugs = unknown_tags[0]
+        raise InvalidFormatError(f"Problem #{problem_index}: tag không tồn tại: {', '.join(slugs)}")
     existing_duplicates = _existing_bank_content_duplicates(session, items)
     if existing_duplicates:
         problem_index, existing_problem_id, existing_title = existing_duplicates[0]
@@ -214,6 +239,17 @@ def preview_bank_problem_import(
                 f"(ID {existing_problem_id}: \"{existing_title}\")"
             ),
         ))
+    for problem_index, slugs in _unknown_tag_issues(session, inspection.problems):
+        file_index = (
+            inspection.problem_indices[problem_index - 1]
+            if len(inspection.problem_indices) == len(inspection.problems)
+            else problem_index
+        )
+        issues.append(ProblemImportIssueResponse(
+            index=file_index,
+            code=inspection.problems[problem_index - 1].report,
+            message=f"Problem #{file_index}: tag không tồn tại: {', '.join(slugs)}",
+        ))
     testcases = [testcase for item in inspection.problems for testcase in item.testcases]
     sample_count = sum(testcase.is_sample for testcase in testcases)
     return ProblemImportPreviewResponse(
@@ -241,26 +277,7 @@ def update_bank_problem(session: Session, problem_id: int, data: ProblemUpdateRe
     problem = session.get(Problem, problem_id)
     if problem is None or problem.lesson_id is not None:
         raise NotFoundError("Không tìm thấy bài tập nguồn")
-    updates = data.model_dump(exclude_unset=True, exclude={"testcases", "starter_code", "starter_codes"})
-    _check_function_and_starters(problem, data, updates)
-    function_name = problem.function_name
-    if data.testcases is not None:
-        validate_problem_testcase_mode(data.testcases, function_name)
-    if updates.get("start_datetime") is not None or updates.get("end_datetime") is not None:
-        validate_problem_schedule(updates.get("start_datetime") or problem.start_datetime, updates.get("end_datetime") or problem.end_datetime)
-    for field, value in updates.items():
-        if value is not None or field in {"function_name", "hint", "complexity", "report"}:
-            setattr(problem, field, value)
-    if data.starter_codes is not None:
-        problem.starter_codes = data.starter_codes
-        problem.start_format_code = _first_starter(data.starter_codes)
-    elif data.starter_code is not None:
-        problem.start_format_code = data.starter_code
-        problem.starter_codes = {**(problem.starter_codes or {}), "python": data.starter_code}
-    if data.testcases is not None:
-        _replace_testcases(session, problem, [
-            problem_testcase_to_storage(t.model_dump(), function_name) for t in data.testcases
-        ])
+    _apply_problem_update(session, problem, data, keep_schedule=False)
     session.add(problem)
     session.commit()
     session.refresh(problem)
@@ -274,6 +291,7 @@ def delete_bank_problem(session: Session, problem_id: int) -> None:
         raise ConflictError("Bài đã có bài nộp, không thể xoá")
     for testcase in session.exec(select(Testcase).where(Testcase.problem_id == problem_id)).all():
         session.delete(testcase)
+    tag_service.delete_problem_tags(session, problem_id)
     session.delete(problem)
     session.commit()
 
@@ -284,12 +302,12 @@ def list_problems(
     *,
     q: str | None,
     level: str | None,
-    grading_mode: str | None = None,
     course_id: str | None,
     page: int,
     page_size: int,
     bank_only: bool = False,
     has_testcases: bool = False,
+    tags: list[str] | None = None,
 ) -> ProblemListResponse:
     filters = []
     if current_user.role_id == Role.TEACHER:
@@ -305,10 +323,12 @@ def list_problems(
         filters.append(or_(Problem.title.ilike(keyword), Problem.report.ilike(keyword)))
     if level is not None:
         filters.append(Problem.level == level)
-    if grading_mode == "harness":
-        filters.append(Problem.function_name.is_not(None))
-    elif grading_mode == "stdin_stdout":
-        filters.append(Problem.function_name.is_(None))
+    if tags:
+        # Đề có ít nhất một tag trong danh sách; slug lạ thì 422
+        tag_ids = [tag.tag_id for tag in tag_service.resolve_tags(session, dict.fromkeys(tags))]
+        filters.append(Problem.problem_id.in_(
+            select(ProblemTag.problem_id).where(ProblemTag.tag_id.in_(tag_ids))
+        ))
     if course_id is not None:
         filters.append(
             Problem.lesson_id.in_(
@@ -333,6 +353,7 @@ def list_problems(
         .offset((page - 1) * page_size)
         .limit(page_size)
     ).all()
+    tags_of = tag_service.tags_by_problem(session, [problem.problem_id for problem in rows])
     return ProblemListResponse(
         items=[
             {
@@ -342,7 +363,8 @@ def list_problems(
                 "level": problem.level,
                 "lesson_id": problem.lesson_id,
                 "total_number_testcase": problem.total_number_testcase,
-                "grading_mode": "harness" if problem.function_name is not None else "stdin_stdout",
+                "tags": tags_of[problem.problem_id],
+                "supported_languages": problem_languages(problem),
             }
             for problem in rows
         ],
@@ -395,20 +417,19 @@ def copy_problems_to_lesson(
             continue
         clone = Problem(
             lesson_id=lesson.lesson_id, title=src.title, function_name=src.function_name,
-            description=src.description,
-            time_limit_seconds=src.time_limit_seconds, start_format_code=src.start_format_code,
-            starter_codes=starter_codes_of(src),
+            signature=src.signature, description=src.description,
+            time_limit_seconds=src.time_limit_seconds,
             constraints=src.constraints, level=src.level, hint=src.hint,
             complexity=src.complexity, start_datetime=start_dt, end_datetime=end_dt,
             total_number_testcase=len(testcases_by_source[pid]), report=src.report,
         )
         session.add(clone)
         session.flush()
+        tag_service.copy_problem_tags(session, pid, clone.problem_id)
         for tc in testcases_by_source[pid]:
             session.add(Testcase(
                 problem_id=clone.problem_id, input=tc.input, expected_output=tc.expected_output,
-                is_sample=tc.is_sample, input_type=tc.input_type,
-                expected_output_type=tc.expected_output_type,
+                is_sample=tc.is_sample,
             ))
         result.append(clone)
     return result
@@ -433,11 +454,13 @@ def _build_problem_detail_response(
         .where(Submission.problem_id == problem.problem_id)
     ).one()
 
-    starters = starter_codes_of(problem)
+    starters = problem_starter_codes(problem)
 
     return ProblemDetailResponse(
         id=problem.problem_id, lesson_id=problem.lesson_id, course_id=course_id,
-        code=problem.report, title=problem.title, function_name=problem.function_name,
+        code=problem.report, title=problem.title, signature=problem.signature,
+        function_name=problem.function_name,
+        tags=tag_service.tags_by_problem(session, [problem.problem_id])[problem.problem_id],
         description=problem.description,
         constraints=problem.constraints, level=problem.level, hint=problem.hint,
         complexity=problem.complexity, time_limit_seconds=problem.time_limit_seconds,
@@ -450,7 +473,7 @@ def _build_problem_detail_response(
             {"id": t.testcase_id, **testcase_to_api_values(t), "is_sample": t.is_sample}
             for t in testcases
         ],
-        supported_languages=supported_languages(problem)
+        supported_languages=problem_languages(problem),
     )
 
 
@@ -489,25 +512,22 @@ def _refresh_problem_testcase_count(session: Session, problem: Problem) -> None:
     session.add(problem)
 
 
-def _validate_admin_testcase_mode(problem: Problem, data: AdminTestcaseMutation) -> None:
-    expected = ("json_args", "json") if problem.function_name else ("stdin", "stdout")
-    if (data.input_type, data.expected_output_type) != expected:
-        raise InvalidFormatError(
-            "Đề chấm theo hàm cần testcase JSON; đề stdin/stdout cần testcase văn bản"
-        )
+def _admin_testcase_to_storage(problem: Problem, data: AdminTestcaseMutation) -> dict:
+    signature = require_problem_signature(problem)
+    return signature_testcase_to_storage(data.model_dump(), signature)
 
 
 def add_admin_testcase(
     session: Session, problem_id: int, data: AdminTestcaseMutation, current_user: User,
 ) -> ProblemDetailResponse:
     problem = _get_admin_testcase_problem(session, problem_id)
-    _validate_admin_testcase_mode(problem, data)
+    stored = _admin_testcase_to_storage(problem, data)
     testcase_count = session.exec(
         select(func.count()).select_from(Testcase).where(Testcase.problem_id == problem_id)
     ).one()
     if testcase_count >= MAX_PROBLEM_TESTCASES:
         raise ConflictError(f"Problem chỉ được có tối đa {MAX_PROBLEM_TESTCASES} testcase")
-    session.add(Testcase(problem_id=problem_id, **testcase_to_storage(data.model_dump())))
+    session.add(Testcase(problem_id=problem_id, **stored))
     _refresh_problem_testcase_count(session, problem)
     session.commit()
     return get_bank_problem(session, problem_id, current_user)
@@ -518,7 +538,7 @@ def update_admin_testcase(
     data: AdminTestcaseMutation, current_user: User,
 ) -> ProblemDetailResponse:
     problem = _get_admin_testcase_problem(session, problem_id)
-    _validate_admin_testcase_mode(problem, data)
+    stored = _admin_testcase_to_storage(problem, data)
     testcase = session.get(Testcase, testcase_id)
     if testcase is None or testcase.problem_id != problem_id:
         raise NotFoundError("Không tìm thấy testcase trong bài tập")
@@ -530,7 +550,7 @@ def update_admin_testcase(
             {"is_sample": data.is_sample if item.testcase_id == testcase_id else item.is_sample}
             for item in current_testcases
         ])
-    for field, value in testcase_to_storage(data.model_dump()).items():
+    for field, value in stored.items():
         setattr(testcase, field, value)
     session.add(testcase)
     session.commit()
@@ -570,9 +590,7 @@ def _replace_testcases(session: Session, problem: Problem, items: list[dict]) ->
     session.add(problem)
 
 
-def _testcases_changed(
-    session: Session, problem: Problem, items: list, function_name: str | None,
-) -> bool:
+def _testcases_changed(session: Session, problem: Problem, items: list) -> bool:
     """So khớp bộ testcase gửi lên với bộ đang lưu, theo đúng thứ tự."""
     current = session.exec(
         select(Testcase)
@@ -582,16 +600,95 @@ def _testcases_changed(
     if len(current) != len(items):
         return True
     for stored, incoming in zip(current, items, strict=True):
-        new = problem_testcase_to_storage(incoming.model_dump(), function_name)
+        new = testcase_to_storage(incoming.model_dump())
         if (
             stored.input != new["input"]
             or stored.expected_output != new["expected_output"]
             or stored.is_sample != new["is_sample"]
-            or stored.input_type != new["input_type"]
-            or stored.expected_output_type != new["expected_output_type"]
         ):
             return True
     return False
+
+
+def _validate_stored_testcases(session: Session, problem: Problem, signature) -> None:
+    """Đổi chữ ký mà không gửi testcase mới: testcase đang lưu phải khớp chữ ký mới."""
+    stored = session.exec(
+        select(Testcase)
+        .where(Testcase.problem_id == problem.problem_id)
+        .order_by(Testcase.testcase_id)
+    ).all()
+    for index, testcase in enumerate(stored, start=1):
+        validate_testcase(
+            signature,
+            decode_testcase_value(testcase.input),
+            decode_testcase_value(testcase.expected_output),
+            f"Testcase #{index}",
+        )
+
+
+_NULLABLE_UPDATE_FIELDS = {"hint", "complexity", "report"}
+LEGACY_CONVERSION_MESSAGE = "Bài tập cũ cần gửi kèm testcases JSON khi thêm signature"
+
+
+def _apply_problem_update(
+    session: Session, problem: Problem, data: ProblemUpdateRequest, *, keep_schedule: bool,
+) -> None:
+    """Áp dụng PATCH cho bài bank hoặc bài trong Lesson. Không commit.
+
+    ``keep_schedule``: bài trong Lesson lấy lịch theo Lesson, bỏ qua lịch gửi lên.
+    Chỉ chặn (409 khi đã có bài nộp) khi chữ ký, testcase hoặc giới hạn thời gian thực sự
+    khác giá trị đang lưu: client gửi lại nguyên trạng các field này trong mọi lần lưu.
+    """
+    excluded = {"testcases", "signature", "tags"}
+    if keep_schedule:
+        excluded |= {"start_datetime", "end_datetime"}
+    updates = data.model_dump(exclude_unset=True, exclude=excluded)
+
+    signature_changed = data.signature is not None and data.signature != problem.signature
+    target_signature = data.signature if data.signature is not None else problem.signature
+    if data.testcases is not None or signature_changed:
+        if target_signature is None:
+            raise ConflictError(LEGACY_PROBLEM_MESSAGE)
+        if problem.signature is None and data.testcases is None:
+            # Testcase của đề cũ là stdin/stdout, không thể khớp chữ ký nào
+            raise ConflictError(LEGACY_CONVERSION_MESSAGE)
+        signature = parse_signature(target_signature)
+        if data.testcases is not None:
+            validate_signature_testcases(data.testcases, signature)
+        else:
+            _validate_stored_testcases(session, problem, signature)
+    testcases_changed = data.testcases is not None and _testcases_changed(session, problem, data.testcases)
+    time_limit_changed = (
+        updates.get("time_limit_seconds") is not None
+        and updates["time_limit_seconds"] != problem.time_limit_seconds
+    )
+    if (signature_changed or testcases_changed or time_limit_changed) and _has_submissions(
+        session, problem.problem_id
+    ):
+        raise ConflictError("Bài đã có bài nộp, không thể sửa thông tin ảnh hưởng đến chấm")
+    if not keep_schedule and (
+        updates.get("start_datetime") is not None or updates.get("end_datetime") is not None
+    ):
+        validate_problem_schedule(
+            updates.get("start_datetime") or problem.start_datetime,
+            updates.get("end_datetime") or problem.end_datetime,
+        )
+    tags = tag_service.resolve_tags(session, data.tags) if data.tags is not None else None
+
+    for field, value in updates.items():
+        if value is not None or field in _NULLABLE_UPDATE_FIELDS:
+            setattr(problem, field, value)
+    if signature_changed:
+        problem.signature = data.signature
+        problem.function_name = signature.function_name
+    # Gửi lại đúng bộ testcase đang có thì không cần ghi lại.
+    if testcases_changed:
+        _replace_testcases(session, problem, [
+            signature_testcase_to_storage(t.model_dump(), signature, f"Testcase #{index}")
+            for index, t in enumerate(data.testcases, start=1)
+        ])
+    if tags is not None:
+        tag_service.set_problem_tags(session, problem.problem_id, tags)
 
 
 def update_problem(
@@ -601,56 +698,7 @@ def update_problem(
     get_manageable_course(course_id, session, current_user, "Bạn không có quyền sửa bài tập")
     lesson = get_lesson_in_course(session, course_id, lesson_id)
     problem = get_problem_in_lesson(session, lesson, problem_id)
-
-    # Lịch Problem trong Lesson lấy từ Lesson; bỏ qua lịch riêng từ client cũ.
-    updates = data.model_dump(
-        exclude_unset=True,
-        exclude={"testcases", "starter_code", "starter_codes", "start_datetime", "end_datetime"},
-    )
-    _check_function_and_starters(problem, data, updates)
-    function_name = problem.function_name
-    if data.testcases is not None:
-        validate_problem_testcase_mode(data.testcases, function_name)
-    # Chỉ chặn khi giá trị gửi lên KHÁC giá trị đang lưu: client gửi lại nguyên trạng
-    # các trường này trong mọi lần lưu, nên so sánh theo giá trị mới biết có sửa thật hay không.
-    current_starter_codes = problem.starter_codes or {}
-    testcases_changed = data.testcases is not None and _testcases_changed(
-        session, problem, data.testcases, function_name
-    )
-    has_grading_changes = (
-        any(
-            updates.get(field) is not None and updates[field] != getattr(problem, field)
-            for field in ("time_limit_seconds",)
-        )
-        or (data.starter_codes is not None and data.starter_codes != current_starter_codes)
-        or (
-            data.starter_codes is None
-            and data.starter_code is not None
-            and data.starter_code != (current_starter_codes.get("python") or problem.start_format_code)
-        )
-        or testcases_changed
-    )
-    if has_grading_changes and _has_submissions(session, problem.problem_id):
-        raise ConflictError("Bài đã có bài nộp, không thể sửa thông tin ảnh hưởng đến chấm")
-
-    nullable_fields = {"function_name", "hint", "complexity", "report"}
-    for field, value in updates.items():
-        if value is not None or field in nullable_fields:
-            setattr(problem, field, value)
-    if data.starter_codes is not None:
-        problem.starter_codes = data.starter_codes
-        problem.start_format_code = _first_starter(data.starter_codes)
-    elif data.starter_code is not None:
-        problem.start_format_code = data.starter_code
-        problem.starter_codes = {**(problem.starter_codes or {}), "python": data.starter_code}
-    # Gửi lại đúng bộ testcase đang có thì không cần ghi lại (và không bị chặn vì đã có bài nộp).
-    if data.testcases is not None and testcases_changed:
-        _replace_testcases(
-            session,
-            problem,
-            [problem_testcase_to_storage(t.model_dump(), function_name) for t in data.testcases],
-        )
-
+    _apply_problem_update(session, problem, data, keep_schedule=True)
     session.add(problem)
     session.commit()
     session.refresh(problem)
@@ -664,10 +712,13 @@ def replace_testcases(
     get_manageable_course(course_id, session, current_user, "Bạn không có quyền sửa testcase")
     lesson = get_lesson_in_course(session, course_id, lesson_id)
     problem = get_problem_in_lesson(session, lesson, problem_id)
-    expected_types = ("json_args", "json") if problem.function_name else ("stdin", "stdout")
-    if any((item.get("input_type"), item.get("expected_output_type")) != expected_types for item in items):
-        raise InvalidFormatError("Định dạng testcase không khớp với kiểu chấm của bài tập")
-    _replace_testcases(session, problem, [testcase_to_storage(item) for item in items])
+    if _has_submissions(session, problem.problem_id):
+        raise ConflictError("Bài đã có bài nộp, không thể thay đổi testcase")
+    signature = require_problem_signature(problem)
+    _replace_testcases(session, problem, [
+        signature_testcase_to_storage(item, signature, f"Testcase #{index}")
+        for index, item in enumerate(items, start=1)
+    ])
     session.commit()
     session.refresh(problem)
     return get_problem_detail(session, course_id, lesson_id, problem_id, current_user)
@@ -687,6 +738,7 @@ def delete_problem(
         select(Testcase).where(Testcase.problem_id == problem.problem_id)
     ).all():
         session.delete(testcase)
+    tag_service.delete_problem_tags(session, problem.problem_id)
     session.flush()
     session.delete(problem)
     refresh_assignment_count(session, lesson)

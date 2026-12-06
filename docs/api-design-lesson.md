@@ -32,7 +32,7 @@
 
 ## GET /courses/{course_id}/lessons/{lesson_id} — Chi tiết buổi học
 
-**Response 200 OK**: `LessonDetailResponse`, gồm thông tin Lesson, thống kê và exercises. Mỗi exercise trả `function_name`, testcase theo kiểu chấm (mảng đối số/JSON cho function-call hoặc chuỗi cho stdin/stdout), `starter_codes` theo ngôn ngữ đã cấu hình; trường `starter_code` tiếp tục giữ template Python để tương thích.
+**Response 200 OK**: `LessonDetailResponse`, gồm thông tin Lesson, thống kê và exercises. Mỗi exercise trả `signature`, `function_name` (bằng `signature.function_name`), `tags`, `supported_languages`, testcase JSON (mảng đối số, kết quả) và `starter_codes` **sinh từ chữ ký** cho các ngôn ngữ trong `supported_languages`; trường `starter_code` là bản Python, giữ để tương thích. Đề cũ chưa có chữ ký trả `signature = null`, `supported_languages = []`, `starter_codes = {}` (xem `api-design-problem.md`).
 
 **Quy tắc theo vai trò**
 

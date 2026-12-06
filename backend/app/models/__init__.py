@@ -12,7 +12,9 @@ from app.models.entities import (
     Lesson,
     LoginAttempt,
     Problem,
+    ProblemTag,
     Submission,
+    Tag,
     Testcase,
     User,
 )
@@ -25,7 +27,12 @@ __all__ = [
     "Lesson",
     "LoginAttempt",
     "Problem",
+    "ProblemTag",
     "Submission",
+    "Tag",
     "Testcase",
     "User",
 ]
+
+# Nạp sẵn danh sách tag khi create_all (test); DB thật nạp bằng migration.
+import app.modules.tags.catalog  # noqa: F401

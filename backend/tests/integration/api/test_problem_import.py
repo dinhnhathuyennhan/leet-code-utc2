@@ -56,20 +56,23 @@ def _login_as(role_id: int) -> None:
 
 
 def _valid_problem_payload(**overrides) -> dict:
-    """Return a minimal valid problem dict (10 testcases: 3 sample + 7 hidden)."""
-    function_name = overrides.get("function_name", "sumTwoNumbers")
+    """Return a minimal valid problem dict (10 testcases: 3 sample + 7 hidden).
+
+    ``function_name`` là tiện ích của helper: đặt tên hàm trong ``signature``.
+    """
+    function_name = overrides.pop("function_name", "sumTwoNumbers")
     base = {
         "title": "Sum Two Numbers",
         "report": None,
-        "function_name": function_name,
+        "signature": {
+            "function_name": function_name,
+            "params": [{"name": "a", "type": "int"}, {"name": "b", "type": "int"}],
+            "return_type": "int",
+        },
         "description": "Return the sum of two numbers.",
         "constraints": "-1000 <= a, b <= 1000",
         "level": "easy",
         "time_limit_seconds": 2,
-        "starter_codes": {
-            "python": f"class Solution:\n    def {function_name}(self, a, b): pass",
-            "javascript": f"function {function_name}(a, b) {{ return a + b; }}",
-        },
         "start_datetime": "2026-01-01T00:00:00+07:00",
         "end_datetime": "2099-12-31T23:59:00+07:00",
         "testcases": [
@@ -373,3 +376,73 @@ def test_import_missing_file_field_returns_422(client):
     _login_as(Role.ADMIN)
     response = client.post("/problems/import")
     assert response.status_code == 422
+
+
+# ---------------------------------------------------------------------------
+# Format mới: signature + tags
+# ---------------------------------------------------------------------------
+
+
+def test_preview_rejects_legacy_format_without_signature(client):
+    _login_as(Role.ADMIN)
+    legacy = _valid_problem_payload()
+    legacy.pop("signature")
+    legacy["function_name"] = "sumTwoNumbers"
+    legacy["starter_codes"] = {"python": "class Solution:\n    def sumTwoNumbers(self, a, b): pass"}
+    response = _upload(client, "/problems/import/preview", [legacy])
+    assert response.status_code == 200
+    data = response.json()
+    assert data["valid"] is False
+    assert "function_name, starter_codes" in data["issues"][0]["message"]
+    assert "signature" in data["issues"][0]["message"]
+
+
+def test_preview_reports_testcase_type_mismatch_with_position(client):
+    _login_as(Role.ADMIN)
+    problem = _valid_problem_payload()
+    problem["testcases"][3] = {"input": [3, "4"], "expected_output": 7, "is_sample": False}
+    data = _upload(client, "/problems/import/preview", [problem]).json()
+    assert data["valid"] is False
+    assert "Testcase #4, tham số b: cần int" in data["issues"][0]["message"]
+
+
+def test_preview_reports_unknown_tag(client):
+    _login_as(Role.ADMIN)
+    response = _upload(
+        client, "/problems/import/preview", [_valid_problem_payload(tags=["array", "no-such-tag"])]
+    )
+    data = response.json()
+    assert data["valid"] is False
+    assert data["issues"] == [{
+        "index": 1, "code": None, "message": "Problem #1: tag không tồn tại: no-such-tag",
+    }]
+
+
+def test_import_unknown_tag_returns_422_and_writes_nothing(client, session):
+    from sqlmodel import select
+
+    from app.models import Problem
+
+    _login_as(Role.ADMIN)
+    response = _upload(client, "/problems/import", [
+        _valid_problem_payload(title="A", description="first"),
+        _valid_problem_payload(title="B", description="second", tags=["no-such-tag"]),
+    ])
+    assert response.status_code == 422
+    assert "Problem #2: tag không tồn tại: no-such-tag" in response.json()["message"]
+    assert session.exec(select(Problem)).all() == []
+
+
+def test_import_saves_signature_and_tags(client):
+    _login_as(Role.ADMIN)
+    payload = _valid_problem_payload(tags=["math", "array"])
+    response = _upload(client, "/problems/import", [payload])
+    assert response.status_code == 201, response.text
+    problem_id = response.json()["problems"][0]["id"]
+
+    detail = client.get(f"/problems/{problem_id}").json()
+    assert detail["signature"] == payload["signature"]
+    assert detail["function_name"] == "sumTwoNumbers"
+    # Tag trả theo sort_order của danh sách tag, không theo thứ tự gửi lên
+    assert [tag["slug"] for tag in detail["tags"]] == ["array", "math"]
+    assert detail["testcases"][0]["input"] == [0, 1]

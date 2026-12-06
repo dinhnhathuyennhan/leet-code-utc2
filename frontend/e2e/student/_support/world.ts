@@ -5,7 +5,7 @@
  * Chỉ cần sẵn MỘT tài khoản admin (biến môi trường E2E_ADMIN_EMAIL / E2E_ADMIN_PASSWORD,
  * tạo theo README mục "Tài khoản đầu tiên"). Từ admin, kịch bản tự tạo:
  *   lớp hành chính → giảng viên (đổi mật khẩu tạm) → sinh viên → lớp học phần
- *   → ghi danh → buổi học → bài tập (có function harness hoặc stdin/stdout).
+ *   → ghi danh → buổi học → bài tập (chấm theo chữ ký hàm chung cho mọi ngôn ngữ).
  * Mỗi lần chạy dùng mã ngẫu nhiên nên chạy lại hoặc chạy song song không đụng nhau.
  */
 
@@ -125,20 +125,24 @@ export type World = {
   students: StudentAccount[];
 };
 
-/** Đề bài thêm vào buổi học. `function_name` = null là bài stdin/stdout. */
+/** Đề bài thêm vào buổi học: chữ ký hàm chung, starter code do backend sinh. */
 export type ProblemSpec = {
   key: string;
   title: string;
-  function_name: string | null;
+  signature: {
+    function_name: string;
+    params: { name: string; type: string }[];
+    return_type: string;
+  };
+  tags: string[];
   description: string;
-  starter_codes: Record<string, string>;
-  testcases: { input: unknown; expected_output: unknown; is_sample?: boolean }[];
+  testcases: { input: unknown[]; expected_output: unknown; is_sample?: boolean }[];
 };
 
 /** Backend bắt buộc bài có ít nhất 3 testcase mẫu (MIN_SAMPLE_TESTCASES ở problems/schemas.py). */
 const MIN_SAMPLE_TESTCASES = 3;
 
-/** Bài function harness: sum_two(a, b) = a + b. Java không hỗ trợ function mode. */
+/** sum_two(a: int, b: int) -> int: chấm được cả 5 ngôn ngữ. */
 export function sumTwoFunctionProblem(suffix: string): ProblemSpec {
   const pairs: [number, number][] = [
     [1, 2], [10, -4], [0, 0], [123456, 654321], [-5, -7],
@@ -147,14 +151,13 @@ export function sumTwoFunctionProblem(suffix: string): ProblemSpec {
   return {
     key: "sumFunction",
     title: `E2E Tổng hai số (hàm) ${suffix}`,
-    function_name: "sum_two",
-    description: "Viết hàm sum_two(a, b) trả về tổng của hai số nguyên a và b.",
-    starter_codes: {
-      python: "def sum_two(a, b):\n    pass\n",
-      javascript: "function sum_two(a, b) {\n}\n",
-      c: "int sum_two(int a, int b) {\n    return 0;\n}\n",
-      cpp: "int sum_two(int a, int b) {\n    return 0;\n}\n",
+    signature: {
+      function_name: "sum_two",
+      params: [{ name: "a", type: "int" }, { name: "b", type: "int" }],
+      return_type: "int",
     },
+    tags: ["math"],
+    description: "Viết hàm sum_two(a, b) trả về tổng của hai số nguyên a và b.",
     testcases: pairs.map(([a, b], index) => ({
       input: [a, b],
       expected_output: a + b,
@@ -163,23 +166,22 @@ export function sumTwoFunctionProblem(suffix: string): ProblemSpec {
   };
 }
 
-/** Bài stdin/stdout: đọc hai số trên một dòng, in tổng. Mọi ngôn ngữ (kể cả Java) đều nộp được. */
-export function sumTwoStdinProblem(suffix: string): ProblemSpec {
-  const pairs: [number, number][] = [
-    [3, 4], [10, 20], [0, 0], [-1, 1], [100, 200],
-    [5, 5], [-9, -9], [12345, 54321], [1, 1000], [77, 23],
-  ];
+/** reverse_in_place(nums: int[]) -> void: hàm void, chấm theo tham số đầu sau khi gọi (như LeetCode). */
+export function reverseInPlaceProblem(suffix: string): ProblemSpec {
   return {
-    key: "sumStdin",
-    title: `E2E Tổng hai số (stdin) ${suffix}`,
-    function_name: null,
-    description: "Đọc hai số nguyên a, b trên một dòng và in ra a + b.",
-    starter_codes: {},
-    testcases: pairs.map(([a, b], index) => ({
-      input: `${a} ${b}\n`,
-      expected_output: `${a + b}\n`,
-      is_sample: index < MIN_SAMPLE_TESTCASES,
-    })),
+    key: "reverseVoid",
+    title: `E2E Đảo mảng tại chỗ ${suffix}`,
+    signature: {
+      function_name: "reverse_in_place",
+      params: [{ name: "nums", type: "int[]" }],
+      return_type: "void",
+    },
+    tags: ["array", "two-pointers"],
+    description: "Đảo ngược mảng nums tại chỗ.",
+    testcases: Array.from({ length: 10 }, (_, index) => {
+      const nums = Array.from({ length: index + 1 }, (_, value) => value * 3 - 4);
+      return { input: [nums], expected_output: [...nums].reverse(), is_sample: index < MIN_SAMPLE_TESTCASES };
+    }),
   };
 }
 
@@ -274,12 +276,12 @@ async function buildWorld(
       `/courses/${courseId}/lessons/${lesson.id}/problems/new`,
       {
         title: spec.title,
-        function_name: spec.function_name,
+        signature: spec.signature,
+        tags: spec.tags,
         description: spec.description,
         constraints: "-10^9 <= a, b <= 10^9",
         level: "easy",
         time_limit_seconds: 2,
-        starter_codes: spec.starter_codes,
         start_datetime: isoDaysFromNow(-1),
         end_datetime: isoDaysFromNow(14),
         testcases: spec.testcases,

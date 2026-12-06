@@ -4,28 +4,21 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Check, Copy, FileCode2, RotateCcw, TriangleAlert } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
-import {
-  LANGUAGE_OPTIONS,
-  starterCodeFor,
-  type LanguageOption,
-} from "@/lib/helpers/languages";
+import { LANGUAGE_OPTIONS, type LanguageOption } from "@/lib/helpers/languages";
 import { useLocale } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 
 interface CodeEditorProps {
   value: string;
   onChange: (value: string) => void;
-  /** Mã mẫu khởi tạo theo từng ngôn ngữ. */
+  /** Mã khởi tạo theo từng ngôn ngữ, backend sinh từ chữ ký hàm của đề. */
   starterCodes?: Record<string, string>;
-  /** Template fallback khi bài không có mã mẫu cho ngôn ngữ đang chọn. */
-  fallbackCode?: string;
   language: string;
   onLanguageChange: (language: string) => void;
   /** Khóa tắt nút "Nộp bài" khi đang chấm. */
   disabled?: boolean;
-  /** Ngôn ngữ phù hợp với grading mode của Problem. */
+  /** Ngôn ngữ chữ ký của đề biểu diễn được (vd kiểu `any` chỉ Python/JavaScript). */
   supportedLanguages?: readonly string[];
-  functionName?: string | null;
 }
 
 /**
@@ -40,12 +33,10 @@ export function CodeEditor({
   value,
   onChange,
   starterCodes,
-  fallbackCode = "",
   language,
   onLanguageChange,
   disabled = false,
   supportedLanguages,
-  functionName = null,
 }: CodeEditorProps) {
   const [copied, setCopied] = useState(false);
   /** Người dùng đã tự sửa code — dùng để cảnh báo khi đổi ngôn ngữ. */
@@ -70,13 +61,7 @@ export function CodeEditor({
   }, [language, onLanguageChange, options]);
 
   function starterForCurrentLanguage() {
-    const specific = starterCodes?.[language];
-    if (specific) return specific;
-    if (!functionName) return starterCodeFor(language, starterCodes, fallbackCode);
-    if (language === "python") return `def ${functionName}(*args):\n    # TODO: implement\n    pass\n`;
-    if (language === "javascript") return `function ${functionName}(...args) {\n  // TODO: implement\n  return null;\n}\n`;
-    if (language === "c" || language === "cpp") return "";
-    return starterCodeFor(language, starterCodes, fallbackCode);
+    return starterCodes?.[language] ?? "";
   }
 
   // Nạp mã mẫu của ngôn ngữ đang chọn khi người dùng chưa tự sửa code.

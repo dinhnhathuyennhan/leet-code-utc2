@@ -11,6 +11,9 @@ import { getAdminBankProblem } from "@/lib/api/endpoints/admin-management";
 import type { AdminProblem } from "@/lib/types/admin";
 import { AdminProblemPreview } from "@/components/admin/admin-problem-preview";
 import { Button } from "@/components/ui/button";
+import { StarterCodePreview } from "@/components/shared/problem-signature-editor";
+import { ProblemLanguageBadges, ProblemTagBadges } from "@/components/shared/problem-tags";
+import { formatSignature } from "@/lib/helpers/signature";
 
 export function TeacherBankProblemDetail() {
   const { id } = useParams<{ id: string }>();
@@ -34,6 +37,10 @@ export function TeacherBankProblemDetail() {
         <p className="font-mono text-sm text-indigo-700">{problem.code ?? `Problem #${problem.id}`}</p>
         <h1 className="text-2xl font-bold tracking-tight text-slate-900 sm:text-3xl">{problem.title}</h1>
         <p className="text-sm text-muted-foreground">{problem.lesson_id === null ? "Đề thư viện dùng chung" : "Đề đã gắn lớp"} · {problem.total_number_testcase} testcase</p>
+        <div className="flex flex-wrap items-center gap-2">
+          <ProblemLanguageBadges languages={problem.supported_languages} />
+          <ProblemTagBadges tags={problem.tags} />
+        </div>
         </div>
         {problem.lesson_id !== null && problem.course_id && (
           <Button asChild variant="outline"><Link href={`/teacher/courses/${problem.course_id}/sessions/${problem.lesson_id}?mode=edit`}><Pencil className="size-4" /> Chỉnh sửa bài</Link></Button>
@@ -43,7 +50,7 @@ export function TeacherBankProblemDetail() {
       <div className="grid gap-3 sm:grid-cols-3">
         <Stat icon={<Clock3 />} label="Giới hạn thời gian" value={`${problem.time_limit_seconds}s`} />
         <Stat icon={<FlaskConical />} label="Mức độ" value={levelLabel(problem.level)} />
-        <Stat icon={<FileCode2 />} label="Cách chấm" value={problem.function_name ? "Function-call" : "stdin/stdout"} />
+        <Stat icon={<FileCode2 />} label="Chữ ký hàm" value={problem.signature ? formatSignature(problem.signature) : "Đề cũ, cần import lại"} />
       </div>
 
       <div className="grid gap-5 lg:grid-cols-[minmax(0,1.35fr)_minmax(280px,0.65fr)]">
@@ -51,8 +58,12 @@ export function TeacherBankProblemDetail() {
           <Section title="Đề bài"><p className="whitespace-pre-wrap text-sm leading-7 text-slate-700">{problem.description}</p></Section>
           <Section title="Ràng buộc"><pre className="whitespace-pre-wrap rounded-xl bg-muted p-4 text-sm leading-6">{problem.constraints}</pre></Section>
           {problem.hint && <Section title="Gợi ý"><p className="flex gap-2 text-sm leading-6 text-slate-700"><Lightbulb className="mt-1 size-4 shrink-0 text-amber-500" />{problem.hint}</p></Section>}
-          <Section title="Starter code">
-            <pre className="max-h-80 overflow-auto whitespace-pre-wrap rounded-xl bg-slate-950 p-4 font-mono text-xs leading-6 text-slate-100">{problem.starter_codes?.python || problem.starter_code || "Chưa có starter code."}</pre>
+          <Section title="Mã khởi tạo">
+            {problem.supported_languages.length ? (
+              <StarterCodePreview supportedLanguages={problem.supported_languages} starterCodes={problem.starter_codes} />
+            ) : (
+              <p className="text-sm text-muted-foreground">Đề cũ chưa có chữ ký hàm nên chưa có mã khởi tạo.</p>
+            )}
           </Section>
         </article>
         <section className="h-fit space-y-3 rounded-2xl border bg-card p-5 shadow-sm sm:p-6">
@@ -77,7 +88,7 @@ function Value({ label, value }: { label: string; value: unknown }) {
 }
 
 function Stat({ icon, label, value }: { icon: React.ReactNode; label: string; value: string }) {
-  return <div className="rounded-xl border bg-card p-4 shadow-sm"><div className="mb-2 flex items-center gap-2 text-indigo-700">{icon}<span className="text-xs font-medium text-muted-foreground">{label}</span></div><p className="font-semibold text-slate-900">{value}</p></div>;
+  return <div className="rounded-xl border bg-card p-4 shadow-sm"><div className="mb-2 flex items-center gap-2 text-indigo-700">{icon}<span className="text-xs font-medium text-muted-foreground">{label}</span></div><p className="break-words font-semibold text-slate-900">{value}</p></div>;
 }
 
 function Section({ title, children }: { title: string; children: React.ReactNode }) {

@@ -9,11 +9,11 @@ import { Input } from "@/components/ui/input";
 import { EmptyState, ErrorState } from "@/components/shared/page-state";
 import { ProblemImportDialog } from "@/components/shared/problem-import-dialog";
 import {
-  ProblemGradingModeSelect,
   ProblemLevelSelect,
-  type ProblemGradingModeFilter,
+  ProblemTagSelect,
   type ProblemLevelFilter,
 } from "@/components/shared/problem-filter-selects";
+import { ProblemLanguageBadges, ProblemTagBadges } from "@/components/shared/problem-tags";
 import {
   createAdminProblem,
   deleteAdminBankProblem,
@@ -35,19 +35,19 @@ export function AdminProblemBank() {
   const client = useQueryClient();
   const [search, setSearch] = useState("");
   const [level, setLevel] = useState<ProblemLevelFilter>("");
-  const [gradingMode, setGradingMode] = useState<ProblemGradingModeFilter>("");
+  const [tag, setTag] = useState("");
   const [page, setPage] = useState(1);
   const [creating, setCreating] = useState(false);
   const [importing, setImporting] = useState(false);
   const [busy, setBusy] = useState(false);
   const debounced = useDebouncedValue(search, 300);
   const query = useQuery({
-    queryKey: [...adminKeys.problems, debounced, level, gradingMode, page],
+    queryKey: [...adminKeys.problems, debounced, level, tag, page],
     queryFn: () =>
       getAdminProblems({
         q: debounced.trim() || undefined,
         level: level || undefined,
-        grading_mode: gradingMode || undefined,
+        tag: tag ? [tag] : undefined,
         page,
         page_size: 20,
       }),
@@ -92,10 +92,10 @@ export function AdminProblemBank() {
             setPage(1);
           }}
         />
-        <ProblemGradingModeSelect
-          value={gradingMode}
+        <ProblemTagSelect
+          value={tag}
           onChange={(next) => {
-            setGradingMode(next);
+            setTag(next);
             setPage(1);
           }}
         />
@@ -131,6 +131,8 @@ export function AdminProblemBank() {
                     ? "Đề nguồn"
                     : `Thuộc buổi #${problem.lesson_id}`}
                 </p>
+                <ProblemLanguageBadges languages={problem.supported_languages} />
+                <ProblemTagBadges tags={problem.tags} />
                 <div className="flex gap-2">
                   <Button asChild size="sm" variant="outline">
                     <a href={`/admin/problem-bank/${problem.id}`}>
@@ -187,7 +189,7 @@ export function AdminProblemBank() {
         <AdminDialog
           open
           title="Tạo bài tập nguồn"
-          description="Điền nội dung đề, mã khởi tạo (nếu cần) và testcase."
+          description="Điền nội dung đề, chữ ký hàm (mã khởi tạo được sinh tự động), tag và testcase."
           onClose={() => setCreating(false)}
           busy={busy}
         >
@@ -209,7 +211,7 @@ export function AdminProblemBank() {
           setImporting(false);
           setSearch("");
           setLevel("");
-          setGradingMode("");
+          setTag("");
           setPage(1);
           void client.invalidateQueries({ queryKey: adminKeys.problems });
           toast.success(`Đã import ${result.created_count} problem.`);
@@ -218,7 +220,7 @@ export function AdminProblemBank() {
           setImporting(false);
           setSearch("");
           setLevel("");
-          setGradingMode("");
+          setTag("");
           setPage(1);
           void client.invalidateQueries({ queryKey: adminKeys.problems });
           toast.error(

@@ -1,3 +1,5 @@
+import type { ProblemSignature, ProblemTag } from "@/lib/types/problem";
+
 export type CourseLanguage = "java" | "python" | "javascript" | "c" | "cpp";
 
 export type CourseStatus = "ongoing" | "upcoming" | "closed";
@@ -226,7 +228,11 @@ export interface SessionExercise {
   id: number;
   order: number;
   title: string;
+  /** `null` với đề cũ chưa import lại theo chữ ký. */
+  signature: ProblemSignature | null;
   function_name: string | null;
+  tags: ProblemTag[];
+  supported_languages: string[];
   report: string | null;
   level: "easy" | "medium" | "hard";
   description: string;
@@ -236,8 +242,9 @@ export interface SessionExercise {
   constraints: string;
   hint: string | null;
   complexity: string | null;
+  /** Starter sinh từ chữ ký; chỉ đọc. */
   starter_code: string;
-  starter_codes?: Record<string, string>;
+  starter_codes: Record<string, string>;
   start_datetime: string;
   end_datetime: string;
   testcases: Array<{ id: number; input: unknown; expected_output: unknown; is_sample: boolean }>;
@@ -280,10 +287,11 @@ export interface ProblemUpdateRequest {
   time_limit_seconds?: number;
   start_datetime?: string;
   end_datetime?: string;
-  starter_code?: string;
-  function_name?: string | null;
-  starter_codes?: Record<string, string>;
-  testcases?: Array<{ input: unknown; expected_output: unknown; is_sample: boolean; input_type?: string; expected_output_type?: string }>;
+  /** Đổi chữ ký: testcase đang lưu (hoặc `testcases` gửi kèm) phải khớp chữ ký mới. */
+  signature?: ProblemSignature;
+  /** Slug tag; `[]` xoá hết, bỏ trống thì giữ nguyên. */
+  tags?: string[];
+  testcases?: Array<{ input: unknown; expected_output: unknown; is_sample: boolean }>;
 }
 
 export interface ProblemDetailData {
@@ -292,7 +300,9 @@ export interface ProblemDetailData {
   course_id: string | null;
   code: string | null;
   title: string;
+  signature: ProblemSignature | null;
   function_name: string | null;
+  tags: ProblemTag[];
   description: string;
   constraints: string;
   level: string;
@@ -303,8 +313,8 @@ export interface ProblemDetailData {
   start_datetime: string;
   end_datetime: string;
   starter_code: string;
-  /** Mã mẫu theo ngôn ngữ: { python, c, cpp, java }. */
-  starter_codes?: Record<string, string>;
+  /** Mã mẫu sinh từ chữ ký, theo ngôn ngữ hỗ trợ. */
+  starter_codes: Record<string, string>;
   supported_languages: string[];
   testcases: Array<{ id: number; input: unknown; expected_output: unknown; is_sample: boolean }>;
   submitted_count?: number;

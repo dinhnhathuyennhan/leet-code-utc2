@@ -2,6 +2,7 @@ import axiosInstance from "@/lib/axios";
 import { wrapAxiosError } from "@/lib/api/client";
 import type { AxiosRequestConfig } from "axios";
 import type { AccountResponse } from "@/lib/api/types";
+import { problemListQuery, type ProblemListParams } from "@/lib/api/endpoints/problems";
 import type {
   AdminClass, AdminCourse, AdminEnrollment, AdminLesson,
   AdminAIConnection, AdminAIReview, AdminPreviewResult, AdminProblem, AdminProblemList, AdminProblemPayload, AdminTestcasePayload, JudgeResult,
@@ -33,8 +34,8 @@ export const getAdminEnrollments = (id: string) => request<AdminEnrollment[]>({ 
 
 export const getAdminLesson = (id: string, lessonId: string) => request<AdminLesson>({ url: adminLessonUrl(id, lessonId) });
 
-export const getAdminProblems = (params: { q?: string; level?: string; grading_mode?: "harness" | "stdin_stdout"; page?: number; page_size?: number } = {}) =>
-  request<AdminProblemList>({ url: "/problems", params });
+export const getAdminProblems = (params: Omit<ProblemListParams, "level"> & { level?: string } = {}) =>
+  request<AdminProblemList>({ url: "/problems", params: problemListQuery(params as ProblemListParams) });
 export const createAdminProblem = (data: AdminProblemPayload) => request<AdminProblem>({ method: "POST", url: "/problems", data });
 export const getAdminBankProblem = (problemId: number) => request<AdminProblem>({ url: `/problems/${problemId}` });
 export const updateAdminBankProblem = (problemId: number, data: Partial<AdminProblemPayload>) => request<AdminProblem>({ method: "PATCH", url: `/problems/${problemId}`, data });

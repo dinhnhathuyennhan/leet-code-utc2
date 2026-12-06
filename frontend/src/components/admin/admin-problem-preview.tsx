@@ -83,9 +83,11 @@ function AIReviewLoading({ seconds }: { seconds: number }) {
 }
 
 export function AdminProblemPreview({ problem }: { problem: AdminProblem }) {
-  const [language, setLanguage] = useState("python");
+  const [language, setLanguage] = useState(
+    problem.supported_languages[0] ?? "python",
+  );
   const [code, setCode] = useState(
-    problem.starter_codes?.python || problem.starter_code || "",
+    problem.starter_codes[problem.supported_languages[0] ?? "python"] ?? "",
   );
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState<AdminPreviewResult | null>(null);
@@ -94,8 +96,9 @@ export function AdminProblemPreview({ problem }: { problem: AdminProblem }) {
   const [reviewBusy, setReviewBusy] = useState(false);
   const [reviewSeconds, setReviewSeconds] = useState(0);
   const [reviewError, setReviewError] = useState<string | null>(null);
-  const usesFunctionCall = problem.function_name !== null;
   const supportedLanguages = problem.supported_languages;
+  // Đề cũ chưa có chữ ký: backend trả 409 khi chạy thử, cần import lại.
+  const legacy = problem.signature === null;
 
   useEffect(() => {
     if (!reviewBusy) return;
@@ -151,8 +154,9 @@ export function AdminProblemPreview({ problem }: { problem: AdminProblem }) {
       <div>
         <h2 className="font-bold">Chạy thử lời giải</h2>
         <p className="mt-1 text-sm text-muted-foreground">
-          Chạy toàn bộ testcase đã lưu bằng kiểu chấm được chọn khi tạo bài.
-          Preview không tạo bài nộp hoặc thay đổi điểm sinh viên.
+          {legacy
+            ? "Đề cũ chưa có chữ ký hàm nên không chạy thử được. Hãy import lại đề theo định dạng mới."
+            : "Chạy toàn bộ testcase đã lưu theo chữ ký hàm của đề. Preview không tạo bài nộp hoặc thay đổi điểm sinh viên."}
         </p>
       </div>
       <form onSubmit={(event) => void run(event)} className="space-y-4">
@@ -165,10 +169,7 @@ export function AdminProblemPreview({ problem }: { problem: AdminProblem }) {
             onChange={(event) => {
               const next = event.target.value;
               setLanguage(next);
-              setCode(
-                problem.starter_codes?.[next] ||
-                  (next === "python" ? problem.starter_code : ""),
-              );
+              setCode(problem.starter_codes[next] ?? "");
               setResult(null);
               setReview(null);
               setReviewError(null);
@@ -199,17 +200,14 @@ export function AdminProblemPreview({ problem }: { problem: AdminProblem }) {
             }}
             disabled={busy || reviewBusy}
             className="font-mono text-xs"
-            placeholder={
-              usesFunctionCall
-                ? "Viết mã lời giải theo function name và starter code..."
-                : "Viết chương trình hoàn chỉnh theo stdin/stdout..."
-            }
+            placeholder="Viết lời giải trong hàm của mã khởi tạo..."
           />
         </label>
         <Button
           type="submit"
           disabled={
             busy ||
+            legacy ||
             !code.trim() ||
             !problem.testcases.length
           }

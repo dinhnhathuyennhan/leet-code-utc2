@@ -20,23 +20,26 @@ import { getErrorMessage } from "@/lib/helpers/error-message";
 import { ApiError } from "@/lib/api/error";
 
 const MAX_FILE_BYTES = 25 * 1024 * 1024;
+// Cùng định dạng với docs/samples/problem-import-v2.json: chữ ký hàm chung + tag,
+// starter code do hệ thống sinh nên không có trong file.
 const TEMPLATE = {
   problems: [
     {
       title: "Sum Two Numbers",
       report: "EXAMPLE-001",
-      function_name: "sumTwoNumbers",
+      signature: {
+        function_name: "sumTwoNumbers",
+        params: [
+          { name: "a", type: "int" },
+          { name: "b", type: "int" },
+        ],
+        return_type: "int",
+      },
+      tags: ["math"],
       description: "Write a function that returns the sum of two integers.",
       constraints: "-1000 <= a, b <= 1000",
       level: "easy",
       time_limit_seconds: 2,
-      starter_codes: {
-        python:
-          "class Solution:\n    def sumTwoNumbers(self, a: int, b: int) -> int:\n        pass",
-        c: "int sumTwoNumbers(int a, int b) { return a + b; }",
-        cpp: "class Solution { public: int sumTwoNumbers(int a, int b) { return a + b; } };",
-        javascript: "function sumTwoNumbers(a, b) { return a + b; }",
-      },
       start_datetime: "2026-01-01T00:00:00+07:00",
       end_datetime: "2099-12-31T23:59:00+07:00",
       hint: null,
@@ -55,42 +58,27 @@ const TEMPLATE = {
       ],
     },
     {
-      title: "Sum Two Numbers (stdin/stdout)",
-      report: "EXAMPLE-STDIO-001",
-      function_name: null,
+      title: "Reverse Array In Place",
+      report: "EXAMPLE-002",
+      signature: {
+        function_name: "reverseInPlace",
+        params: [{ name: "nums", type: "int[]" }],
+        return_type: "void",
+      },
+      tags: ["array", "two-pointers"],
       description:
-        "Read two integers from stdin and print their sum to stdout.",
-      constraints: "-1000 <= a, b <= 1000",
+        "Reverse nums in place. Hàm void được chấm theo giá trị của tham số đầu tiên sau khi gọi.",
+      constraints: "1 <= nums.length <= 1000",
       level: "easy",
       time_limit_seconds: 2,
-      starter_codes: {
-        python: "a, b = map(int, input().split())\nprint(a + b)",
-        c: '#include <stdio.h>\nint main(void) { int a, b; if (scanf("%d %d", &a, &b) != 2) return 0; printf("%d\\n", a + b); return 0; }',
-        cpp: "#include <iostream>\nint main() { int a, b; std::cin >> a >> b; std::cout << a + b << '\\n'; }",
-        java: "import java.util.Scanner;\nclass Main { public static void main(String[] args) { Scanner s = new Scanner(System.in); System.out.println(s.nextInt() + s.nextInt()); } }",
-        javascript:
-          "const fs = require('fs');\nconst [a, b] = fs.readFileSync(0, 'utf8').trim().split(/\\s+/).map(Number);\nconsole.log(a + b);",
-      },
       start_datetime: "2026-01-01T00:00:00+07:00",
       end_datetime: "2099-12-31T23:59:00+07:00",
       hint: null,
-      complexity: "O(1)",
-      testcases: [
-        { input: "2 3\n", expected_output: "5\n", is_sample: true },
-        { input: "-1 5\n", expected_output: "4\n", is_sample: true },
-        { input: "0 0\n", expected_output: "0\n", is_sample: true },
-        { input: "1000 -1000\n", expected_output: "0\n", is_sample: false },
-        { input: "999 1\n", expected_output: "1000\n", is_sample: false },
-        {
-          input: "-1000 -1000\n",
-          expected_output: "-2000\n",
-          is_sample: false,
-        },
-        { input: "123 -23\n", expected_output: "100\n", is_sample: false },
-        { input: "42 58\n", expected_output: "100\n", is_sample: false },
-        { input: "500 500\n", expected_output: "1000\n", is_sample: false },
-        { input: "-999 999\n", expected_output: "0\n", is_sample: false },
-      ],
+      complexity: "O(n)",
+      testcases: Array.from({ length: 10 }, (_, index) => {
+        const nums = Array.from({ length: index + 1 }, (_, value) => value);
+        return { input: [nums], expected_output: [...nums].reverse(), is_sample: index < 3 };
+      }),
     },
   ],
 };
@@ -211,16 +199,14 @@ export function ProblemImportDialog({
             <p className="font-medium">Cấu trúc file</p>
             <p className="mt-1 text-muted-foreground">
               Một problem, mảng problem hoặc object có field{" "}
-              <code>problems</code>. Có thể chấm theo <code>function_name</code>{" "}
-              với input mảng/output JSON, hoặc stdin/stdout với input và output
-              chuỗi (bỏ hoặc đặt <code>function_name: null</code>). Mỗi bài cần{" "}
-              <strong>10–50 testcase</strong>, gồm ít nhất{" "}
-              <strong>3 sample</strong> và <strong>5 hidden</strong>. Bài có{" "}
-              <code>function_name</code> bắt buộc starter <code>python</code> và{" "}
-              <code>javascript</code>; <code>c</code>/<code>cpp</code> tùy chọn
-              nhưng nếu đã khai báo thì phải dựng được harness; lỗi sẽ hiện ở
-              bước kiểm tra và chặn import. Bài stdin/stdout không bắt buộc
-              starter. File mẫu có ví dụ cho cả hai kiểu.
+              <code>problems</code>. Mỗi bài khai báo <code>signature</code>{" "}
+              (tên hàm, tham số và kiểu, kiểu trả về) dùng chung cho mọi ngôn
+              ngữ; mã khởi tạo được sinh tự động nên không có trong file.{" "}
+              <code>tags</code> chọn tối đa 5 trong danh sách có sẵn. Testcase là
+              JSON: <code>input</code> là mảng đối số theo thứ tự tham số. Mỗi
+              bài cần <strong>10–50 testcase</strong>, gồm ít nhất{" "}
+              <strong>3 sample</strong> và <strong>5 hidden</strong>. Testcase
+              sai kiểu so với chữ ký sẽ hiện lỗi kèm vị trí ở bước kiểm tra.
             </p>
             <Button
               type="button"

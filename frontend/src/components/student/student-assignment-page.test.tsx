@@ -64,7 +64,13 @@ const PROBLEM = {
   course_id: "CS101",
   code: "TWO_SUM",
   title: "Two Sum",
+  signature: {
+    function_name: "two_sum",
+    params: [{ name: "nums", type: "int[]" }, { name: "target", type: "int" }],
+    return_type: "int[]",
+  },
   function_name: "two_sum",
+  tags: [{ slug: "array", name_vi: "Mảng", name_en: "Array" }],
   description: "Trả về chỉ số hai phần tử có tổng bằng target.",
   constraints: "2 <= n <= 10^4",
   level: "easy",
@@ -75,7 +81,7 @@ const PROBLEM = {
   start_datetime: "2026-09-01T00:00:00+07:00",
   end_datetime: "2026-12-31T23:59:00+07:00",
   starter_code: STARTER,
-  starter_codes: { python: STARTER, javascript: "function two_sum(nums, target) {}\n" },
+  starter_codes: { python: STARTER, javascript: "var two_sum = function(nums, target) {\n    \n};\n" },
   supported_languages: ["python", "javascript"],
   testcases: [
     { id: 1, input: [[2, 7, 11, 15], 9], expected_output: [0, 1], is_sample: true },
@@ -89,11 +95,13 @@ type Json = Record<string, unknown>;
 /** Dựng API giả; trả về danh sách request đã gửi để kiểm tra. */
 function mockApi({
   course = COURSE,
+  problem = PROBLEM as Json,
   run = { status: "accepted", compile_output: null, cases: [] } as Json,
   submit = () => HttpResponse.json({ submission_id: 42, status: "pending" }, { status: 202 }),
   results = [{ status: "accepted", passed_count: 4 }] as Json[],
 }: {
   course?: Json;
+  problem?: Json;
   run?: Json;
   submit?: () => Response;
   results?: Json[];
@@ -102,7 +110,7 @@ function mockApi({
   let poll = 0;
   server.use(
     http.get(`${API}/courses/CS101`, () => HttpResponse.json(course)),
-    http.get(PROBLEM_URL, () => HttpResponse.json(PROBLEM)),
+    http.get(PROBLEM_URL, () => HttpResponse.json(problem)),
     http.post(`${PROBLEM_URL}/run`, async ({ request }) => {
       calls.push({ method: "run", url: request.url, body: await request.json() });
       return HttpResponse.json(run);
@@ -158,6 +166,29 @@ describe("StudentAssignmentDetailPage — đề bài", () => {
     expect(screen.getByText("Test #2")).toBeInTheDocument();
     expect(screen.queryByText("Test #3")).not.toBeInTheDocument();
     expect(screen.queryByText(/\[9,9,9\]/)).not.toBeInTheDocument();
+    expect(screen.getByText("Mảng")).toBeInTheDocument();
+  });
+
+  it("đổi ngôn ngữ thì nạp mã khởi tạo sinh từ chữ ký của ngôn ngữ đó", async () => {
+    mockApi();
+    const user = await renderPage();
+
+    await user.click(screen.getByRole("button", { name: /JavaScript/ }));
+
+    expect(editor()).toHaveValue(PROBLEM.starter_codes.javascript);
+    // Chỉ hiện ngôn ngữ chữ ký của đề hỗ trợ
+    expect(screen.queryByRole("button", { name: /Java 13/ })).not.toBeInTheDocument();
+  });
+
+  it("đề cũ chưa có chữ ký: báo cần cập nhật và khoá chạy/nộp", async () => {
+    mockApi({
+      problem: { ...PROBLEM, signature: null, function_name: null, supported_languages: [], starter_code: "", starter_codes: {} },
+    });
+    await renderPage();
+
+    expect(screen.getByRole("alert")).toHaveTextContent("chưa được cập nhật sang định dạng chấm mới");
+    expect(checkButton()).toBeDisabled();
+    expect(submitButton()).toBeDisabled();
   });
 
   it("báo không tìm thấy khi bài không thuộc buổi học nào của lớp", async () => {

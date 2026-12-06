@@ -19,6 +19,8 @@ import {
 } from "@/lib/api/endpoints/admin-management";
 import { adminKeys } from "@/lib/hooks/use-admin";
 import type { AdminProblem, AdminProblemPayload } from "@/lib/types/admin";
+import { sameSignature } from "@/components/shared/problem-signature-editor";
+import { ProblemLanguageBadges, ProblemTagBadges } from "@/components/shared/problem-tags";
 import { AdminProblemEditor } from "./admin-problem-editor";
 import { AdminProblemTestcases } from "./admin-problem-testcases";
 import { AdminProblemPreview } from "./admin-problem-preview";
@@ -66,11 +68,13 @@ function changedFields(
       new Date(problem.end_datetime).getTime() && {
       end_datetime: payload.end_datetime,
     }),
-    ...(["python", "c", "cpp", "java", "javascript"].some(
-      (language) =>
-        (payload.starter_codes[language] ?? "") !==
-        (problem.starter_codes[language] ?? ""),
-    ) && { starter_codes: payload.starter_codes }),
+    ...(!sameSignature(payload.signature, problem.signature) && {
+      signature: payload.signature,
+    }),
+    ...(JSON.stringify(payload.tags) !==
+      JSON.stringify(problem.tags.map((tag) => tag.slug)) && {
+      tags: payload.tags,
+    }),
     ...(JSON.stringify(payload.testcases) !== JSON.stringify(existingTests) && {
       testcases: payload.testcases,
     }),
@@ -80,9 +84,8 @@ function changedFields(
 function problemPreviewKey(problem: AdminProblem): string {
   const gradingData = JSON.stringify([
     problem.id,
-    problem.function_name,
+    problem.signature,
     problem.time_limit_seconds,
-    problem.starter_codes,
     problem.testcases.map(({ input, expected_output, is_sample }) => [
       input,
       expected_output,
@@ -145,9 +148,10 @@ function LegacyProblemEditor({
   }
   return (
     <section className="space-y-5 rounded-2xl border bg-card p-4 shadow-sm sm:p-6">
-      <p className="text-sm text-muted-foreground">
-        Đề cũ dùng testcase stdin/stdout hoặc thiếu mã mẫu cho các ngôn ngữ. Bạn
-        có thể sửa nội dung đề ở đây và quản lý testcase ở phần bên dưới.
+      <p className="rounded-lg bg-amber-50 p-3 text-sm text-amber-800">
+        Đề cũ chưa có chữ ký hàm nên sinh viên chưa chạy/nộp được. Hãy import
+        lại đề theo định dạng mới (có <code>signature</code>). Ở đây chỉ sửa
+        được nội dung đề.
       </p>
       <form onSubmit={(event) => void submit(event)} className="space-y-4">
         <fieldset disabled={busy} className="space-y-4">
@@ -215,12 +219,6 @@ function LegacyProblemEditor({
           {busy ? "Đang lưu..." : "Lưu nội dung đề"}
         </Button>
       </form>
-      <div className="space-y-3 border-t pt-4">
-        <h2 className="font-semibold">Mã khởi tạo hiện có</h2>
-        <pre className="max-h-72 overflow-auto whitespace-pre-wrap rounded bg-slate-950 p-4 font-mono text-xs text-slate-100">
-          {problem.starter_codes?.python || problem.starter_code}
-        </pre>
-      </div>
     </section>
   );
 }
@@ -242,9 +240,7 @@ export function AdminBankProblemDetail({ id }: { id: number }) {
     );
   const problem = query.data;
   const attached = problem.lesson_id !== null && problem.course_id !== null;
-  const legacy = problem.testcases.some(
-    (test) => (problem.function_name !== null) !== Array.isArray(test.input),
-  );
+  const legacy = problem.signature === null;
   const lessonId = String(problem.lesson_id);
   const courseId = problem.course_id ?? "";
   return (
@@ -305,6 +301,10 @@ export function AdminBankProblemDetail({ id }: { id: number }) {
           {problem.total_number_testcase} testcase · {problem.level} · Giới hạn{" "}
           {problem.time_limit_seconds} giây
         </p>
+        <div className="flex flex-wrap items-center gap-2">
+          <ProblemLanguageBadges languages={problem.supported_languages} />
+          <ProblemTagBadges tags={problem.tags} />
+        </div>
       </section>
       {attached ? (
         <p className="rounded-xl border border-dashed bg-muted/40 p-4 text-sm text-muted-foreground">

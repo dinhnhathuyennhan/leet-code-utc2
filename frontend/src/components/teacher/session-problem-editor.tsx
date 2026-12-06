@@ -19,21 +19,18 @@ import {
   type DraftTestcase,
   type TestcaseValidationErrors,
 } from "@/lib/helpers/testcases";
+import type { ProblemSignature } from "@/lib/types/problem";
+import {
+  ProblemSignatureEditor,
+  normalizeSignature,
+} from "@/components/shared/problem-signature-editor";
+import { ProblemTagPicker } from "@/components/shared/problem-tags";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 
-/** Ngôn ngữ giáo viên có thể soạn mẫu mã nguồn cho bài. */
-const STARTER_LANGUAGES = ["python", "c", "cpp", "java", "javascript"] as const;
-type StarterLanguage = (typeof STARTER_LANGUAGES)[number];
-
-const STARTER_LABELS: Record<StarterLanguage, string> = {
-  python: "Python",
-  c: "C",
-  cpp: "C++",
-  java: "Java",
-  javascript: "JavaScript",
-};
+/** Đề cũ chưa có chữ ký: bắt đầu từ chữ ký trống, giáo viên điền để chuyển sang định dạng mới. */
+const EMPTY_SIGNATURE: ProblemSignature = { function_name: "", params: [], return_type: "int" };
 
 interface Props {
   courseId: string;
@@ -47,38 +44,24 @@ interface Props {
 
 type Draft = Pick<
   SessionExercise,
-  | "title"
-  | "description"
-  | "constraints"
-  | "level"
-  | "time_limit_seconds"
-  | "starter_code"
-  | "function_name"
+  "title" | "description" | "constraints" | "level" | "time_limit_seconds"
 > & {
   hint: string;
   complexity: string;
-  starter_codes?: Record<string, string>;
+  signature: ProblemSignature;
+  tags: string[];
   testcases: DraftTestcase[];
 };
 
 function toDraft(exercise: SessionExercise): Draft {
-  // `starter_code` legacy chính là mẫu Python; gộp vào `starter_codes` để
-  // giáo viên soạn mẫu cho đủ 5 ngôn ngữ trong cùng một khối.
-  const starterCodes: Record<string, string> = {
-    ...(exercise.starter_codes ?? {}),
-  };
-  if (!starterCodes.python && exercise.starter_code) {
-    starterCodes.python = exercise.starter_code;
-  }
   return {
     title: exercise.title,
     description: exercise.description,
     constraints: exercise.constraints,
     level: exercise.level,
     time_limit_seconds: exercise.time_limit_seconds,
-    starter_code: exercise.starter_code,
-    starter_codes: starterCodes,
-    function_name: exercise.function_name,
+    signature: exercise.signature ?? EMPTY_SIGNATURE,
+    tags: (exercise.tags ?? []).map((tag) => tag.slug),
     hint: exercise.hint ?? "",
     complexity: exercise.complexity ?? "",
     testcases: (exercise.testcases ?? []).map((testcase) => ({
@@ -102,10 +85,6 @@ export function SessionProblemEditor({
   lessonEndDate,
 }: Props) {
   const [draft, setDraft] = useState<Draft>(() => toDraft(exercise));
-  /** Ngôn ngữ đang soạn mã mẫu. */
-  const [starterLanguage, setStarterLanguage] = useState<StarterLanguage>(
-    "python",
-  );
   const [saving, setSaving] = useState(false);
   const [readingFile, setReadingFile] = useState(false);
   const [errors, setErrors] = useState<string[]>([]);
@@ -120,6 +99,11 @@ export function SessionProblemEditor({
   const inputRefs = useRef<Record<number, HTMLTextAreaElement | null>>({});
   const outputRefs = useRef<Record<number, HTMLTextAreaElement | null>>({});
   const hasSubmissions = exercise.submitted_count > 0;
+  // Đề cũ (chưa có chữ ký) chỉ được lưu chữ ký + testcase khi giáo viên đã điền tên hàm;
+  // không điền thì chỉ lưu nội dung đề.
+  const legacy = exercise.signature === null;
+  const convertingLegacy = legacy && Boolean(draft.signature.function_name.trim());
+  const gradingEditable = !hasSubmissions && (!legacy || convertingLegacy);
 
   function setField<K extends keyof Draft>(field: K, value: Draft[K]) {
     setDraft((current) => ({ ...current, [field]: value }));
@@ -160,17 +144,11 @@ export function SessionProblemEditor({
       toast.error("Problem chỉ được có tối đa 50 testcase.");
       return;
     }
-    const functionMode = draft.function_name !== null;
     setDraft((current) => ({
       ...current,
       testcases: [
         ...current.testcases,
-        {
-          id: -Date.now(),
-          input: functionMode ? "[]" : "",
-          expected_output: functionMode ? "0" : "",
-          is_sample: false,
-        },
+        { id: -Date.now(), input: "[]", expected_output: "0", is_sample: false },
       ],
     }));
   }
@@ -236,10 +214,8 @@ export function SessionProblemEditor({
     const nextErrors: string[] = [];
     if (!draft.title.trim())
       nextErrors.push("Tên bài tập không được để trống.");
-    if (draft.function_name !== null && !draft.function_name.trim())
-      nextErrors.push("Tên hàm không được để trống.");
     let testcases: ProblemUpdateRequest["testcases"];
-    if (!hasSubmissions) {
+    if (gradingEditable) {
       const sampleCount = draft.testcases.filter(
         (testcase) => testcase.is_sample,
       ).length;
@@ -250,35 +226,20 @@ export function SessionProblemEditor({
         nextErrors.push("Problem cần ít nhất 3 testcase mẫu.");
       if (hiddenCount < 5)
         nextErrors.push("Problem cần ít nhất 5 testcase ẩn.");
-      if (draft.function_name === null) {
-        testcases = draft.testcases.map((testcase) => ({
-          input: testcase.input,
-          expected_output: testcase.expected_output,
-          is_sample: testcase.is_sample,
-        }));
-        setTestcaseErrors({});
-      } else {
-        const validation = parseDraftTestcases(draft.testcases);
-        setTestcaseErrors(validation.errors);
-        if (Object.keys(validation.errors).length) {
-          setErrors([
-            "Vui lòng sửa các testcase đang báo lỗi trước khi lưu bài tập.",
-          ]);
-          focusFirstTestcaseError(validation.errors);
-          return;
-        }
-        testcases = validation.parsed;
+      // Testcase luôn là JSON: mảng đối số theo thứ tự tham số của chữ ký.
+      const validation = parseDraftTestcases(draft.testcases);
+      setTestcaseErrors(validation.errors);
+      if (Object.keys(validation.errors).length) {
+        setErrors([
+          "Vui lòng sửa các testcase đang báo lỗi trước khi lưu bài tập.",
+        ]);
+        focusFirstTestcaseError(validation.errors);
+        return;
       }
+      testcases = validation.parsed;
     }
     setErrors(nextErrors);
     if (nextErrors.length) return;
-    // Chỉ gửi mẫu của ngôn ngữ có nội dung; ngôn ngữ trống sẽ bị backend xoá.
-    const starterCodes = Object.fromEntries(
-      STARTER_LANGUAGES.map((language) => [
-        language,
-        (draft.starter_codes?.[language] ?? "").trim(),
-      ]).filter(([, code]) => code.length > 0),
-    );
     const payload: ProblemUpdateRequest = {
       title: draft.title.trim(),
       description: draft.description,
@@ -286,15 +247,19 @@ export function SessionProblemEditor({
       level: draft.level,
       hint: draft.hint || null,
       complexity: draft.complexity || null,
-      // Các trường ảnh hưởng tới việc chấm chỉ được gửi khi bài chưa có bài nộp.
-      ...(hasSubmissions
-        ? {}
-        : {
+      // Tag không ảnh hưởng chấm nên sửa được cả khi đã có bài nộp.
+      tags: draft.tags,
+      // Chữ ký, testcase, giới hạn thời gian chỉ gửi khi bài chưa có bài nộp; backend chỉ
+      // chặn khi giá trị thực sự khác giá trị đang lưu.
+      ...(gradingEditable
+        ? {
             time_limit_seconds: Number(draft.time_limit_seconds),
-            starter_code: draft.starter_code,
-            starter_codes: starterCodes,
+            signature: normalizeSignature(draft.signature),
             testcases,
-          }),
+          }
+        : hasSubmissions || legacy
+          ? {}
+          : { time_limit_seconds: Number(draft.time_limit_seconds) }),
     };
     setSaving(true);
     try {
@@ -307,7 +272,10 @@ export function SessionProblemEditor({
       onSaved({
         ...exercise,
         ...draft,
+        signature: updated.signature,
         function_name: updated.function_name,
+        tags: updated.tags,
+        supported_languages: updated.supported_languages,
         starter_code: updated.starter_code,
         starter_codes: updated.starter_codes,
         hint: draft.hint || null,
@@ -342,19 +310,10 @@ export function SessionProblemEditor({
         });
         return;
       }
-      const rawTestcases =
-        draft.function_name === null
-          ? result.items.map((item) => ({
-              input: item.input,
-              expected_output: item.expected_output,
-              is_sample: item.is_sample,
-              input_type: "stdin",
-              expected_output_type: "stdout",
-            }))
-          : result.raw;
+      // Backend kiểm tra theo chữ ký đang lưu của bài (đề cũ chưa có chữ ký trả 409).
       const remote = await previewTestcases(
         { courseId, lessonId: sessionId, problemId: exercise.id },
-        rawTestcases,
+        result.raw,
       );
       const remoteErrors = remote.errors.map(
         (item) => `Dòng ${item.index}, field testcase: ${item.message}`,
@@ -476,33 +435,6 @@ export function SessionProblemEditor({
           className="bg-indigo-50/70"
         />
       </label>
-      <label className="block space-y-1 text-xs font-semibold">
-        Kiểu chấm
-        <select
-          disabled
-          value={draft.function_name === null ? "stdio" : "function"}
-          className="mt-1 h-9 w-full rounded-lg border bg-indigo-50/70 px-2 text-sm"
-        >
-          <option value="function">Gọi function_name</option>
-          <option value="stdio">stdin / stdout</option>
-        </select>
-        <span className="font-normal text-muted-foreground">
-          Kiểu chấm được cố định sau khi tạo bài.
-        </span>
-      </label>
-      {draft.function_name !== null && (
-        <label className="block space-y-1 text-xs font-semibold">
-          Tên hàm
-          <Input
-            disabled
-            value={draft.function_name ?? ""}
-            className="bg-indigo-50/70"
-          />
-          <span className="font-normal text-muted-foreground">
-            Tên hàm được cố định sau khi tạo bài.
-          </span>
-        </label>
-      )}
       <div className="grid gap-3 sm:grid-cols-3">
         <label className="space-y-1 text-xs font-semibold">
           Mức độ
@@ -575,60 +507,31 @@ export function SessionProblemEditor({
           />
         </label>
       </div>
-      {/* ── Mã nguồn khởi tạo theo ngôn ngữ ────────────────────────────── */}
-      <div className="space-y-2">
-        <div className="flex flex-wrap items-center gap-2">
-          <span className="text-xs font-semibold">Mã nguồn khởi tạo</span>
-          <div className="flex flex-wrap gap-1">
-            {STARTER_LANGUAGES.map((language) => {
-              const active = starterLanguage === language;
-              const hasCode = Boolean(draft.starter_codes?.[language]?.trim());
-              return (
-                <Button
-                  key={language}
-                  type="button"
-                  size="xs"
-                  variant={active ? "default" : "outline"}
-                  aria-pressed={active}
-                  onClick={() => setStarterLanguage(language)}
-                >
-                  {STARTER_LABELS[language]}
-                  {hasCode ? " ✓" : ""}
-                </Button>
-              );
-            })}
-          </div>
-          <span className="text-xs text-muted-foreground">
-            Ngôn ngữ không có mẫu sẽ không được hiển thị cho sinh viên.
-          </span>
-        </div>
-        <textarea
-          disabled={hasSubmissions}
-          value={draft.starter_codes?.[starterLanguage] ?? ""}
-          onChange={(event) =>
-            setDraft((current) => {
-              const starterCodes = {
-                ...current.starter_codes,
-                [starterLanguage]: event.target.value,
-              };
-              return {
-                ...current,
-                starter_codes: starterCodes,
-                // `starter_code` là cột legacy chứa mẫu Python — giữ đồng bộ.
-                ...(starterLanguage === "python"
-                  ? { starter_code: event.target.value }
-                  : {}),
-              };
-            })
-          }
-          placeholder={`Mẫu mã nguồn cho ${STARTER_LABELS[starterLanguage]}`}
-          className="min-h-[280px] w-full resize-y rounded-lg border bg-slate-900 p-4 font-mono text-sm leading-6 text-white"
-        />
-      </div>
+      <ProblemTagPicker
+        value={draft.tags}
+        onChange={(tags) => setField("tags", tags)}
+      />
+      {legacy && (
+        <p className="rounded-lg bg-amber-50 p-3 text-xs text-amber-800">
+          Đề cũ chưa có chữ ký hàm nên sinh viên chưa chạy/nộp được. Điền chữ ký
+          bên dưới và thay bộ testcase bằng testcase JSON theo chữ ký rồi bấm Lưu
+          để chuyển sang định dạng mới; để trống tên hàm thì chỉ lưu nội dung đề.
+        </p>
+      )}
+      <ProblemSignatureEditor
+        value={draft.signature}
+        onChange={(signature) => setField("signature", signature)}
+        disabled={hasSubmissions}
+        note={
+          hasSubmissions
+            ? "Bài đã có bài nộp nên không đổi được chữ ký."
+            : "Một chữ ký dùng chung cho mọi ngôn ngữ; mã khởi tạo được sinh tự động. Đổi chữ ký thì testcase phải khớp chữ ký mới."
+        }
+      />
       {hasSubmissions && (
         <p className="rounded-lg bg-amber-50 p-3 text-xs text-amber-800">
           Bài đã có bài nộp: không thể thêm, sửa, xóa hoặc đánh dấu mẫu
-          testcase; cũng không thể sửa tên hàm, mã khởi tạo hay giới hạn chấm.
+          testcase; cũng không thể sửa chữ ký hàm hay giới hạn chấm.
         </p>
       )}
       <div className="space-y-3 border-t pt-4">
@@ -641,6 +544,25 @@ export function SessionProblemEditor({
               Cần 10–50 testcase, gồm ít nhất 3 mẫu và 5 ẩn. Mọi thay đổi chỉ
               được gửi khi bấm Lưu bài tập.
             </p>
+            {draft.signature.function_name.trim() && (
+              <p className="text-xs text-muted-foreground">
+                Input là mảng JSON đối số theo thứ tự:{" "}
+                <code>
+                  [
+                  {draft.signature.params
+                    .map((param) => `${param.name}: ${param.type}`)
+                    .join(", ")}
+                  ]
+                </code>
+                ; output mong đợi kiểu{" "}
+                <code>
+                  {draft.signature.return_type === "void"
+                    ? `${draft.signature.params[0]?.type ?? "?"} (giá trị ${draft.signature.params[0]?.name ?? "tham số đầu"} sau khi gọi)`
+                    : draft.signature.return_type}
+                </code>
+                .
+              </p>
+            )}
           </div>
           <div className="flex flex-wrap gap-2">
             <label

@@ -6,12 +6,17 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
+import {
+  ProblemSignatureEditor,
+  defaultSignature,
+  normalizeSignature,
+} from "@/components/shared/problem-signature-editor";
+import { ProblemTagPicker } from "@/components/shared/problem-tags";
 import { getErrorMessage } from "@/lib/helpers/error-message";
 import type { AdminProblem, AdminProblemPayload } from "@/lib/types/admin";
+import type { ProblemSignature } from "@/lib/types/problem";
 import { ADMIN_PRIMARY, ADMIN_SELECT } from "./admin-ui";
 
-const FUNCTION_LANGUAGES = ["python", "c", "cpp", "javascript"] as const;
-const STDIO_LANGUAGES = ["python", "c", "cpp", "java", "javascript"] as const;
 function dateTimeInput(value: string) {
   const parts = new Intl.DateTimeFormat("en-GB", {
     timeZone: "Asia/Ho_Chi_Minh",
@@ -29,18 +34,13 @@ function dateTimeInput(value: string) {
 const withVietnamOffset = (value: string) =>
   `${value.length === 16 ? `${value}:00` : value}+07:00`;
 const encodeJson = (value: unknown) => JSON.stringify(value, null, 2) ?? "null";
-const draftTests = (problem?: AdminProblem) => {
-  const functionMode = problem?.function_name != null;
-  return (
-    problem?.testcases.map((test) => ({
-      input: functionMode ? encodeJson(test.input) : String(test.input ?? ""),
-      expected: functionMode
-        ? encodeJson(test.expected_output)
-        : String(test.expected_output ?? ""),
-      sample: test.is_sample,
-    })) ?? [{ input: "[]", expected: "null", sample: true }]
-  );
-};
+// Testcase luôn là JSON: input là mảng đối số theo đúng thứ tự tham số của chữ ký.
+const draftTests = (problem?: AdminProblem) =>
+  problem?.testcases.map((test) => ({
+    input: encodeJson(test.input),
+    expected: encodeJson(test.expected_output),
+    sample: test.is_sample,
+  })) ?? [{ input: "[]", expected: "null", sample: true }];
 
 export function AdminProblemEditor({
   problem,
@@ -61,11 +61,11 @@ export function AdminProblemEditor({
 }) {
   const [title, setTitle] = useState(problem?.title ?? "");
   const [report, setReport] = useState(problem?.code ?? "");
-  const [functionName, setFunctionName] = useState(
-    problem?.function_name ?? "",
+  const [signature, setSignature] = useState<ProblemSignature>(
+    problem?.signature ?? defaultSignature(),
   );
-  const [functionMode, setFunctionMode] = useState(
-    problem ? problem.function_name !== null : true,
+  const [tags, setTags] = useState<string[]>(
+    problem?.tags.map((tag) => tag.slug) ?? [],
   );
   const [description, setDescription] = useState(problem?.description ?? "");
   const [constraints, setConstraints] = useState(problem?.constraints ?? "");
@@ -81,18 +81,8 @@ export function AdminProblemEditor({
   );
   const [hint, setHint] = useState(problem?.hint ?? "");
   const [complexity, setComplexity] = useState(problem?.complexity ?? "");
-  const [codes, setCodes] = useState<Record<string, string>>({
-    python: problem?.starter_code ?? "",
-    c: "",
-    cpp: "",
-    java: "",
-    javascript: "",
-    ...problem?.starter_codes,
-  });
-  const [language, setLanguage] = useState<string>("python");
   const [tests, setTests] = useState(() => draftTests(problem));
   const [busy, setBusy] = useState(false);
-  const languages = functionMode ? FUNCTION_LANGUAGES : STDIO_LANGUAGES;
 
   function markBusy(next: boolean) {
     setBusy(next);
@@ -101,40 +91,17 @@ export function AdminProblemEditor({
   async function submit(event: React.FormEvent) {
     event.preventDefault();
     if (busy) return;
-    if (
-      !title.trim() ||
-      (functionMode && !/^[A-Za-z_][A-Za-z0-9_]*$/.test(functionName.trim()))
-    ) {
-      toast.error(
-        "Nhập tên bài và tên hàm hợp lệ (chữ ASCII, số, dấu gạch dưới).",
-      );
+    if (!title.trim() || !signature.function_name.trim()) {
+      toast.error("Nhập tên bài và tên hàm.");
       return;
     }
     if (!start || !end || start >= end) {
       toast.error("Thời gian mở đề phải trước hạn nộp.");
       return;
     }
-    const missing = functionMode
-      ? (["python", "javascript"] as const).filter(
-          (item) => !codes[item]?.trim(),
-        )
-      : [];
-    if (missing.length) {
-      toast.error(
-        `Bài chấm theo hàm bắt buộc có mã khởi tạo: ${missing.map((item) => item.toUpperCase()).join(", ")}.`,
-      );
-      return;
-    }
     let testcases: AdminProblemPayload["testcases"];
     try {
       testcases = tests.map((test, index) => {
-        if (!functionMode) {
-          return {
-            input: test.input,
-            expected_output: test.expected,
-            is_sample: test.sample,
-          };
-        }
         const input: unknown = JSON.parse(test.input);
         if (!Array.isArray(input))
           throw new Error(
@@ -177,18 +144,14 @@ export function AdminProblemEditor({
       await onSave({
         title: title.trim(),
         report: report.trim() || null,
-        ...(problem ? {} : { function_name: functionMode ? functionName.trim() : null }),
+        signature: normalizeSignature(signature),
+        tags,
         description: description.trim(),
         constraints: constraints.trim(),
         level,
         time_limit_seconds: timeLimit,
         start_datetime: withVietnamOffset(start),
         end_datetime: withVietnamOffset(end),
-        starter_codes: Object.fromEntries(
-          languages
-            .filter((item) => codes[item]?.trim())
-            .map((item) => [item, codes[item]]),
-        ),
         hint: hint.trim() || null,
         complexity: complexity.trim() || null,
         testcases,
@@ -243,58 +206,6 @@ export function AdminProblemEditor({
               maxLength={255}
             />
           </label>
-          {!hideTestcases && (
-            <label className="space-y-2 text-sm font-medium">
-              Kiểu chấm
-              <select
-                value={functionMode ? "function" : "stdio"}
-                disabled={!!problem}
-                onChange={(event) => {
-                  const nextFunctionMode = event.target.value === "function";
-                  if (
-                    nextFunctionMode !== functionMode &&
-                    !window.confirm(
-                      "Đổi kiểu chấm sẽ xóa input/output hiện tại của các testcase. Tiếp tục?",
-                    )
-                  )
-                    return;
-                  setFunctionMode(nextFunctionMode);
-                  if (nextFunctionMode && !functionName.trim())
-                    setFunctionName("solve");
-                  setTests((current) =>
-                    current.map((test) => ({
-                      ...test,
-                      input: nextFunctionMode ? "[]" : "",
-                      expected: nextFunctionMode ? "null" : "",
-                    })),
-                  );
-                  setLanguage("python");
-                }}
-                className={`${ADMIN_SELECT} w-full`}
-              >
-                <option value="function">Gọi function_name</option>
-                <option value="stdio">stdin / stdout</option>
-              </select>
-            </label>
-          )}
-          {functionMode && (
-            <label className="space-y-2 text-sm font-medium">
-              Tên hàm cần chấm
-              <Input
-                value={functionName}
-                onChange={(event) => setFunctionName(event.target.value)}
-                placeholder="solve"
-                maxLength={100}
-                required
-                disabled={!!problem}
-              />
-              {problem && (
-                <span className="block text-xs font-normal text-muted-foreground">
-                  Không thể đổi tên hàm sau khi tạo bài.
-                </span>
-              )}
-            </label>
-          )}
           <label className="space-y-2 text-sm font-medium">
             Mức độ
             <select
@@ -375,41 +286,19 @@ export function AdminProblemEditor({
             />
           </label>
         </div>
-        <section className="space-y-3 rounded-xl border p-4">
-          <h2 className="font-semibold">Mã nguồn khởi tạo</h2>
-          <p className="text-xs text-muted-foreground">
-            {functionMode
-              ? "Bắt buộc Python và JavaScript (*). C/C++ tùy chọn, chỉ nhận khi dựng được harness; bài sẽ chỉ hỗ trợ các ngôn ngữ có mã khởi tạo hợp lệ. Java dùng stdin/stdout."
-              : "Stdin/stdout hỗ trợ Python, C, C++, Java và JavaScript. Mã khởi tạo không bắt buộc."}
-          </p>
-          <div className="flex flex-wrap gap-2">
-            {languages.map((item) => (
-              <Button
-                key={item}
-                type="button"
-                variant={language === item ? "secondary" : "outline"}
-                size="sm"
-                aria-pressed={language === item}
-                onClick={() => setLanguage(item)}
-              >
-                {item.toUpperCase()}
-                {functionMode && (item === "python" || item === "javascript")
-                  ? " *"
-                  : ""}
-                {codes[item]?.trim() ? " ✓" : ""}
-              </Button>
-            ))}
-          </div>
-          <Textarea
-            aria-label={`Mã khởi tạo ${language}`}
-            rows={9}
-            value={codes[language] ?? ""}
-            onChange={(event) =>
-              setCodes({ ...codes, [language]: event.target.value })
-            }
-            className="bg-slate-950 font-mono text-xs text-slate-100"
-          />
-        </section>
+        <ProblemTagPicker value={tags} onChange={setTags} />
+      </fieldset>
+      <ProblemSignatureEditor
+        value={signature}
+        onChange={setSignature}
+        disabled={busy}
+        note={
+          problem
+            ? "Đổi chữ ký thì testcase đang lưu phải khớp chữ ký mới. Không đổi được khi bài đã có bài nộp."
+            : undefined
+        }
+      />
+      <fieldset disabled={busy} className="space-y-5">
         {!hideTestcases && (
           <section className="space-y-4 rounded-xl border p-4">
             <div className="flex flex-wrap items-center justify-between gap-3">
@@ -450,9 +339,8 @@ export function AdminProblemEditor({
               </div>
             </div>
             <p className="text-xs text-muted-foreground">
-              {functionMode
-                ? "Input là mảng JSON đối số; output là giá trị JSON. "
-                : "Input là chuỗi stdin; output là chuỗi stdout. "}
+              Input là mảng JSON đối số theo thứ tự tham số của chữ ký; output
+              là giá trị JSON (hàm void: giá trị tham số đầu tiên sau khi gọi).
               Cần 10–50 testcase tổng cộng, ít nhất 3 mẫu và 5 hidden.
             </p>
             <p
@@ -499,7 +387,7 @@ export function AdminProblemEditor({
                 </div>
                 <div className="grid gap-3 sm:grid-cols-2">
                   <label className="space-y-1 text-xs font-medium">
-                    {functionMode ? "Input JSON (đối số hàm)" : "stdin"}
+                    Input JSON (đối số hàm)
                     <Textarea
                       rows={3}
                       value={test.input}
@@ -516,7 +404,7 @@ export function AdminProblemEditor({
                     />
                   </label>
                   <label className="space-y-1 text-xs font-medium">
-                    {functionMode ? "Output JSON" : "stdout"}
+                    Output JSON
                     <Textarea
                       rows={3}
                       value={test.expected}

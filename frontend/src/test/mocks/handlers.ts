@@ -1,5 +1,6 @@
 import { http, HttpResponse } from "msw";
 import { mockCoursesRaw } from "../fixtures/courses";
+import { mockTags } from "../fixtures/problems";
 
 const API = "http://localhost:8000";
 
@@ -94,6 +95,9 @@ export const handlers = [
     }
     return HttpResponse.json(course);
   }),
+
+  // ─── Problem ────────────────────────────────────────
+  http.get(`${API}/tags`, () => HttpResponse.json(mockTags)),
 
   // Số lượt AI review mặc định: còn đủ lượt. Test cần trạng thái khác thì server.use().
   http.get(`${API}/ai/review/:id/usage`, () =>

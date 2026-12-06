@@ -166,6 +166,10 @@ export const student = {
   "student.assignment.section.hint": { vi: "Gợi ý", en: "Hint" },
   "student.assignment.section.samples": { vi: "Testcase mẫu", en: "Sample test cases" },
   "student.assignment.noSamples": { vi: "Bài chưa có testcase mẫu.", en: "This problem has no sample test cases." },
+  "student.assignment.legacyProblem": {
+    vi: "Bài tập này chưa được cập nhật sang định dạng chấm mới nên chưa chạy hoặc nộp được. Hãy báo giảng viên.",
+    en: "This problem has not been migrated to the new grading format yet, so it cannot be run or submitted. Please contact your lecturer.",
+  },
   "level.easy": { vi: "Dễ", en: "Easy" },
   "level.medium": { vi: "Trung bình", en: "Medium" },
   "level.hard": { vi: "Khó", en: "Hard" },

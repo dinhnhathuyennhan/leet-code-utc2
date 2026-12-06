@@ -4,14 +4,14 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Ban, Check, Loader2, Plus, Search, X } from "lucide-react";
 
 import {
-  ProblemGradingModeSelect,
   ProblemLevelSelect,
-  type ProblemGradingModeFilter,
+  ProblemTagSelect,
   type ProblemLevelFilter,
 } from "@/components/shared/problem-filter-selects";
+import { ProblemLanguageBadges, ProblemTagBadges } from "@/components/shared/problem-tags";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import type { ProblemGradingMode, ProblemListItem } from "@/lib/api/endpoints/problems";
+import type { ProblemListItem } from "@/lib/api/endpoints/problems";
 import { useDebouncedValue } from "@/lib/hooks/use-debounced-value";
 import { useInfiniteProblems } from "@/lib/hooks/use-problems";
 import { cn } from "@/lib/utils";
@@ -24,7 +24,6 @@ const LEVEL_CLASS: Record<string, string> = {
   medium: "bg-amber-50 text-amber-700",
   hard: "bg-red-50 text-red-700",
 };
-const GRADING_LABEL: Record<ProblemGradingMode, string> = { harness: "Harness", stdin_stdout: "stdin/stdout" };
 
 /** Bài đã chọn: chỉ giữ đủ thông tin để hiển thị chip, kể cả khi bài không còn nằm trong kết quả lọc. */
 export interface PickedProblem {
@@ -89,14 +88,14 @@ export function ProblemBankPicker({
 }: ProblemBankPickerProps) {
   const [query, setQuery] = useState("");
   const [level, setLevel] = useState<ProblemLevelFilter>("");
-  const [gradingMode, setGradingMode] = useState<ProblemGradingModeFilter>("");
+  const [tag, setTag] = useState("");
   const [scrollRoot, setScrollRoot] = useState<HTMLDivElement | null>(null);
   const debouncedQuery = useDebouncedValue(query, 300);
 
   const filters = {
     q: debouncedQuery.trim() || undefined,
     level: level || undefined,
-    grading_mode: gradingMode || undefined,
+    tag: tag ? [tag] : undefined,
     page_size: PAGE_SIZE,
   };
   // Bài đã gắn vào các buổi của lớp này (chọn lại sẽ được sao chép sang buổi mới) và bài trong ngân hàng.
@@ -109,7 +108,7 @@ export function ProblemBankPicker({
   const bankItems = bankProblems.data?.pages.flatMap((page) => page.items) ?? [];
   const courseTotal = courseProblems.data?.pages[0]?.total ?? 0;
   const bankTotal = bankProblems.data?.pages[0]?.total ?? 0;
-  const hasFilter = Boolean(filters.q || filters.level || filters.grading_mode);
+  const hasFilter = Boolean(filters.q || filters.level || filters.tag);
 
   // Tải lỗi (kể cả lỗi ở trang kế tiếp) thì `hasNextPage` vẫn là true. Coi nhóm đó như đã
   // dừng để nhóm còn lại vẫn hiện và tải tiếp được; nhóm lỗi có nút "Thử lại" riêng.
@@ -133,10 +132,15 @@ export function ProblemBankPicker({
 
   function renderItem(problem: ProblemListItem) {
     const isSelected = selectedIds.has(problem.id);
-    // Bài chưa có testcase không gắn được vào buổi học (backend trả 422).
+    // Bài chưa có testcase không gắn được vào buổi học (backend trả 422); đề cũ chưa có
+    // chữ ký thì sinh viên không chạy/nộp được nên cũng không cho gắn.
     const blocked = isSelected
       ? null
-      : problem.total_number_testcase === 0 ? "Chưa có testcase" : disabledReason?.(problem) ?? null;
+      : problem.total_number_testcase === 0
+        ? "Chưa có testcase"
+        : !problem.supported_languages.length
+          ? "Đề cũ, cần import lại"
+          : disabledReason?.(problem) ?? null;
     const lessonText = problem.lesson_id !== null ? lessonLabel?.(problem.lesson_id) ?? "Buổi khác" : null;
     return (
       <button
@@ -159,7 +163,8 @@ export function ProblemBankPicker({
           </span>
           <span className="flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
             <span className={cn("rounded px-1.5 py-0.5 font-medium", LEVEL_CLASS[problem.level] ?? "bg-slate-100 text-slate-700")}>{LEVEL_LABEL[problem.level] ?? problem.level}</span>
-            <span className="rounded bg-slate-100 px-1.5 py-0.5 font-medium text-slate-700">{GRADING_LABEL[problem.grading_mode]}</span>
+            <ProblemLanguageBadges languages={problem.supported_languages} />
+            <ProblemTagBadges tags={problem.tags} />
             {lessonText && <span className="rounded bg-violet-50 px-1.5 py-0.5 font-medium text-violet-700">{lessonText}</span>}
             <span className="break-words">{problem.total_number_testcase} test cases{deadlineLabel ? ` · Hạn ${deadlineLabel}` : ""}</span>
             {blocked && <span className="font-medium text-slate-600">· {blocked}</span>}
@@ -185,7 +190,7 @@ export function ProblemBankPicker({
           <Input value={query} onChange={(event) => setQuery(event.target.value)} className="h-9 pl-9" placeholder="Tìm mã hoặc tên bài..." aria-label="Tìm bài tập" />
         </div>
         <ProblemLevelSelect value={level} onChange={setLevel} />
-        <ProblemGradingModeSelect value={gradingMode} onChange={setGradingMode} />
+        <ProblemTagSelect value={tag} onChange={setTag} />
       </div>
 
       {selected.length > 0 && (

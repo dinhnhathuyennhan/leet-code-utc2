@@ -12,6 +12,7 @@ import { CodeEditor } from "@/components/student/code-editor";
 import { GradingResultPanel } from "@/components/student/grading-result-panel";
 import { useBreadcrumbLabel } from "@/components/shared/breadcrumb-context";
 import { EmptyState, ErrorState } from "@/components/shared/page-state";
+import { ProblemTagBadges } from "@/components/shared/problem-tags";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -42,7 +43,7 @@ const LEVEL_KEYS: Record<string, TranslationKey> = {
   hard: "level.hard",
 };
 
-/** Chuỗi (stdin/stdout) giữ nguyên; giá trị JSON hiển thị đúng dạng, vd `[]` thay vì chuỗi rỗng. */
+/** Giá trị JSON hiển thị đúng dạng, vd `[]` thay vì chuỗi rỗng; chuỗi của đề cũ giữ nguyên. */
 function formatSampleValue(value: unknown): string {
   return typeof value === "string" ? value : JSON.stringify(value);
 }
@@ -172,6 +173,8 @@ export default function StudentAssignmentDetailPage() {
   }
 
   const languageLabel = findLanguageOption(language)?.label ?? language;
+  // Đề cũ chưa có chữ ký: backend trả 409 khi chạy/nộp, cần giảng viên import lại.
+  const legacy = problem.supported_languages.length === 0;
 
   return (
     <div className="space-y-5">
@@ -188,6 +191,7 @@ export default function StudentAssignmentDetailPage() {
             {problem.code ?? `${t("history.problemFallback")} ${problem.id}`}: {problem.title}
           </h1>
           <p className="mt-1 text-sm text-muted-foreground">{course.name}</p>
+          <ProblemTagBadges tags={problem.tags} className="mt-2" />
         </div>
         <div className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
           <Badge className="bg-indigo-50 text-indigo-700 dark:bg-indigo-500/15 dark:text-indigo-300">
@@ -260,13 +264,16 @@ export default function StudentAssignmentDetailPage() {
             value={code}
             onChange={setCode}
             starterCodes={problem.starter_codes}
-            fallbackCode={problem.starter_code}
             language={language}
             onLanguageChange={setLanguage}
             supportedLanguages={problem.supported_languages}
-            functionName={problem.function_name}
-            disabled={isGrading}
+            disabled={isGrading || legacy}
           />
+          {legacy && (
+            <p role="alert" className="rounded-lg bg-amber-50 p-3 text-sm text-amber-800 dark:bg-amber-500/10 dark:text-amber-200">
+              {t("student.assignment.legacyProblem")}
+            </p>
+          )}
 
           <div className="flex flex-wrap items-center justify-end gap-3">
             {isGrading && (
@@ -279,7 +286,7 @@ export default function StudentAssignmentDetailPage() {
               size="lg"
               variant="outline"
               onClick={handleCheckAnswer}
-              disabled={isGrading || runMutation.isPending}
+              disabled={isGrading || legacy || runMutation.isPending}
               className="font-semibold"
             >
               <PlayCircle className="size-4" />
@@ -290,7 +297,7 @@ export default function StudentAssignmentDetailPage() {
             <Button
               size="lg"
               onClick={handleSubmit}
-              disabled={isGrading}
+              disabled={isGrading || legacy}
               className="bg-[#352078] font-semibold text-white hover:bg-[#2b1a63]"
             >
               <Send className="size-4" />

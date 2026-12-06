@@ -11,6 +11,7 @@ import {
   updateAdminTestcase,
 } from "@/lib/api/endpoints/admin-management";
 import { getErrorMessage } from "@/lib/helpers/error-message";
+import { formatSignature } from "@/lib/helpers/signature";
 import type {
   AdminProblem,
   AdminTestcase,
@@ -18,10 +19,7 @@ import type {
 } from "@/lib/types/admin";
 import { AdminConfirm, ADMIN_PRIMARY } from "./admin-ui";
 
-const asText = (value: unknown, raw: boolean) =>
-  raw && typeof value === "string"
-    ? value
-    : (JSON.stringify(value, null, 2) ?? "null");
+const asText = (value: unknown) => JSON.stringify(value, null, 2) ?? "null";
 
 function TestcaseForm({
   problem,
@@ -34,20 +32,11 @@ function TestcaseForm({
   onClose: () => void;
   onChanged: () => Promise<void>;
 }) {
-  const format = problem.function_name ? "json_args" : "stdin";
   const [input, setInput] = useState(
-    testcase
-      ? asText(testcase.input, format === "stdin")
-      : format === "stdin"
-        ? ""
-        : "[]",
+    testcase ? asText(testcase.input) : "[]",
   );
   const [output, setOutput] = useState(
-    testcase
-      ? asText(testcase.expected_output, format === "stdin")
-      : format === "stdin"
-        ? ""
-        : "null",
+    testcase ? asText(testcase.expected_output) : "null",
   );
   const [sample, setSample] = useState(testcase?.is_sample ?? false);
   const [busy, setBusy] = useState(false);
@@ -57,26 +46,16 @@ function TestcaseForm({
     if (busy) return;
     let payload: AdminTestcasePayload;
     try {
-      if (format === "stdin") {
-        payload = {
-          input,
-          expected_output: output,
-          is_sample: sample,
-          input_type: "stdin",
-          expected_output_type: "stdout",
-        };
-      } else {
-        const parsedInput: unknown = JSON.parse(input);
-        if (!Array.isArray(parsedInput))
-          throw new Error("Input JSON phải là mảng các tham số của hàm.");
-        payload = {
-          input: parsedInput,
-          expected_output: JSON.parse(output) as unknown,
-          is_sample: sample,
-          input_type: "json_args",
-          expected_output_type: "json",
-        };
-      }
+      const parsedInput: unknown = JSON.parse(input);
+      if (!Array.isArray(parsedInput))
+        throw new Error("Input JSON phải là mảng các tham số của hàm.");
+      payload = {
+        input: parsedInput,
+        expected_output: JSON.parse(output) as unknown,
+        is_sample: sample,
+        input_type: "json_args",
+        expected_output_type: "json",
+      };
     } catch (error) {
       toast.error(
         error instanceof SyntaxError
@@ -104,13 +83,13 @@ function TestcaseForm({
       className="space-y-4 rounded-xl border bg-muted/30 p-4"
     >
       <p className="text-xs text-muted-foreground">
-        {problem.function_name
-          ? `Hàm ${problem.function_name} được chấm với input JSON.`
-          : "Đề này được chấm qua stdin/stdout."}
+        {problem.signature
+          ? `Input là mảng đối số theo chữ ký ${formatSignature(problem.signature)}.`
+          : ""}
       </p>
       <div className="grid gap-4 sm:grid-cols-2">
         <label className="block space-y-2 text-sm font-medium">
-          {format === "stdin" ? "Input (stdin)" : "Input JSON (mảng tham số)"}
+          Input JSON (mảng tham số)
           <Textarea
             rows={5}
             className="font-mono text-xs"
@@ -120,9 +99,7 @@ function TestcaseForm({
           />
         </label>
         <label className="block space-y-2 text-sm font-medium">
-          {format === "stdin"
-            ? "Output mong đợi (stdout)"
-            : "Output JSON mong đợi"}
+          Output JSON mong đợi
           <Textarea
             rows={5}
             className="font-mono text-xs"
@@ -167,20 +144,23 @@ export function AdminProblemTestcases({
   onChanged: () => Promise<void>;
 }) {
   const [editing, setEditing] = useState<number | "new" | null>(null);
+  // Đề cũ chưa có chữ ký: backend trả 409 cho mọi thao tác testcase, cần import lại.
+  const locked = problem.signature === null;
   return (
     <section className="space-y-4 rounded-2xl border bg-card p-4 shadow-sm sm:p-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h2 className="font-bold">Testcase ({problem.testcases.length})</h2>
           <p className="text-xs text-muted-foreground">
-            Các thay đổi được lưu ngay. Khi đã có bài nộp, backend sẽ khóa sửa
-            testcase để giữ kết quả chấm cũ.
+            {locked
+              ? "Đề cũ chưa có chữ ký hàm: cần import lại đề theo định dạng mới để sửa testcase."
+              : "Các thay đổi được lưu ngay. Khi đã có bài nộp, backend sẽ khóa sửa testcase để giữ kết quả chấm cũ."}
           </p>
         </div>
         <Button
           variant="outline"
           onClick={() => setEditing("new")}
-          disabled={editing !== null}
+          disabled={locked || editing !== null}
         >
           <Plus className="size-4" />
           Thêm testcase
@@ -197,15 +177,13 @@ export function AdminProblemTestcases({
         <div key={testcase.id} className="space-y-3 rounded-xl border p-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <p className="text-sm font-semibold">
-              Test #{index + 1} ·{" "}
-              {testcase.input_type === "stdin" ? "stdin/stdout" : "JSON"}{" "}
-              {testcase.is_sample ? "· Mẫu" : "· Ẩn"}
+              Test #{index + 1} {testcase.is_sample ? "· Mẫu" : "· Ẩn"}
             </p>
             <div className="flex gap-2">
               <Button
                 variant="outline"
                 size="sm"
-                disabled={editing !== null}
+                disabled={locked || editing !== null}
                 onClick={() => setEditing(testcase.id)}
               >
                 Sửa
@@ -214,7 +192,9 @@ export function AdminProblemTestcases({
                 label="Xóa"
                 title="Xóa testcase?"
                 description="Xóa testcase này phải giữ tối thiểu 10 testcase, 3 mẫu và 5 hidden."
-                disabled={editing !== null || problem.testcases.length <= 10}
+                disabled={
+                  locked || editing !== null || problem.testcases.length <= 10
+                }
                 onConfirm={async () => {
                   await deleteAdminTestcase(problem.id, testcase.id);
                   await onChanged();
@@ -235,16 +215,13 @@ export function AdminProblemTestcases({
               <div>
                 <p className="mb-1 text-muted-foreground">Input</p>
                 <pre className="max-h-48 overflow-auto whitespace-pre-wrap rounded bg-muted p-3">
-                  {asText(testcase.input, testcase.input_type === "stdin")}
+                  {asText(testcase.input)}
                 </pre>
               </div>
               <div>
                 <p className="mb-1 text-muted-foreground">Output mong đợi</p>
                 <pre className="max-h-48 overflow-auto whitespace-pre-wrap rounded bg-muted p-3">
-                  {asText(
-                    testcase.expected_output,
-                    testcase.expected_output_type === "stdout",
-                  )}
+                  {asText(testcase.expected_output)}
                 </pre>
               </div>
             </div>

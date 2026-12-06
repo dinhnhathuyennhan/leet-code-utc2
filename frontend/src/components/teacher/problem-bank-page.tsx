@@ -13,16 +13,16 @@ import { ErrorState } from "@/components/shared/page-state";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useDebouncedValue } from "@/lib/hooks/use-debounced-value";
 import {
-  ProblemGradingModeSelect,
   ProblemLevelSelect,
-  type ProblemGradingModeFilter,
+  ProblemTagSelect,
   type ProblemLevelFilter,
 } from "@/components/shared/problem-filter-selects";
+import { ProblemLanguageBadges, ProblemTagBadges } from "@/components/shared/problem-tags";
 
 export function ProblemBankPage() {
   const [query, setQuery] = useState("");
   const [level, setLevel] = useState<ProblemLevelFilter>("");
-  const [gradingMode, setGradingMode] = useState<ProblemGradingModeFilter>("");
+  const [tag, setTag] = useState("");
   const [page, setPage] = useState(1);
   const [items, setItems] = useState<ProblemListItem[]>([]);
   const [total, setTotal] = useState(0);
@@ -38,7 +38,7 @@ export function ProblemBankPage() {
     void getProblems({
       q: debouncedQuery.trim() || undefined,
       level: level || undefined,
-      grading_mode: gradingMode || undefined,
+      tag: tag ? [tag] : undefined,
       page,
       page_size: pageSize,
     })
@@ -57,7 +57,7 @@ export function ProblemBankPage() {
     return () => {
       active = false;
     };
-  }, [debouncedQuery, level, gradingMode, page, refreshKey]);
+  }, [debouncedQuery, level, tag, page, refreshKey]);
 
   const totalPages = Math.max(1, Math.ceil(total / pageSize));
   return (
@@ -94,10 +94,10 @@ export function ProblemBankPage() {
             setPage(1);
           }}
         />
-        <ProblemGradingModeSelect
-          value={gradingMode}
+        <ProblemTagSelect
+          value={tag}
           onChange={(next) => {
-            setGradingMode(next);
+            setTag(next);
             setPage(1);
           }}
         />
@@ -196,6 +196,8 @@ function ProblemCard({
           {problem.lesson_id === null ? "Ngân hàng chung" : "Đã gắn lớp"}
         </span>
       </div>
+      <ProblemLanguageBadges languages={problem.supported_languages} />
+      <ProblemTagBadges tags={problem.tags} />
       <Link
         href={`/teacher/problem-bank/${problem.id}`}
         className="mt-3 inline-flex text-sm font-semibold text-indigo-700 hover:underline"

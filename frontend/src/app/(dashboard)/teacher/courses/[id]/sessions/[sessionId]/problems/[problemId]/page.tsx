@@ -14,6 +14,9 @@ import { Button } from "@/components/ui/button";
 import { AdminProblemPreview } from "@/components/admin/admin-problem-preview";
 import type { AdminProblem } from "@/lib/types/admin";
 import { Skeleton } from "@/components/ui/skeleton";
+import { StarterCodePreview } from "@/components/shared/problem-signature-editor";
+import { ProblemLanguageBadges, ProblemTagBadges } from "@/components/shared/problem-tags";
+import { formatSignature } from "@/lib/helpers/signature";
 import { getProblemDetail, getSessionDetail } from "@/lib/api/endpoints/courses";
 import type { ProblemDetailData } from "@/lib/types/course";
 
@@ -47,7 +50,11 @@ export default function TeacherProblemDetailPage() {
         <div>
           <Link href={`/teacher/courses/${courseId}/sessions/${sessionId}`} className="mb-2 inline-flex items-center gap-1 text-sm font-medium text-indigo-700 hover:underline"><ArrowLeft className="size-4" /> Quay lại buổi học</Link>
           <h1 className="text-2xl font-bold text-foreground">{data.code ?? "Bài tập"}: {data.title}</h1>
-          <p className="text-sm text-muted-foreground">Tên hàm: <code>{data.function_name ?? "Chưa khai báo"}</code></p>
+          <p className="text-sm text-muted-foreground">Chữ ký: <code>{data.signature ? formatSignature(data.signature) : "Đề cũ, cần import lại"}</code></p>
+          <div className="mt-2 flex flex-wrap items-center gap-2">
+            <ProblemLanguageBadges languages={data.supported_languages} />
+            <ProblemTagBadges tags={data.tags} />
+          </div>
         </div>
         <div className="flex flex-wrap gap-2">
           <Button asChild variant="outline"><Link href={`/teacher/courses/${courseId}/sessions/${sessionId}?mode=edit`}><Pencil className="size-4" /> Chỉnh sửa bài</Link></Button>
@@ -67,7 +74,13 @@ export default function TeacherProblemDetailPage() {
           <Section title="Đề bài"><p className="whitespace-pre-wrap text-sm leading-7 text-muted-foreground">{data.description}</p></Section>
           <Section title="Ràng buộc"><pre className="whitespace-pre-wrap rounded-xl bg-muted p-4 text-sm leading-6 text-foreground">{data.constraints}</pre></Section>
           {data.hint && <Section title="Gợi ý"><p className="flex gap-2 text-sm leading-6 text-muted-foreground"><Lightbulb className="mt-1 size-4 shrink-0 text-amber-500" />{data.hint}</p></Section>}
-          <Section title="Mã nguồn khởi tạo cho sinh viên"><pre className="overflow-x-auto rounded-xl bg-slate-900 p-5 text-sm leading-6 text-slate-100">{data.starter_code}</pre></Section>
+          <Section title="Mã nguồn khởi tạo cho sinh viên">
+            {data.supported_languages.length ? (
+              <StarterCodePreview supportedLanguages={data.supported_languages} starterCodes={data.starter_codes} />
+            ) : (
+              <p className="text-sm text-muted-foreground">Đề cũ chưa có chữ ký hàm nên chưa có mã khởi tạo.</p>
+            )}
+          </Section>
         </div>
 
         <section className="h-fit space-y-3 rounded-2xl border bg-card p-6 shadow-sm"><h2 className="font-bold text-foreground">Test cases mẫu</h2>{data.testcases.filter((testcase) => testcase.is_sample).map((testcase, index) => <div key={testcase.id} className="rounded-xl bg-muted p-4 text-sm"><p className="mb-2 font-semibold text-foreground">Test #{index + 1}</p><div className="grid gap-2"><div><p className="text-xs text-muted-foreground">Input</p><pre className="whitespace-pre-wrap rounded bg-background p-2">{formatTestcaseValue(testcase.input)}</pre></div><div><p className="text-xs text-muted-foreground">Output mong đợi</p><pre className="whitespace-pre-wrap rounded bg-background p-2">{formatTestcaseValue(testcase.expected_output)}</pre></div></div></div>)}</section>
@@ -82,7 +95,6 @@ export default function TeacherProblemDetailPage() {
 function toPreviewProblem(data: ProblemDetailData): AdminProblem {
   return {
     ...data,
-    starter_codes: data.starter_codes ?? {},
     testcases: data.testcases.map((testcase) => ({
       ...testcase,
       input_type: "json_args",

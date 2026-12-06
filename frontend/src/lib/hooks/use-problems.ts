@@ -1,11 +1,17 @@
-import { keepPreviousData, useInfiniteQuery } from "@tanstack/react-query";
+import { keepPreviousData, useInfiniteQuery, useQuery } from "@tanstack/react-query";
 
-import { getProblems, type ProblemListParams } from "@/lib/api/endpoints/problems";
+import { getProblems, getTags, type ProblemListParams } from "@/lib/api/endpoints/problems";
 
 export const problemKeys = {
   all: ["problems"] as const,
   infinite: (params: Omit<ProblemListParams, "page">) => [...problemKeys.all, "infinite", params] as const,
+  tags: () => [...problemKeys.all, "tags"] as const,
 };
+
+/** Danh sách tag cố định (seed bằng migration), gần như không đổi nên cache lâu. */
+export function useTags() {
+  return useQuery({ queryKey: problemKeys.tags(), queryFn: getTags, staleTime: Infinity });
+}
 
 /** Danh sách bài phân trang dạng "tải thêm": mỗi lần cuộn tới cuối gọi trang kế tiếp. */
 export function useInfiniteProblems(params: Omit<ProblemListParams, "page">, enabled = true) {

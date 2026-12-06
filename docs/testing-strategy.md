@@ -51,7 +51,7 @@ Tỉ lệ hiện tại tính theo số case: unit 74%, integration 26%, E2E tự
 
 Chỗ trống cụ thể trong phần chấm bài:
 
-- `submissions/judge0/harness.py` (798 dòng, file phức tạp nhất): phần phân tích chữ ký hàm và sinh code cho C/C++ (`_parse_cpp_signature`, `build_cpp_function_source`, `_parse_c_signature`, `build_c_function_source`, `_c_type_kind`, khoảng 400 dòng) **không có test trực tiếp**. `validate_starter_codes` cũng vậy. Test harness hiện có tập trung vào Python/JS.
+- *(Cập nhật 05/12/2026: `harness.py` đã được thay bằng gói `submissions/judge0/signature/` và xoá; mục này giữ để tham khảo.)* `submissions/judge0/harness.py` (798 dòng, file phức tạp nhất): phần phân tích chữ ký hàm và sinh code cho C/C++ (`_parse_cpp_signature`, `build_cpp_function_source`, `_parse_c_signature`, `build_c_function_source`, `_c_type_kind`, khoảng 400 dòng) **không có test trực tiếp**. `validate_starter_codes` cũng vậy. Test harness hiện có tập trung vào Python/JS.
 - `tests/integration/api/test_submissions.py` chỉ có 3 test, đều về regrade. Chưa có integration test cho luồng nộp bài → chấm → kết quả → điểm.
 
 ### 1.3. Frontend
@@ -242,7 +242,7 @@ Kiểm tra ngày 04/12/2026: integration test hiện **chưa gọi** route nộp
 Ít nhưng ổn định; chạy trước mỗi lần demo hoặc release:
 
 1. **Sinh viên:** đăng nhập bằng mật khẩu tạm → bắt buộc đổi mật khẩu → làm bài sai → làm bài đúng → xem kết quả và điểm.
-2. **Giảng viên:** tạo lớp học phần → import sinh viên → tạo buổi và bài (có function harness) → xem bảng điểm → ghi đè điểm → xuất xlsx.
+2. **Giảng viên:** tạo lớp học phần → import sinh viên → tạo buổi và bài (chấm theo chữ ký hàm) → xem bảng điểm → ghi đè điểm → xuất xlsx.
 3. **Máy chấm:** chấm đủ các ngôn ngữ trên Judge0 thật (`live_judge_check`).
 4. **Admin:** tạo giảng viên → reset mật khẩu → khoá tài khoản → phiên cũ bị thu hồi.
 5. **Phân quyền chéo (qua API):** sinh viên không xem được bài của người khác; giảng viên không xem được lớp của người khác.

@@ -1,6 +1,7 @@
 import json
 import logging
 import threading
+import time
 from collections.abc import Callable
 from contextlib import contextmanager
 from dataclasses import replace
@@ -23,15 +24,18 @@ from app.modules.courses.access import (
     get_problem_in_lesson,
 )
 from app.modules.submissions.judge0 import grading_queue
-from app.modules.submissions.judge0.harness import (
-    RESULT_MARKER,
-    build_source,
+from app.modules.submissions.judge0.signature.drivers import build_source, cases_stdin
+from app.modules.submissions.judge0.signature.problem import (
+    problem_languages,
+    require_problem_signature,
+)
+from app.modules.submissions.judge0.signature.result import (
+    MARKER_PREFIX,
+    extract_case_outputs,
     extract_result,
     json_outputs_match,
     new_result_marker,
-    starter_codes_of,
-    supported_languages,
-    text_outputs_match,
+    split_case_stderr,
 )
 from app.modules.submissions.judge0.judge0_client import (
     STATUS_ACCEPTED,
@@ -77,13 +81,16 @@ class JudgeBusyError(Judge0Error):
 
 
 def _build_source(problem: Problem, language: str, code: str, marker: str | None = None) -> str:
-    if problem.function_name is None:
-        return code
-    if language not in supported_languages(problem):
+    """Ghép code sinh viên với driver theo chữ ký của đề.
+
+    Đề cũ chưa có chữ ký: 409 (cần import lại). Ngôn ngữ chữ ký không hỗ trợ hoặc đang
+    tắt trên server: 422 ``UNSUPPORTED_LANGUAGE``.
+    """
+    signature = require_problem_signature(problem)
+    if language not in problem_languages(problem):
         raise UnsupportedLanguageError(f"Bài tập này chưa hỗ trợ chấm bằng {language}")
-    return build_source(
-        language, code, problem.function_name, starter_codes_of(problem).get(language), marker
-    )
+    case_cpu, _ = compute_limits(problem.time_limit_seconds, language)
+    return build_source(signature, language, code, marker or new_result_marker(), case_cpu)
 
 _run_slots = threading.BoundedSemaphore(config.RUN_CONCURRENCY)
 _running_users: set[str] = set()
@@ -132,30 +139,27 @@ INVALID_RESULT_NOTE = (
 
 
 def _judge_case(
-    result: Judge0Result, testcase: Testcase, uses_harness: bool, marker: str,
+    result: Judge0Result, testcase: Testcase, marker: str,
 ) -> tuple[Judge0Result, str, Any]:
     """Trả về (result, status nội bộ, actual_output đã giải mã).
 
-    Output harness không hợp lệ (xem ``extract_result``) chấm Wrong Answer, kèm ghi chú
-    trong ``stderr`` của result trả về để sinh viên biết lý do.
+    Output của driver không hợp lệ (xem ``extract_result``) chấm Wrong Answer, kèm ghi
+    chú trong ``stderr`` của result trả về để sinh viên biết lý do.
     """
     if not result.finished:
         return result, "internal_error", None
     if result.status_id != STATUS_ACCEPTED:
         return result, result.system_status, None
-    if uses_harness:
-        actual = extract_result(result.stdout, marker)
-        if actual is None:
-            stderr = (
-                f"{result.stderr.rstrip()}\n{INVALID_RESULT_NOTE}"
-                if result.stderr
-                else INVALID_RESULT_NOTE
-            )
-            return replace(result, stderr=stderr), "wrong_answer", None
-        matched = json_outputs_match(testcase.expected_output, actual)
-        return result, ("accepted" if matched else "wrong_answer"), json.loads(actual)
-    matched = text_outputs_match(testcase.expected_output, result.stdout)
-    return result, ("accepted" if matched else "wrong_answer"), (result.stdout or "").strip()
+    actual = extract_result(result.stdout, marker)
+    if actual is None:
+        stderr = (
+            f"{result.stderr.rstrip()}\n{INVALID_RESULT_NOTE}"
+            if result.stderr
+            else INVALID_RESULT_NOTE
+        )
+        return replace(result, stderr=stderr), "wrong_answer", None
+    matched = json_outputs_match(testcase.expected_output, actual)
+    return result, ("accepted" if matched else "wrong_answer"), json.loads(actual)
 
 
 def _case_time(result: Judge0Result | None, status: str, problem: Problem, language: str) -> float | None:
@@ -185,7 +189,7 @@ def _run_judge(
 ) -> list[tuple[Judge0Result, str, Any]]:
     """Chấm ``testcases`` trên Judge0.
 
-    ``marker`` là dấu mốc kết quả của harness, phải trùng dấu mốc đã nhúng vào source lúc
+    ``marker`` là dấu mốc kết quả của driver, phải trùng dấu mốc đã nhúng vào source lúc
     tạo ``tokens``. Không truyền thì sinh dấu mốc mới (Run/preview không chấm tiếp).
     """
     marker = marker or new_result_marker()
@@ -194,18 +198,201 @@ def _run_judge(
     try:
         if not tokens or len(tokens) != len(testcases):
             tokens = client.create_batch(
-                source, data.language, [tc.input for tc in testcases], problem.time_limit_seconds
+                source, data.language, [cases_stdin([tc.input]) for tc in testcases],
+                problem.time_limit_seconds,
             )
             if on_tokens is not None:
                 on_tokens(tokens)
         results = client.wait_for_results(tokens, timeout, heartbeat)
     finally:
         client.close()
-    uses_harness = problem.function_name is not None
-    return [
-        _judge_case(r, tc, uses_harness, marker) for r, tc in zip(results, testcases, strict=True)
-    ]
+    return [_judge_case(r, tc, marker) for r, tc in zip(results, testcases, strict=True)]
 
+
+def _plan_runs(testcases: list[Testcase]) -> list[list[Testcase]]:
+    """Chia testcase (giữ thứ tự) thành các lần chạy: tối đa ``JUDGE_CASES_PER_RUN`` testcase
+    và ``JUDGE_RUN_MAX_BYTES`` byte input + expected output mỗi lần (testcase lớn hơn mức
+    đó chạy một mình)."""
+    runs: list[list[Testcase]] = []
+    size = 0
+    for testcase in testcases:
+        weight = len(testcase.input.encode("utf-8")) + len(testcase.expected_output.encode("utf-8"))
+        if (
+            not runs
+            or len(runs[-1]) >= config.JUDGE_CASES_PER_RUN
+            or size + weight > config.JUDGE_RUN_MAX_BYTES
+        ):
+            runs.append([])
+            size = 0
+        runs[-1].append(testcase)
+        size += weight
+    return runs
+
+
+def _run_limits(problem: Problem, language: str, count: int) -> tuple[float, float]:
+    """Giới hạn (CPU, wall) của một lần chạy ``count`` testcase: đủ cho mọi testcase dùng hết
+    giới hạn riêng, không vượt mức trần. Testcase nào vượt giới hạn riêng do backend tự xét."""
+    cpu, _ = compute_limits(problem.time_limit_seconds, language)
+    run_cpu = min(count * cpu, config.JUDGE0_MAX_CPU_TIME_SECONDS)
+    run_wall = min(
+        run_cpu * config.JUDGE0_WALL_TIME_FACTOR + config.JUDGE0_WALL_TIME_EXTRA_SECONDS,
+        config.JUDGE0_MAX_WALL_TIME_SECONDS,
+    )
+    return run_cpu, run_wall
+
+
+Judged = tuple[Judge0Result | None, str, Any]
+
+
+def _split_run(
+    result: Judge0Result, testcases: list[Testcase], marker: str, case_cpu: float,
+) -> tuple[list[Judged | None], bool, int]:
+    """Kết quả từng testcase của một lần chạy nhiều testcase.
+
+    Trả về (kết quả, có lỗi biên dịch, vị trí testcase làm lần chạy dừng). Phần tử None =
+    chưa kết luận được: testcase từ vị trí dừng trở đi (chương trình chết, output hỏng),
+    hoặc testcase đã chạy xong nhưng dùng quá giới hạn CPU riêng. Testcase driver báo quá
+    giờ (``timed_out``) là ``time_limit_exceeded`` luôn, không cần chạy lại.
+    """
+    count = len(testcases)
+    if not result.finished:
+        return [(result, "internal_error", None)] * count, False, count
+    if result.status_id != STATUS_ACCEPTED and result.system_status == "compile_error":
+        return [(result, "compile_error", None)] * count, True, count
+    outputs = extract_case_outputs(result.stdout, marker, count)
+    if result.status_id != STATUS_ACCEPTED and len(outputs) == count and not outputs[-1].timed_out:
+        # Lỗi sau khi đã in đủ kết quả (vd lúc thoát): chạy lại riêng để kết luận như cũ.
+        outputs = []
+    stderrs = split_case_stderr(result.stderr, marker)
+    judged: list[Judged | None] = []
+    for index, testcase in enumerate(testcases):
+        if index < len(outputs) and outputs[index].timed_out:
+            # Driver đã dừng testcase vì vượt giới hạn riêng (cao hơn giới hạn thật).
+            judged.append((
+                replace(result, stderr=stderrs[index] if index < len(stderrs) else None),
+                "time_limit_exceeded",
+                None,
+            ))
+            continue
+        if index >= len(outputs) or outputs[index].seconds > case_cpu:
+            judged.append(None)
+            continue
+        output = outputs[index]
+        # Testcase này đã chạy xong và in đủ kết quả, dù lần chạy chung dừng ở test sau.
+        case_result = replace(
+            result,
+            status_id=STATUS_ACCEPTED,
+            message=None,
+            stdout=f"{marker}0:{output.seconds:.6f}:{output.json}",
+            stderr=stderrs[index] if index < len(stderrs) else None,
+            time=round(output.seconds, 3),
+        )
+        judged.append(_judge_case(case_result, testcase, marker))
+    # Vị trí testcase làm lần chạy dừng (testcase quá giờ do driver báo đã có kết luận).
+    stopped_at = len(outputs) - 1 if outputs and outputs[-1].timed_out else len(outputs)
+    return judged, False, stopped_at
+
+
+# Số vòng chạy chung tối đa; testcase còn lại sau đó chạy riêng từng cái.
+BATCH_ROUNDS = 3
+
+
+def _run_batched(
+    problem: Problem,
+    data: CodeRequest,
+    testcases: list[Testcase],
+    timeout: float,
+    rerun: Callable[[list[Testcase]], list[Judged]],
+    heartbeat: Callable[[], None] | None = None,
+    marker: str | None = None,
+) -> list[Judged]:
+    """Chấm nhiều testcase trong mỗi lần chạy Judge0 (biên dịch một lần cho cả lần chạy).
+
+    Mỗi vòng: chạy chung các testcase chưa có kết luận. Testcase làm lần chạy dừng (lỗi,
+    quá giờ) và testcase quá giới hạn CPU riêng được chấm bằng ``rerun`` (chạy riêng như
+    cách cũ, nên kết luận giống hệt); các testcase sau testcase làm dừng sang vòng sau.
+    Testcase chạy riêng bị TLE thì các testcase chưa chạy được đánh dấu ``skipped`` (dừng
+    sớm như cách cũ, tránh một bài lặp vô hạn chiếm máy chấm). Sau ``BATCH_ROUNDS`` vòng,
+    phần còn lại chạy riêng từng cái.
+    """
+    marker = marker or new_result_marker()
+    source = _build_source(problem, data.language, data.code, marker)
+    case_cpu, _ = compute_limits(problem.time_limit_seconds, data.language)
+    judged: list[Judged | None] = [None] * len(testcases)
+    pending = list(range(len(testcases)))
+    for _ in range(BATCH_ROUNDS):
+        if not pending:
+            break
+        runs = _plan_runs([testcases[i] for i in pending])
+        client = Judge0Client()
+        try:
+            tokens = client.create_batch(
+                source,
+                data.language,
+                [cases_stdin([tc.input for tc in run_cases]) for run_cases in runs],
+                problem.time_limit_seconds,
+                limits=[_run_limits(problem, data.language, len(run_cases)) for run_cases in runs],
+            )
+            results = client.wait_for_results(tokens, timeout, heartbeat)
+        finally:
+            client.close()
+
+        culprits: list[int] = []
+        later: list[int] = []
+        stop = False
+        start = 0
+        for run_cases, result in zip(runs, results, strict=True):
+            indexes = pending[start : start + len(run_cases)]
+            start += len(run_cases)
+            run_judged, compile_failed, stopped_at = _split_run(result, run_cases, marker, case_cpu)
+            if compile_failed:
+                # Cùng một source: lỗi biên dịch thì mọi lần chạy đều lỗi như nhau.
+                return [(result, "compile_error", None)] * len(testcases)
+            for position, (index, item) in enumerate(zip(indexes, run_judged, strict=True)):
+                if item is not None:
+                    judged[index] = item
+                    stop = stop or item[1] in _STOP_STATUSES
+                elif position <= stopped_at:
+                    culprits.append(index)  # quá giới hạn CPU riêng, hoặc làm lần chạy dừng
+                else:
+                    later.append(index)
+        if culprits:
+            logger.info(
+                "Chạy lại riêng %d testcase (%s) sau lần chạy chung, còn %d testcase chạy vòng sau",
+                len(culprits), data.language, len(later),
+            )
+            rerun_judged = rerun([testcases[i] for i in culprits])
+            for index, item in zip(culprits, rerun_judged, strict=True):
+                judged[index] = item
+            stop = stop or any(status in _STOP_STATUSES for _, status, _ in rerun_judged)
+        if stop:
+            for index in later:
+                judged[index] = (None, SKIPPED_STATUS, None)
+            later = []
+        pending = later
+    if pending:
+        for index, item in zip(pending, rerun([testcases[i] for i in pending]), strict=True):
+            judged[index] = item
+    return judged  # type: ignore[return-value]
+
+
+def _judge_testcases(
+    problem: Problem,
+    data: CodeRequest,
+    testcases: list[Testcase],
+    timeout: float,
+    heartbeat: Callable[[], None] | None = None,
+    rerun: Callable[[list[Testcase]], list[Judged]] | None = None,
+) -> list[Judged]:
+    """Chấm cho Run / chạy thử của admin / bài nộp: chạy chung khi bật
+    ``JUDGE_BATCH_TESTCASES``, không thì chạy riêng từng testcase như trước."""
+    def run_each(cases: list[Testcase]) -> list[Judged]:
+        return _run_judge(problem, data, cases, timeout, heartbeat=heartbeat)
+
+    rerun = rerun or run_each
+    if not config.JUDGE_BATCH_TESTCASES:
+        return rerun(testcases)
+    return _run_batched(problem, data, testcases, timeout, rerun, heartbeat)
 
 def run(
     session: Session,
@@ -229,13 +416,13 @@ def run(
     session.close()  # trả kết nối DB về pool trước khi chờ Judge0 (tối đa RUN_TIMEOUT_SECONDS)
 
     with _run_slot(user_id):
-        judged = _run_judge(problem, data, samples, RUN_TIMEOUT_SECONDS)
+        judged = _judge_testcases(problem, data, samples, RUN_TIMEOUT_SECONDS)
     cases = [
         RunCaseResponse(
             index=index,
             status=status,
-            input=decode_testcase_value(tc.input, tc.input_type),
-            expected_output=decode_testcase_value(tc.expected_output, tc.expected_output_type),
+            input=decode_testcase_value(tc.input),
+            expected_output=decode_testcase_value(tc.expected_output),
             actual_output=actual,
             stderr=result.stderr or result.message,
             time=_case_time(result, status, problem, data.language),
@@ -272,14 +459,14 @@ def run_admin_preview(
     session.close()
 
     with _run_slot(current_user.user_id):
-        judged = _run_judge(problem, data, testcases, GRADING_TIMEOUT_SECONDS)
+        judged = _judge_testcases(problem, data, testcases, GRADING_TIMEOUT_SECONDS)
 
     cases = [
         RunCaseResponse(
             index=index,
             status=status,
-            input=decode_testcase_value(testcase.input, testcase.input_type),
-            expected_output=decode_testcase_value(testcase.expected_output, testcase.expected_output_type),
+            input=decode_testcase_value(testcase.input),
+            expected_output=decode_testcase_value(testcase.expected_output),
             actual_output=actual,
             stderr=result.stderr or result.message,
             time=_case_time(result, status, problem, data.language),
@@ -503,7 +690,38 @@ def _grade_in_chunks(
     heartbeat: Callable[[], None] | None = None,
     marker: str | None = None,
 ) -> list[tuple[Judge0Result | None, str, Any]]:
-    """Chấm theo từng lô; lô có test TLE thì các test còn lại được đánh dấu `skipped`.
+    """Chấm bài nộp: chạy chung nhiều testcase (``JUDGE_BATCH_TESTCASES``) hoặc riêng từng cái.
+
+    Chạy chung không lưu token: backend khởi động lại giữa chừng thì chấm lại từ đầu (lần
+    chạy chung ngắn). Có ``tokens`` đã lưu thì chấm tiếp theo cách chạy riêng.
+    """
+    if tokens or not config.JUDGE_BATCH_TESTCASES:
+        return _grade_each_in_chunks(
+            problem, data, testcases, tokens, on_tokens, heartbeat=heartbeat, marker=marker,
+        )
+
+    def rerun(cases: list[Testcase]) -> list[Judged]:
+        # Testcase phải chạy lại riêng vẫn dừng sớm khi gặp TLE như trước.
+        return _grade_each_in_chunks(
+            problem, data, cases, None, lambda saved: None, heartbeat=heartbeat, marker=marker,
+        )
+
+    return _run_batched(
+        problem, data, testcases, GRADING_TIMEOUT_SECONDS, rerun,
+        heartbeat=heartbeat, marker=marker,
+    )
+
+
+def _grade_each_in_chunks(
+    problem: Problem,
+    data: CodeRequest,
+    testcases: list[Testcase],
+    tokens: list[str] | None,
+    on_tokens: Callable[[list[str]], None],
+    heartbeat: Callable[[], None] | None = None,
+    marker: str | None = None,
+) -> list[tuple[Judge0Result | None, str, Any]]:
+    """Chạy riêng từng testcase, theo từng lô; lô có test TLE thì các test còn lại được đánh dấu `skipped`.
 
     Judge0 CE không huỷ được test đã gửi, nên chỉ có thể dừng ở ranh giới lô. `tokens`
     là token đã lưu của các lô trước (để chấm tiếp sau khi backend khởi động lại).
@@ -577,13 +795,17 @@ def grade_submission(submission_id: int) -> None:
                 ).all()
             )
             data = CodeRequest(language=submission.language, code=submission.submitted_code)
-            tokens = submission.judge_tokens
-            # Chấm tiếp token cũ thì phải đọc kết quả theo đúng dấu mốc đã nhúng lúc gửi;
-            # bài gửi trước khi có dấu mốc ngẫu nhiên (cột NULL) dùng dấu mốc cố định cũ.
-            if tokens:
-                marker = submission.result_marker or RESULT_MARKER
+            # Chấm tiếp token cũ thì phải đọc kết quả theo đúng dấu mốc đã nhúng lúc gửi.
+            # Token không kèm dấu mốc, hoặc dấu mốc của driver đời trước (định dạng output
+            # khác), thì không đọc được kết quả: gửi lại từ đầu.
+            if (
+                submission.judge_tokens
+                and submission.result_marker
+                and submission.result_marker.startswith(MARKER_PREFIX)
+            ):
+                tokens, marker = submission.judge_tokens, submission.result_marker
             else:
-                marker = new_result_marker()
+                tokens, marker = None, new_result_marker()
             submitted_at = as_utc(submission.submitted_datetime)
     except Exception:
         # Vẫn đang giữ lease: hẹn chấm lại khi lease hết hạn thay vì để bài treo tới lần restart
@@ -596,6 +818,7 @@ def grade_submission(submission_id: int) -> None:
     compile_output = None
     results = None
     try:
+        started = time.monotonic()
         judged = _grade_in_chunks(
             problem,
             data,
@@ -604,6 +827,10 @@ def grade_submission(submission_id: int) -> None:
             lambda saved: claim.save_tokens(saved, marker),
             heartbeat=claim.heartbeat,
             marker=marker,
+        )
+        logger.info(
+            "Chấm xong submission %s (%s, %d testcase) trong %.2fs",
+            submission_id, data.language, len(testcases), time.monotonic() - started,
         )
         statuses = [status for _, status, _ in judged]
         status = _overall_status(statuses)

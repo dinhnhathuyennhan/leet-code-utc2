@@ -95,6 +95,13 @@ Teacher (trong phạm vi lớp của mình). Chỉ nhận bài có `status = int
 
 Backend gửi testcase lên Judge0 theo lô `GRADING_CHUNK_SIZE` (mặc định 10). Sau một lô có test `time_limit_exceeded`, các lô sau **không được gửi**; các test còn lại có `status = skipped` và tính là không đạt. Lô có `compile_error` cũng dừng (mọi test lỗi biên dịch như nhau, không biên dịch lại). Lý do: Judge0 chạy test gần như tuần tự, một bài lặp vô hạn trên 50 test có thể chiếm máy chấm khoảng 4 phút. Thời gian chờ mỗi lô = `max(GRADING_TIMEOUT_SECONDS, số test × wall time + GRADING_CHUNK_EXTRA_SECONDS)`.
 
+## Chạy chung nhiều testcase
+
+Khi `JUDGE_BATCH_TESTCASES=true` (mặc định), backend gửi mỗi lần chạy Judge0 tối đa `JUDGE_CASES_PER_RUN` testcase (mặc định 20), nên code chỉ biên dịch một lần cho cả lần chạy. Áp dụng cho chấm bài nộp, Run và chạy thử của admin. Testcase làm lần chạy chung dừng giữa chừng (lỗi, quá giờ, output hỏng) hoặc dùng quá giới hạn CPU riêng được chạy lại riêng theo cách ở mục trên, nên trạng thái của nó giống hệt cách chạy riêng. Các testcase sau nó được chạy chung lại ở vòng sau, tối đa 3 vòng, rồi chạy riêng. Nếu testcase chạy lại riêng bị `time_limit_exceeded` thì các testcase chưa chạy có `status = skipped`, như mục trên. Vì gửi theo thứ tự khác, tập testcase `skipped` có thể khác cách chạy riêng.
+
+- `time` của testcase lấy từ lần chạy chung là thời gian CPU của riêng lời gọi hàm, không tính thời gian khởi động trình thông dịch hay JVM.
+- C, C++ và Python chạy mỗi testcase trong một tiến trình con, nên biến toàn cục không giữ giá trị giữa các testcase. Java và JavaScript giữ biến static/toàn cục giữa các testcase của cùng một lần chạy, giống LeetCode. Mỗi testcase vẫn dùng một đối tượng `Solution` mới.
+
 ## Nhận bài chấm và chống chấm trùng
 
 - Worker nhận bài bằng một UPDATE có điều kiện trên `submission.grading_claimed_at` (lease): chỉ nhận được bài `pending`, hoặc `processing` mà lease trống/đã hết hạn. Nhờ vậy khôi phục lúc khởi động backend và lượt enqueue mới không chấm trùng một bài.

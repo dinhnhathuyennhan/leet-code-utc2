@@ -1,11 +1,13 @@
 """Driver Java: code sinh viên (class Solution) + runtime JSON + ``public class Main``.
 
-Judge0 biên dịch file ``Main.java`` (id 62, OpenJDK 13), nên:
+Judge0 biên dịch file ``Main.java`` (id 204, JDK 21; id 62 OpenJDK 13 trên image gốc), nên:
 - lớp của sinh viên không được ``public`` (driver tự bỏ ``public`` ở khai báo class/interface/enum);
 - mọi dòng ``import`` được dồn lên dòng đầu, cùng các import driver nạp sẵn (như LeetCode),
   và dòng ``package`` bị bỏ. Số dòng của code sinh viên được giữ nguyên để lỗi biên dịch
   chỉ đúng dòng.
-Runtime không dùng cú pháp mới hơn Java 13 (record, text block, switch biểu thức...).
+Runtime không dùng cú pháp mới hơn Java 13 (record, text block, switch biểu thức...) để vẫn
+chạy được trên Judge0 gốc khi quay về id cũ bằng ``JUDGE_LANGUAGES``; code sinh viên thì dùng
+được cú pháp Java 21.
 """
 import json
 import re

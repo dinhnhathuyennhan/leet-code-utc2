@@ -9,7 +9,8 @@ import json
 from app.modules.submissions.judge0.signature.drivers._common import cpu_limit_seconds
 from app.modules.submissions.judge0.signature.types import Signature
 
-# Judge0 chạy Node.js 12 (id 63): không dùng cú pháp mới hơn (``?.``, ``??``...).
+# Judge0 chạy Node.js 24 (id 201). Runtime vẫn không dùng cú pháp mới hơn Node.js 12
+# (``?.``, ``??``...) để chạy được trên Judge0 gốc (id 63) khi quay về bằng JUDGE_LANGUAGES.
 _TEMPLATE = """
 ;(function () {{
   var __chamFs = require("fs");

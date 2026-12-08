@@ -49,13 +49,18 @@ services:
   # Cấu hình nằm ở judge0.conf (file này KHÔNG commit lên git, xem .gitignore).
   # DB và Redis riêng cho Judge0, không dùng chung với DB của app.
   #
-  # Image mặc định là `judge0/judge0:1.13.1` (giống các nhánh khác của nhóm).
+  # Image `cham-code/judge0:1.13.1-langs2026` = `judge0/judge0:1.13.1` + Python 3.14, Node 24,
+  # GCC 14, JDK 21 (id 200-204, backend dùng mặc định). Build lần đầu khoảng 1 giờ:
+  #   docker compose build judge0-server
+  # Quay về image gốc: đổi `image` thành `judge0/judge0:1.13.1`, bỏ `build` và đặt
+  # JUDGE_LANGUAGES về id cũ (docs/judge0-setup.md).
   # Trên máy dùng cgroup v2 (Docker Desktop / WSL2 / Ubuntu >= 22.04) sandbox
   # `isolate` của bản chính thức không chạy được (mọi bài nộp ra Internal
   # Error 13) -> dùng thêm file override docker-compose.cgroupv2.yml.
   # Chi tiết: docs/judge0-setup.md
   judge0-server:
-    image: judge0/judge0:1.13.1
+    image: cham-code/judge0:1.13.1-langs2026
+    build: ./judge0-image
     container_name: cham-code-judge0-server
     privileged: true # isolate (sandbox) cần quyền này
     ports:
@@ -72,7 +77,7 @@ services:
     restart: unless-stopped
 
   judge0-workers:
-    image: judge0/judge0:1.13.1
+    image: cham-code/judge0:1.13.1-langs2026
     container_name: cham-code-judge0-workers
     command: ["./scripts/workers"]
     privileged: true

@@ -31,7 +31,7 @@ def test_create_batch_sends_encoded_payload_and_returns_tokens():
     tokens = client.create_batch("print(1)", "python", ["x", "y"], 1)
     assert tokens == ["a", "b"]
     first = seen["body"]["submissions"][0]
-    assert first["language_id"] == 71
+    assert first["language_id"] == config.LANGUAGES["python"].judge0_id
     assert base64.b64decode(first["source_code"]).decode() == "print(1)"
     assert first["cpu_time_limit"] == 2
 

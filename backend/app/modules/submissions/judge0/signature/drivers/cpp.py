@@ -9,7 +9,8 @@ from app.modules.submissions.judge0.signature.drivers._common import (
 from app.modules.submissions.judge0.signature.starter import cpp_type
 from app.modules.submissions.judge0.signature.types import Signature
 
-# Judge0 biên dịch bằng GCC 9 với -std=c++17 (config.LANGUAGES).
+# Judge0 biên dịch bằng GCC 14 (id 203), cờ trong config.LANGUAGES. Runtime chỉ dùng C++17
+# để vẫn biên dịch được bằng GCC 9 của Judge0 gốc (id 54).
 _RUNTIME = r'''#include <bits/stdc++.h>
 using namespace std;
 namespace __cham {

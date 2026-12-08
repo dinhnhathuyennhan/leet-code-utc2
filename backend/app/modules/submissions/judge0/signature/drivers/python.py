@@ -11,7 +11,8 @@ from app.modules.submissions.judge0.signature.drivers._common import cpu_limit_s
 from app.modules.submissions.judge0.signature.types import Signature
 
 # Giống môi trường Python3 của LeetCode: các tên này dùng được mà không cần import.
-# Judge0 chạy Python 3.8 (id 71): chỉ dùng tên có từ 3.8 (vd không có functools.cache).
+# Judge0 chạy Python 3.14 (id 200). Prelude chỉ dùng tên có từ 3.8 (vd không có
+# functools.cache) để chạy được trên Judge0 gốc (id 71) khi quay về bằng JUDGE_LANGUAGES.
 _PRELUDE = (
     "from typing import *\n"
     "import collections, heapq, bisect, math, itertools, functools, string, re, random, operator\n"

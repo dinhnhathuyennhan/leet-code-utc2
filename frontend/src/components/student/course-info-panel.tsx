@@ -21,16 +21,16 @@ function statusOf(value: GradeScoreValue | undefined): AssignmentStatus {
   return scoreOf(value) === null ? "not_started" : "graded";
 }
 
-const STATUS: Record<AssignmentStatus, { label: string; labelKey: TranslationKey; className: string }> = {
-  not_started: { label: "Chưa làm", labelKey: "status.notStarted", className: "bg-slate-100 text-slate-700" },
-  submitted: { label: "Đã nộp", labelKey: "status.submitted", className: "bg-sky-100 text-sky-800" },
-  graded: { label: "Đã chấm", labelKey: "status.graded", className: "bg-emerald-100 text-emerald-800" },
+const STATUS: Record<AssignmentStatus, { labelKey: TranslationKey; className: string }> = {
+  not_started: { labelKey: "status.notStarted", className: "bg-slate-100 text-slate-700" },
+  submitted: { labelKey: "status.submitted", className: "bg-sky-100 text-sky-800" },
+  graded: { labelKey: "status.graded", className: "bg-emerald-100 text-emerald-800" },
 };
 
-const SESSION: Record<SessionStatus, { label: string; labelKey: TranslationKey; className: string }> = {
-  open: { label: "Đang mở", labelKey: "status.sessionOpen", className: "bg-emerald-500" },
-  closed: { label: "Đã đóng", labelKey: "status.sessionClosed", className: "bg-slate-400" },
-  upcoming: { label: "Sắp mở", labelKey: "status.sessionUpcoming", className: "bg-amber-500" },
+const SESSION: Record<SessionStatus, { labelKey: TranslationKey; className: string }> = {
+  open: { labelKey: "status.sessionOpen", className: "bg-emerald-500" },
+  closed: { labelKey: "status.sessionClosed", className: "bg-slate-400" },
+  upcoming: { labelKey: "status.sessionUpcoming", className: "bg-amber-500" },
 };
 
 export function StudentCourseInfoPanel({ course }: { course: CourseDetail }) {

@@ -13,18 +13,21 @@ describe("LANGUAGE_OPTIONS", () => {
     ]);
   });
 
-  it("moi nguon ngu deu co duoi file", () => {
-    for (const option of LANGUAGE_OPTIONS) {
-      expect(option.extension).toBeTruthy();
-      expect(option.label).toBeTruthy();
-    }
+  it("nhan nguon ngu khong ghi phien ban", () => {
+    expect(LANGUAGE_OPTIONS.map((option) => option.label)).toEqual([
+      "Python",
+      "C++",
+      "Java",
+      "C",
+      "JavaScript",
+    ]);
   });
 });
 
 describe("findLanguageOption", () => {
   it("tim thay theo khoa nguon ngu", () => {
-    expect(findLanguageOption("cpp")?.extension).toBe("cpp");
-    expect(findLanguageOption("python")?.extension).toBe("py");
+    expect(findLanguageOption("cpp")?.label).toBe("C++");
+    expect(findLanguageOption("python")?.label).toBe("Python");
   });
 
   it("tra undefined cho nguon ngu la", () => {

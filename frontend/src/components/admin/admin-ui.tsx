@@ -8,14 +8,16 @@ import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
 import { getErrorMessage } from "@/lib/helpers/error-message";
+import { useLocale } from "@/lib/i18n";
 
 export const ADMIN_PRIMARY = "bg-[#352078] text-white hover:bg-[#29175f]";
 export const ADMIN_SELECT = "h-10 rounded-lg border bg-background px-3 text-sm";
 
 export function AdminHeading({ title, description, actions }: { title: string; description?: string; actions?: ReactNode }) {
+  const { t } = useLocale();
   return <header className="flex flex-wrap items-center justify-between gap-4">
     <div className="min-w-0 space-y-1">
-      <p className="text-sm font-medium text-indigo-700 dark:text-indigo-300">Quản trị hệ thống</p>
+      <p className="text-sm font-medium text-indigo-700 dark:text-indigo-300">{t("layout.admin")}</p>
       <h1 className="text-2xl font-bold tracking-tight sm:text-3xl">{title}</h1>
       {description && <p className="max-w-3xl text-sm text-muted-foreground">{description}</p>}
     </div>
@@ -35,7 +37,8 @@ export function AdminMetric({ label, value, icon: Icon, detail }: { label: strin
 }
 
 export function AdminLoading() {
-  return <div aria-busy="true" aria-label="Đang tải dữ liệu" className="space-y-5"><Skeleton className="h-28 rounded-2xl" /><div className="grid gap-4 sm:grid-cols-3">{[1, 2, 3].map((id) => <Skeleton key={id} className="h-28 rounded-2xl" />)}</div><Skeleton className="h-72 rounded-2xl" /></div>;
+  const { t } = useLocale();
+  return <div aria-busy="true" aria-label={t("admin.adminUi.loading")} className="space-y-5"><Skeleton className="h-28 rounded-2xl" /><div className="grid gap-4 sm:grid-cols-3">{[1, 2, 3].map((id) => <Skeleton key={id} className="h-28 rounded-2xl" />)}</div><Skeleton className="h-72 rounded-2xl" /></div>;
 }
 
 export function AdminDialog({ title, description, open, onClose, busy, children }: {
@@ -52,6 +55,7 @@ export function AdminDialog({ title, description, open, onClose, busy, children 
 export function AdminConfirm({ label, title, description, onConfirm, disabled }: {
   label: string; title: string; description: string; onConfirm: () => Promise<unknown>; disabled?: boolean;
 }) {
+  const { t } = useLocale();
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   async function confirm() {
@@ -61,7 +65,7 @@ export function AdminConfirm({ label, title, description, onConfirm, disabled }:
   }
   return <><Button type="button" variant="outline" size="sm" onClick={() => setOpen(true)} disabled={disabled}>{label}</Button>
     <AdminDialog title={title} description={description} open={open} onClose={() => setOpen(false)} busy={busy}>
-      <div className="flex justify-end gap-2 pt-3"><Button variant="outline" disabled={busy} onClick={() => setOpen(false)}>Hủy</Button>
-        <Button variant="destructive" disabled={busy} onClick={() => void confirm()}>{busy && <Loader2 className="size-4 animate-spin" />}Xác nhận</Button></div>
+      <div className="flex justify-end gap-2 pt-3"><Button variant="outline" disabled={busy} onClick={() => setOpen(false)}>{t("action.cancel")}</Button>
+        <Button variant="destructive" disabled={busy} onClick={() => void confirm()}>{busy && <Loader2 className="size-4 animate-spin" />}{t("teacher.testcaseManager.confirm")}</Button></div>
     </AdminDialog></>;
 }

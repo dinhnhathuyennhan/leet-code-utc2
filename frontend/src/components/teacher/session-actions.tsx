@@ -15,14 +15,15 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { deleteLesson, duplicateLesson } from "@/lib/api/endpoints/courses";
 import { formatDate } from "@/lib/helpers/format";
+import { translate, useLocale } from "@/lib/i18n";
 
 /** Đổi lỗi API thành câu tiếng Việt. Giả định lỗi từ wrapAxiosError có thể mang `status`. */
 function toMessage(error: unknown, fallback: string) {
   const status = (error as { status?: number })?.status;
-  if (status === 409) return "Buổi học còn bài tập, hãy xóa hết bài tập trước.";
-  if (status === 403) return "Bạn không có quyền thực hiện thao tác này.";
-  if (status === 404) return "Không tìm thấy buổi học hoặc lớp đích.";
-  if (status === 422) return "Dữ liệu không hợp lệ, vui lòng kiểm tra lại ngày.";
+  if (status === 409) return translate("teacher.sessionActions.hasProblems");
+  if (status === 403) return translate("error.forbidden");
+  if (status === 404) return translate("teacher.sessionActions.notFound");
+  if (status === 422) return translate("teacher.sessionActions.invalidData");
   return fallback;
 }
 
@@ -35,6 +36,7 @@ type Props = {
 };
 
 export function SessionActions({ courseId, sessionId, exerciseCount, onDone }: Props) {
+  const { t } = useLocale();
   const router = useRouter();
   const [dialog, setDialog] = useState<"delete" | "duplicate" | null>(null);
   const [busy, setBusy] = useState(false);
@@ -43,7 +45,7 @@ export function SessionActions({ courseId, sessionId, exerciseCount, onDone }: P
 
   const hasExercises = exerciseCount > 0;
   const bothDates = !!form.start && !!form.end;
-  const dateError = !bothDates ? "Vui lòng chọn đủ ngày" : form.start > form.end ? "Ngày mở không được sau hạn nộp" : null;
+  const dateError = !bothDates ? t("teacher.sessionActions.datesRequired") : form.start > form.end ? t("teacher.sessionActions.openAfterDue") : null;
 
   const close = () => { if (!busy) { setDialog(null); setError(null); } };
 
@@ -70,13 +72,13 @@ export function SessionActions({ courseId, sessionId, exerciseCount, onDone }: P
     <>
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
-          <Button variant="outline" size="icon" className="size-10" aria-label="Thao tác khác">
+          <Button variant="outline" size="icon" className="size-10" aria-label={t("teacher.sessionActions.moreActions")}>
             <MoreHorizontal className="size-4" />
           </Button>
         </DropdownMenuTrigger>
         <DropdownMenuContent>
-          <DropdownMenuItem onSelect={() => setDialog("duplicate")}><Copy className="size-4" /> Nhân bản buổi học</DropdownMenuItem>
-          <DropdownMenuItem className="text-red-600" onSelect={() => setDialog("delete")}><Trash2 className="size-4" /> Xóa buổi học</DropdownMenuItem>
+          <DropdownMenuItem onSelect={() => setDialog("duplicate")}><Copy className="size-4" /> {t("teacher.sessionActions.duplicate")}</DropdownMenuItem>
+          <DropdownMenuItem className="text-red-600" onSelect={() => setDialog("delete")}><Trash2 className="size-4" /> {t("teacher.sessionActions.delete")}</DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>
 
@@ -84,23 +86,23 @@ export function SessionActions({ courseId, sessionId, exerciseCount, onDone }: P
       <AlertDialog open={dialog === "delete"} onOpenChange={(o) => !o && close()}>
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>{hasExercises ? "Chưa thể xóa buổi học" : "Xóa buổi học này?"}</AlertDialogTitle>
+            <AlertDialogTitle>{hasExercises ? t("teacher.sessionActions.cannotDelete") : t("teacher.sessionActions.deleteTitle")}</AlertDialogTitle>
             <AlertDialogDescription>
               {hasExercises
-                ? `Buổi còn ${exerciseCount} bài tập. Hãy xóa hết bài tập trước (bài đã có bài nộp không xóa được).`
-                : "Hành động này không thể hoàn tác."}
+                ? t("teacher.sessionActions.stillHasProblems", { exerciseCount })
+                : t("teacher.sessionActions.irreversible")}
             </AlertDialogDescription>
           </AlertDialogHeader>
           {error && <p className="text-sm text-red-600">{error}</p>}
           <AlertDialogFooter>
-            <AlertDialogCancel disabled={busy}>{hasExercises ? "Đóng" : "Hủy"}</AlertDialogCancel>
+            <AlertDialogCancel disabled={busy}>{hasExercises ? t("action.close") : t("action.cancel")}</AlertDialogCancel>
             {!hasExercises && (
               <AlertDialogAction
                 disabled={busy}
                 className="bg-red-600 text-white hover:bg-red-700"
-                onClick={() => run(async () => { await deleteLesson(courseId, sessionId); return courseId; }, "Xóa buổi học thất bại.")}
+                onClick={() => run(async () => { await deleteLesson(courseId, sessionId); return courseId; }, t("teacher.sessionActions.deleteFailed"))}
               >
-                {busy ? "Đang xóa..." : "Xóa buổi học"}
+                {busy ? t("teacher.courseStudentsTable.removing") : t("teacher.sessionActions.delete")}
               </AlertDialogAction>
             )}
           </AlertDialogFooter>
@@ -111,12 +113,12 @@ export function SessionActions({ courseId, sessionId, exerciseCount, onDone }: P
       <Dialog open={dialog === "duplicate"} onOpenChange={(o) => !o && close()}>
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>Nhân bản buổi học</DialogTitle>
-            <DialogDescription>Sao chép bài tập và testcase. Bài nộp không được sao chép.</DialogDescription>
+            <DialogTitle>{t("teacher.sessionActions.duplicate")}</DialogTitle>
+            <DialogDescription>{t("teacher.sessionActions.duplicateDesc")}</DialogDescription>
           </DialogHeader>
 
           <div className="grid grid-cols-2 gap-4">
-            {([["start", "Ngày mở"], ["end", "Hạn nộp"]] as const).map(([key, label]) => (
+            {([["start", t("teacher.sessionActions.openDate")], ["end", t("teacher.sessionCards.due")]] as const).map(([key, label]) => (
               <div key={key} className="space-y-1.5">
                 <Label htmlFor={`dup-${key}`}>{label}</Label>
                 <Input id={`dup-${key}`} type="date" value={form[key]} onChange={(e) => setForm((f) => ({ ...f, [key]: e.target.value }))} />
@@ -126,14 +128,14 @@ export function SessionActions({ courseId, sessionId, exerciseCount, onDone }: P
           </div>
 
           <div className="space-y-1.5">
-            <Label htmlFor="dup-target">Lớp đích (mã lớp)</Label>
-            <Input id="dup-target" maxLength={50} placeholder={`Để trống = ${courseId}`} value={form.target} onChange={(e) => setForm((f) => ({ ...f, target: e.target.value }))} />
+            <Label htmlFor="dup-target">{t("teacher.sessionActions.targetCourse")}</Label>
+            <Input id="dup-target" maxLength={50} placeholder={t("teacher.sessionActions.targetHint", { courseId })} value={form.target} onChange={(e) => setForm((f) => ({ ...f, target: e.target.value }))} />
           </div>
 
           {(error || (bothDates && dateError)) && <p className="text-sm text-red-600">{error ?? dateError}</p>}
 
           <DialogFooter>
-            <Button variant="outline" disabled={busy} onClick={close}>Hủy</Button>
+            <Button variant="outline" disabled={busy} onClick={close}>{t("action.cancel")}</Button>
             <Button
               disabled={busy || !!dateError}
               onClick={() =>
@@ -141,10 +143,10 @@ export function SessionActions({ courseId, sessionId, exerciseCount, onDone }: P
                   const target = form.target.trim() || null;
                   const course = await duplicateLesson(courseId, sessionId, { new_start_date: form.start, new_end_date: form.end, target_course_id: target });
                   return course.code || target || courseId;
-                }, "Nhân bản thất bại.")
+                }, t("teacher.sessionActions.duplicateFailed"))
               }
             >
-              {busy ? "Đang nhân bản..." : "Nhân bản"}
+              {busy ? t("teacher.sessionActions.duplicating") : t("teacher.sessionActions.duplicateAction")}
             </Button>
           </DialogFooter>
         </DialogContent>

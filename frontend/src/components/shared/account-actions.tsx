@@ -36,6 +36,7 @@ import { Label } from "@/components/ui/label";
 import { ApiError } from "@/lib/api/error";
 import { lockUser, unlockUser, updateUser } from "@/lib/api/endpoints/admin";
 import { Role, type AccountResponse, type UpdateUserRequest } from "@/lib/api/types";
+import { useLocale } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 
 const UTC2_EMAIL_PATTERN = /^[a-zA-Z0-9._%+-]+@st\.utc2\.edu\.vn$/i;
@@ -79,6 +80,7 @@ export function AccountStatusBadge({
   showActive?: boolean;
   className?: string;
 }) {
+  const { t } = useLocale();
   if (isActive === false) {
     return (
       <span
@@ -88,7 +90,7 @@ export function AccountStatusBadge({
         )}
       >
         <Lock className="size-3" aria-hidden="true" />
-        Đã khoá
+        {t("account.locked")}
       </span>
     );
   }
@@ -100,7 +102,7 @@ export function AccountStatusBadge({
         className,
       )}
     >
-      Hoạt động
+      {t("account.active")}
     </span>
   );
 }
@@ -115,8 +117,9 @@ export function AccountLockButton({
   onClick: () => void;
   size?: "sm" | "icon-sm";
 }) {
+  const { t } = useLocale();
   const locked = isAccountLocked(account);
-  const label = locked ? "Mở khoá" : "Khoá";
+  const label = locked ? t("account.unlock") : t("account.lock");
   const Icon = locked ? LockOpen : Lock;
   if (size === "icon-sm") {
     return (
@@ -124,8 +127,8 @@ export function AccountLockButton({
         variant="ghost"
         size="icon-sm"
         onClick={onClick}
-        aria-label={`${label} tài khoản ${account.full_name}`}
-        title={`${label} tài khoản`}
+        aria-label={t("account.lockAria", { action: label, name: account.full_name })}
+        title={t("account.lockTitle", { action: label })}
         className={locked ? "text-emerald-700" : "text-rose-700"}
       >
         <Icon className="size-4" />
@@ -137,7 +140,7 @@ export function AccountLockButton({
       variant="outline"
       size="sm"
       onClick={onClick}
-      aria-label={`${label} tài khoản ${account.full_name}`}
+      aria-label={t("account.lockAria", { action: label, name: account.full_name })}
       className={locked ? "text-emerald-700" : "text-rose-700"}
     >
       <Icon className="size-3.5" />
@@ -161,6 +164,7 @@ export function AccountLockDialog({
   onClose: () => void;
   onChanged: () => void;
 }) {
+  const { t } = useLocale();
   const [submitting, setSubmitting] = useState(false);
   // Giữ tài khoản cuối cùng để nội dung không đổi trong lúc hộp đang đóng (animation).
   const [shown, setShown] = useState<ManagedAccount | null>(account);
@@ -175,15 +179,15 @@ export function AccountLockDialog({
     try {
       if (locked) {
         await unlockUser(account.user_id);
-        toast.success(`Đã mở khoá tài khoản ${account.full_name}`);
+        toast.success(t("account.toastUnlocked", { name: account.full_name }));
       } else {
         await lockUser(account.user_id);
-        toast.success(`Đã khoá tài khoản ${account.full_name}`);
+        toast.success(t("account.toastLocked", { name: account.full_name }));
       }
       onClose();
     } catch (error) {
       sessionEnded = error instanceof ApiError && error.code === "ACCOUNT_LOCKED";
-      toast.error(errorMessage(error, locked ? "Không thể mở khoá tài khoản." : "Không thể khoá tài khoản."));
+      toast.error(errorMessage(error, locked ? t("account.unlockFailed") : t("account.lockFailed")));
       onClose();
     } finally {
       setSubmitting(false);
@@ -200,25 +204,23 @@ export function AccountLockDialog({
     >
       <AlertDialogContent>
         <AlertDialogHeader>
-          <AlertDialogTitle>{locked ? "Mở khoá tài khoản" : "Khoá tài khoản"}</AlertDialogTitle>
+          <AlertDialogTitle>{locked ? t("account.unlockTitle") : t("account.lockDialogTitle")}</AlertDialogTitle>
           <AlertDialogDescription>
             {locked ? (
               <>
-                Mở khoá tài khoản <strong>{target?.full_name}</strong>
-                {target?.student_code ? ` (${target.student_code})` : ""}? Người dùng phải đăng nhập lại
-                từ đầu sau khi được mở khoá.
+                {t("account.unlockQuestionPrefix")} <strong>{target?.full_name}</strong>
+                {target?.student_code ? ` (${target.student_code})` : ""}{t("account.unlockQuestionSuffix")}
               </>
             ) : (
               <>
-                Khoá tài khoản <strong>{target?.full_name}</strong>
-                {target?.student_code ? ` (${target.student_code})` : ""}? Tài khoản sẽ bị đăng xuất khỏi
-                mọi thiết bị và không đăng nhập được cho đến khi được mở khoá.
+                {t("account.lockQuestionPrefix")} <strong>{target?.full_name}</strong>
+                {target?.student_code ? ` (${target.student_code})` : ""}{t("account.lockQuestionSuffix")}
               </>
             )}
           </AlertDialogDescription>
         </AlertDialogHeader>
         <AlertDialogFooter>
-          <AlertDialogCancel disabled={submitting}>Huỷ</AlertDialogCancel>
+          <AlertDialogCancel disabled={submitting}>{t("action.cancel")}</AlertDialogCancel>
           <AlertDialogAction
             disabled={submitting}
             variant={locked ? "default" : "destructive"}
@@ -228,7 +230,7 @@ export function AccountLockDialog({
             }}
           >
             {submitting && <Loader2 className="size-4 animate-spin" />}
-            {submitting ? "Đang xử lý..." : locked ? "Xác nhận mở khoá" : "Xác nhận khoá"}
+            {submitting ? t("action.processing") : locked ? t("account.confirmUnlock") : t("account.confirmLock")}
           </AlertDialogAction>
         </AlertDialogFooter>
       </AlertDialogContent>
@@ -271,6 +273,7 @@ function EditAccountForm({
   onSaved: (updated: AccountResponse) => void;
   onSavingChange: (saving: boolean) => void;
 }) {
+  const { t } = useLocale();
   const isStudent = account.role_id === Role.STUDENT;
   const [form, setForm] = useState({
     full_name: account.full_name,
@@ -298,26 +301,26 @@ function EditAccountForm({
     // UTC2 vẫn sửa được field khác.
     const payload = buildUpdatePayload(account, form);
     if (payload.full_name !== undefined && !payload.full_name)
-      return setError("Họ và tên không được để trống.");
+      return setError(t("account.nameRequired"));
     if (payload.student_code !== undefined && !STUDENT_CODE_PATTERN.test(payload.student_code))
-      return setError("Mã sinh viên phải gồm đúng 10 chữ số.");
-    if (payload.class_id !== undefined && !payload.class_id) return setError("Mã lớp không được trống.");
+      return setError(t("account.studentCodeInvalid"));
+    if (payload.class_id !== undefined && !payload.class_id) return setError(t("account.classRequired"));
     if (payload.email !== undefined && !UTC2_EMAIL_PATTERN.test(payload.email))
-      return setError("Email phải có đuôi @st.utc2.edu.vn.");
+      return setError(t("account.emailDomain"));
 
     if (Object.keys(payload).length === 0) {
-      toast.info("Không có thay đổi nào.");
+      toast.info(t("account.noChanges"));
       onClose();
       return;
     }
     setSaving(true);
     try {
       const updated = await updateUser(account.user_id, payload);
-      toast.success(`Đã cập nhật tài khoản ${updated.full_name}`);
+      toast.success(t("account.toastUpdated", { name: updated.full_name }));
       onSaved(updated);
       onClose();
     } catch (err) {
-      const message = errorMessage(err, "Không thể cập nhật tài khoản.");
+      const message = errorMessage(err, t("account.updateFailed"));
       setError(message);
       toast.error(message);
     } finally {
@@ -328,7 +331,7 @@ function EditAccountForm({
   return (
     <form onSubmit={(event) => void submit(event)} className="grid gap-4" noValidate>
       <div className="grid gap-1.5">
-        <Label htmlFor="edit-account-name">Họ và tên</Label>
+        <Label htmlFor="edit-account-name">{t("account.fullName")}</Label>
         <Input
           id="edit-account-name"
           value={form.full_name}
@@ -340,7 +343,7 @@ function EditAccountForm({
       {isStudent ? (
         <>
           <div className="grid gap-1.5">
-            <Label htmlFor="edit-account-student-code">Mã sinh viên (MSSV)</Label>
+            <Label htmlFor="edit-account-student-code">{t("account.studentCode")}</Label>
             <Input
               id="edit-account-student-code"
               value={form.student_code}
@@ -352,16 +355,16 @@ function EditAccountForm({
               required={Boolean(account.student_code)}
             />
             <p className="text-xs text-muted-foreground">
-              Email tự đổi theo MSSV: {form.student_code.trim() || "<MSSV>"}@st.utc2.edu.vn
+              {t("account.emailFollowsCode", { code: form.student_code.trim() || t("account.studentCodePlaceholder") })}
             </p>
           </div>
           <div className="grid gap-1.5">
-            <Label htmlFor="edit-account-class">Mã lớp hành chính</Label>
+            <Label htmlFor="edit-account-class">{t("account.classCode")}</Label>
             <Input
               id="edit-account-class"
               value={form.class_id}
               onChange={(event) => update("class_id", event.target.value)}
-              placeholder="VD: CQ.64.CNTT"
+              placeholder={t("account.classPlaceholder")}
               disabled={saving}
               required={Boolean(account.class_id)}
             />
@@ -379,7 +382,7 @@ function EditAccountForm({
             disabled={saving}
             required
           />
-          <p className="text-xs text-muted-foreground">Từ lần đăng nhập sau phải dùng email mới.</p>
+          <p className="text-xs text-muted-foreground">{t("account.newEmailNote")}</p>
         </div>
       )}
       {error && (
@@ -389,11 +392,11 @@ function EditAccountForm({
       )}
       <div className="flex justify-end gap-2">
         <Button type="button" variant="outline" onClick={onClose} disabled={saving}>
-          Huỷ
+          {t("action.cancel")}
         </Button>
         <Button type="submit" disabled={saving} className="bg-[#352078] text-white hover:bg-[#29175f]">
           {saving ? <Loader2 className="size-4 animate-spin" /> : <Save className="size-4" />}
-          {saving ? "Đang lưu..." : "Lưu thay đổi"}
+          {saving ? t("action.saving") : t("action.saveChanges")}
         </Button>
       </div>
     </form>
@@ -411,6 +414,7 @@ export function EditAccountDialog({
   onSaved: (updated: AccountResponse) => void;
 }) {
   // Đang lưu thì không cho đóng (Esc/click ngoài), để lỗi trả về còn form mà sửa tiếp.
+  const { t } = useLocale();
   const [saving, setSaving] = useState(false);
   return (
     <Dialog
@@ -421,11 +425,11 @@ export function EditAccountDialog({
     >
       <DialogContent className="sm:max-w-md" showCloseButton={!saving}>
         <DialogHeader>
-          <DialogTitle>Sửa thông tin tài khoản</DialogTitle>
+          <DialogTitle>{t("account.editTitle")}</DialogTitle>
           <DialogDescription>
             {account?.role_id === Role.STUDENT
-              ? "Sinh viên: sửa họ tên, MSSV và lớp hành chính."
-              : "Sửa họ tên và email."}
+              ? t("account.editStudentDesc")
+              : t("account.editOtherDesc")}
           </DialogDescription>
         </DialogHeader>
         {/* key: mở cho tài khoản khác thì form nạp lại từ đầu */}

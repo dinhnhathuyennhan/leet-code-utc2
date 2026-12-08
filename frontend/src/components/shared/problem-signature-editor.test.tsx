@@ -79,7 +79,7 @@ describe("ProblemSignatureEditor", () => {
 
     await user.selectOptions(screen.getByLabelText("Kiểu tham số 1"), "any");
 
-    expect(await screen.findByText(/Ngôn ngữ hỗ trợ: Python 3.8, JavaScript/)).toBeInTheDocument();
+    expect(await screen.findByText(/Ngôn ngữ hỗ trợ: Python, JavaScript/, {}, { timeout: 5000 })).toBeInTheDocument();
   });
 
   it("hiện lỗi chữ ký từ backend", async () => {

@@ -63,7 +63,7 @@ export default function StudentAssignmentDetailPage() {
   const [submittedId, setSubmittedId] = useState<number | null>(null);
   /** Bài đã nạp mã mẫu — dùng để nạp lại code khi đổi bài (tránh setState trong effect). */
   const [loadedProblemId, setLoadedProblemId] = useState<number | null>(null);
-  /** Kết quả lần chạy "Kiểm tra đáp án" gần nhất (null = chưa chạy). */
+  /** Kết quả lần "Chạy thử" gần nhất (null = chưa chạy). */
   const [checkResult, setCheckResult] = useState<RunCodeResponse | null>(null);
 
   const submitMutation = useSubmitAssignment(courseId, lessonId, problemId);
@@ -112,7 +112,7 @@ export default function StudentAssignmentDetailPage() {
   }
 
   /**
-   * "Kiểm tra đáp án": chạy code với testcase MẪU (`POST .../run`).
+   * "Chạy thử": chạy code với testcase MẪU (`POST .../run`).
    * Không tạo bài nộp và không ảnh hưởng điểm — chỉ để sinh viên tự soát.
    */
   function handleCheckAnswer() {
@@ -220,9 +220,13 @@ export default function StudentAssignmentDetailPage() {
         <Stat icon={<FileCode2 />} label={t("student.assignment.stat.language")} value={languageLabel} />
       </div>
 
-      {/* ─── Đề bài + Editor ───────────────────────────────────────────── */}
-      <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(380px,1fr)]">
-        <article className="space-y-5 rounded-2xl border bg-card p-6">
+      {/* ─── Đề bài + Editor: hai khung ngang nhau, cao bằng nhau ─────────
+          Đề dài thì chỉ khung đề cuộn, trang và khung code đứng yên. */}
+      <div className="grid gap-5 lg:h-[calc(100vh-14rem)] lg:min-h-[600px] lg:grid-cols-2">
+        <article
+          aria-label={t("student.assignment.section.statement")}
+          className="max-h-[70vh] min-h-0 space-y-5 overflow-y-auto rounded-2xl border bg-card p-6 lg:max-h-none"
+        >
           <Section title={t("student.assignment.section.statement")}>
             <p className="whitespace-pre-wrap text-sm leading-7">{problem.description}</p>
           </Section>
@@ -259,7 +263,7 @@ export default function StudentAssignmentDetailPage() {
           </Section>
         </article>
 
-        <div className="space-y-3">
+        <div className="h-[560px] min-h-0 lg:h-full">
           <CodeEditor
             value={code}
             onChange={setCode}
@@ -269,45 +273,46 @@ export default function StudentAssignmentDetailPage() {
             supportedLanguages={problem.supported_languages}
             disabled={isGrading || legacy}
           />
-          {legacy && (
-            <p role="alert" className="rounded-lg bg-amber-50 p-3 text-sm text-amber-800 dark:bg-amber-500/10 dark:text-amber-200">
-              {t("student.assignment.legacyProblem")}
-            </p>
-          )}
-
-          <div className="flex flex-wrap items-center justify-end gap-3">
-            {isGrading && (
-              <p className="text-xs text-muted-foreground">
-                {t("student.assignment.gradingWait")}
-              </p>
-            )}
-            {/* "Kiểm tra đáp án": chạy testcase mẫu, không tạo bài nộp. */}
-            <Button
-              size="lg"
-              variant="outline"
-              onClick={handleCheckAnswer}
-              disabled={isGrading || legacy || runMutation.isPending}
-              className="font-semibold"
-            >
-              <PlayCircle className="size-4" />
-              {runMutation.isPending
-                ? t("student.assignment.checking")
-                : t("student.assignment.checkAnswer")}
-            </Button>
-            <Button
-              size="lg"
-              onClick={handleSubmit}
-              disabled={isGrading || legacy}
-              className="bg-[#352078] font-semibold text-white hover:bg-[#2b1a63]"
-            >
-              <Send className="size-4" />
-              {submitMutation.isPending ? t("student.assignment.submitting") : t("student.assignment.submit")}
-            </Button>
-          </div>
         </div>
       </div>
 
-      {/* ─── Kết quả kiểm tra đáp án (chạy testcase mẫu) ───────────────── */}
+      {legacy && (
+        <p role="alert" className="rounded-lg bg-amber-50 p-3 text-sm text-amber-800 dark:bg-amber-500/10 dark:text-amber-200">
+          {t("student.assignment.legacyProblem")}
+        </p>
+      )}
+
+      <div className="flex flex-wrap items-center justify-end gap-3">
+        {isGrading && (
+          <p className="text-xs text-muted-foreground">
+            {t("student.assignment.gradingWait")}
+          </p>
+        )}
+        {/* "Chạy thử": chạy testcase mẫu, không tạo bài nộp. */}
+        <Button
+          size="lg"
+          variant="outline"
+          onClick={handleCheckAnswer}
+          disabled={isGrading || legacy || runMutation.isPending}
+          className="font-semibold"
+        >
+          <PlayCircle className="size-4" />
+          {runMutation.isPending
+            ? t("student.assignment.checking")
+            : t("student.assignment.checkAnswer")}
+        </Button>
+        <Button
+          size="lg"
+          onClick={handleSubmit}
+          disabled={isGrading || legacy}
+          className="bg-[#352078] font-semibold text-white hover:bg-[#2b1a63]"
+        >
+          <Send className="size-4" />
+          {submitMutation.isPending ? t("student.assignment.submitting") : t("student.assignment.submit")}
+        </Button>
+      </div>
+
+      {/* ─── Kết quả chạy thử (testcase mẫu) ───────────────── */}
       {checkResult && (
         <section className="space-y-3">
           <CheckAnswerPanel result={checkResult} />

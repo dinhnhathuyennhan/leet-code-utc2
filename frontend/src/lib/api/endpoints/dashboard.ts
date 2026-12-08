@@ -1,4 +1,5 @@
 import { getCourses } from "@/lib/api/endpoints/courses";
+import { translate } from "@/lib/i18n";
 import { toCourseSummary } from "@/lib/api/transformers/course";
 import axiosInstance from "@/lib/axios";
 import { wrapAxiosError } from "@/lib/api/client";
@@ -14,7 +15,7 @@ export async function getTeacherOverview(): Promise<TeacherOverview> {
   ]);
   return {
     teacher_name: user.full_name,
-    term_label: courses.items[0] ? `Học kỳ ${courses.items[0].semester} (${courses.items[0].academic_year})` : "",
+    term_label: courses.items[0] ? translate("dashboard.termLabel", { semester: courses.items[0].semester, year: courses.items[0].academic_year }) : "",
     stats: { active_courses: courses.items.filter((course) => course.status === "ongoing").length, pending_grading: pending.counts.needs_grading ?? 0 },
     recent_courses: courses.items
       .filter((course) => course.status === "ongoing")

@@ -29,3 +29,4 @@ export {
   useLocale,
   useTranslation,
 } from "./locale-context";
+export { interpolate, translate, translateMaybe, type TranslateParams } from "./translate";

@@ -2,7 +2,7 @@
  * Test trang làm bài của sinh viên: `/student/classes/[id]/assignments/[assignmentId]`.
  *
  * Gọi API thật qua axios + MSW (không mock hook) để kiểm tra cả đường đi:
- * tải đề → soạn code → "Kiểm tra đáp án" (chỉ chạy test mẫu) → nộp bài → poll kết
+ * tải đề → soạn code → "Chạy thử" (chỉ chạy test mẫu) → nộp bài → poll kết
  * quả chấm nền → hiển thị kết quả và nút AI review.
  */
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -132,7 +132,7 @@ function mockApi({
 }
 
 const editor = () => screen.getByLabelText("Mã nguồn bài nộp");
-const checkButton = () => screen.getByRole("button", { name: /Kiểm tra đáp án/ });
+const checkButton = () => screen.getByRole("button", { name: /Chạy thử/ });
 const submitButton = () => screen.getByRole("button", { name: /Nộp bài/ });
 
 async function renderPage() {
@@ -173,11 +173,12 @@ describe("StudentAssignmentDetailPage — đề bài", () => {
     mockApi();
     const user = await renderPage();
 
-    await user.click(screen.getByRole("button", { name: /JavaScript/ }));
+    const select = screen.getByRole("combobox", { name: "Ngôn ngữ lập trình" });
+    await user.selectOptions(select, "javascript");
 
     expect(editor()).toHaveValue(PROBLEM.starter_codes.javascript);
     // Chỉ hiện ngôn ngữ chữ ký của đề hỗ trợ
-    expect(screen.queryByRole("button", { name: /Java 13/ })).not.toBeInTheDocument();
+    expect(Array.from(select.querySelectorAll("option")).map((option) => option.value)).not.toContain("java");
   });
 
   it("đề cũ chưa có chữ ký: báo cần cập nhật và khoá chạy/nộp", async () => {

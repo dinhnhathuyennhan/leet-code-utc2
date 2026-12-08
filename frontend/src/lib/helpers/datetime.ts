@@ -3,6 +3,8 @@
 // timeZone: "Asia/Ho_Chi_Minh" để đảm bảo hiển thị đúng kể cả khi trình duyệt
 // không ở múi giờ Việt Nam (dev dùng UTC, người dùng ở nước ngoài).
 
+import { translate } from "@/lib/i18n";
+
 const VN_TZ = "Asia/Ho_Chi_Minh";
 
 const vnFormatter = new Intl.DateTimeFormat("en-GB", {
@@ -37,6 +39,17 @@ export function formatDeadline(iso: string): string {
   }
 }
 
+/** → "07/09/2026 14:30" (giờ Việt Nam) */
+export function formatDateTime(iso: string): string {
+  if (!iso) return "";
+  try {
+    const p = vnParts(iso);
+    return `${p.day}/${p.month}/${p.year} ${p.hour}:${p.minute}`;
+  } catch {
+    return iso;
+  }
+}
+
 /** → "07/09/2026" */
 export function formatDate(iso: string): string {
   if (!iso) return "";
@@ -56,7 +69,7 @@ export function formatUpdatedAt(iso: string): string {
     const todayInput = toDateInput(new Date());
     const isoInput = toDateInput(iso);
     const time = `${p.hour}:${p.minute}`;
-    return isoInput === todayInput ? `${time} hôm nay` : `${time} ${p.day}/${p.month}`;
+    return isoInput === todayInput ? translate("datetime.today", { time }) : `${time} ${p.day}/${p.month}`;
   } catch {
     return iso;
   }

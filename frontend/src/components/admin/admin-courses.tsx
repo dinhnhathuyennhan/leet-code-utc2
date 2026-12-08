@@ -10,8 +10,10 @@ import { toCourseSummary } from "@/lib/api/transformers/course";
 import { useAdminCourses } from "@/lib/hooks/use-admin";
 import type { CourseView } from "@/lib/types/course";
 import { AdminHeading, AdminLoading, AdminMetric, ADMIN_SELECT } from "./admin-ui";
+import { useLocale } from "@/lib/i18n";
 
 export function AdminCourses() {
+  const { t } = useLocale();
   const query = useAdminCourses();
   const [search, setSearch] = useState("");
   const [term, setTerm] = useState("");
@@ -22,17 +24,17 @@ export function AdminCourses() {
   const visible = courses.filter((course, index) => (!term || records[index].term === term) && `${course.code} ${course.name} ${course.teacher_name}`.toLowerCase().includes(normalized));
 
   return <div className="space-y-6">
-    <AdminHeading title="Lớp học phần" description="Xem toàn bộ lớp học phần, buổi học, sinh viên và bảng điểm. Lớp do giảng viên chủ lớp tạo và quản lý." />
+    <AdminHeading title={t("nav.courses")} description={t("admin.adminCourses.desc")} />
     <div className="grid gap-4 sm:grid-cols-3">
-      <AdminMetric label="Tổng lớp học phần" value={query.data?.length} icon={GraduationCap} />
-      <AdminMetric label="Đang diễn ra" value={query.data ? courses.filter((course) => course.status === "ongoing").length : undefined} icon={CalendarDays} />
-      <AdminMetric label="Buổi học" value={query.data?.reduce((sum, course) => sum + (course.sessions?.length ?? 0), 0)} icon={BookOpen} />
+      <AdminMetric label={t("admin.adminCourses.total")} value={query.data?.length} icon={GraduationCap} />
+      <AdminMetric label={t("status.ongoing")} value={query.data ? courses.filter((course) => course.status === "ongoing").length : undefined} icon={CalendarDays} />
+      <AdminMetric label={t("teacher.tabs.sessions")} value={query.data?.reduce((sum, course) => sum + (course.sessions?.length ?? 0), 0)} icon={BookOpen} />
     </div>
     <section className="flex flex-wrap items-center gap-3 rounded-xl border bg-card p-4">
-      <div className="relative w-full min-w-0 sm:min-w-64 sm:flex-1"><Search className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" /><Input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Tìm mã lớp, tên lớp hoặc người tạo..." aria-label="Tìm lớp học phần" className="w-full pl-9" /></div>
-      <select aria-label="Lọc theo học kỳ" className={`${ADMIN_SELECT} min-w-0 max-w-full flex-1 sm:flex-none`} value={term} onChange={(event) => setTerm(event.target.value)}><option value="">Tất cả học kỳ</option>{[...new Set(records.map((course) => course.term))].map((value) => <option key={value}>{value}</option>)}</select>
-      <div className="flex gap-1" aria-label="Kiểu hiển thị">{(["grid", "list"] as const).map((item) => <Button key={item} variant={view === item ? "secondary" : "ghost"} size="icon" aria-label={item === "grid" ? "Dạng lưới" : "Dạng danh sách"} aria-pressed={view === item} onClick={() => setView(item)}>{item === "grid" ? <LayoutGrid className="size-4" /> : <List className="size-4" />}</Button>)}</div>
+      <div className="relative w-full min-w-0 sm:min-w-64 sm:flex-1"><Search className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" /><Input value={search} onChange={(event) => setSearch(event.target.value)} placeholder={t("admin.adminCourses.searchPlaceholder")} aria-label={t("admin.adminCourses.searchAria")} className="w-full pl-9" /></div>
+      <select aria-label={t("admin.adminCourses.termFilter")} className={`${ADMIN_SELECT} min-w-0 max-w-full flex-1 sm:flex-none`} value={term} onChange={(event) => setTerm(event.target.value)}><option value="">{t("filter.allSemesters")}</option>{[...new Set(records.map((course) => course.term))].map((value) => <option key={value}>{value}</option>)}</select>
+      <div className="flex gap-1" aria-label={t("filter.viewMode")}>{(["grid", "list"] as const).map((item) => <Button key={item} variant={view === item ? "secondary" : "ghost"} size="icon" aria-label={item === "grid" ? t("filter.gridView") : t("filter.listView")} aria-pressed={view === item} onClick={() => setView(item)}>{item === "grid" ? <LayoutGrid className="size-4" /> : <List className="size-4" />}</Button>)}</div>
     </section>
-    {query.isPending ? <AdminLoading /> : query.error ? <ErrorState error={query.error} onRetry={() => void query.refetch()} /> : !visible.length ? <EmptyState icon={GraduationCap} title={records.length ? "Không tìm thấy lớp phù hợp" : "Chưa có lớp học phần"} description={records.length ? "Thử thay đổi từ khoá hoặc bộ lọc." : "Giảng viên chưa tạo lớp học phần nào."} /> : <CourseGrid view={view} courses={visible} hrefFor={(course) => `/admin/courses/${encodeURIComponent(course.code)}`} />}
+    {query.isPending ? <AdminLoading /> : query.error ? <ErrorState error={query.error} onRetry={() => void query.refetch()} /> : !visible.length ? <EmptyState icon={GraduationCap} title={records.length ? t("student.classes.empty.noMatch") : t("admin.adminDashboard.noCourses")} description={records.length ? t("admin.adminCourses.emptyFilteredDesc") : t("admin.adminCourses.emptyDesc")} /> : <CourseGrid view={view} courses={visible} hrefFor={(course) => `/admin/courses/${encodeURIComponent(course.code)}`} />}
   </div>;
 }

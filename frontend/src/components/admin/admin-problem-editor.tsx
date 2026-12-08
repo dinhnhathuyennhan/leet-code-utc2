@@ -16,6 +16,7 @@ import { getErrorMessage } from "@/lib/helpers/error-message";
 import type { AdminProblem, AdminProblemPayload } from "@/lib/types/admin";
 import type { ProblemSignature } from "@/lib/types/problem";
 import { ADMIN_PRIMARY, ADMIN_SELECT } from "./admin-ui";
+import { useLocale } from "@/lib/i18n";
 
 function dateTimeInput(value: string) {
   const parts = new Intl.DateTimeFormat("en-GB", {
@@ -59,6 +60,7 @@ export function AdminProblemEditor({
   defaultStart?: string;
   defaultEnd?: string;
 }) {
+  const { t } = useLocale();
   const [title, setTitle] = useState(problem?.title ?? "");
   const [report, setReport] = useState(problem?.code ?? "");
   const [signature, setSignature] = useState<ProblemSignature>(
@@ -92,11 +94,11 @@ export function AdminProblemEditor({
     event.preventDefault();
     if (busy) return;
     if (!title.trim() || !signature.function_name.trim()) {
-      toast.error("Nhập tên bài và tên hàm.");
+      toast.error(t("admin.adminProblemEditor.nameFnRequired"));
       return;
     }
     if (!start || !end || start >= end) {
-      toast.error("Thời gian mở đề phải trước hạn nộp.");
+      toast.error(t("admin.adminProblemEditor.openBeforeDue"));
       return;
     }
     let testcases: AdminProblemPayload["testcases"];
@@ -105,7 +107,7 @@ export function AdminProblemEditor({
         const input: unknown = JSON.parse(test.input);
         if (!Array.isArray(input))
           throw new Error(
-            `Input test #${index + 1} phải là mảng JSON các đối số.`,
+            t("admin.adminProblemEditor.inputArray", { p0: index + 1 }),
           );
         return {
           input,
@@ -116,7 +118,7 @@ export function AdminProblemEditor({
     } catch (error) {
       toast.error(
         error instanceof SyntaxError
-          ? "Input/output testcase phải là JSON hợp lệ."
+          ? t("admin.adminProblemEditor.invalidJson")
           : getErrorMessage(error),
       );
       return;
@@ -124,19 +126,19 @@ export function AdminProblemEditor({
     const sampleCount = testcases.filter((test) => test.is_sample).length;
     const hiddenCount = testcases.length - sampleCount;
     if (testcases.length < 10) {
-      toast.error("Cần ít nhất 10 testcase tổng cộng.");
+      toast.error(t("admin.adminProblemEditor.minTotal"));
       return;
     }
     if (testcases.length > 50) {
-      toast.error("Chỉ được có tối đa 50 testcase.");
+      toast.error(t("admin.adminProblemEditor.maxTotal"));
       return;
     }
     if (sampleCount < 3) {
-      toast.error("Cần ít nhất 3 testcase mẫu.");
+      toast.error(t("admin.adminProblemEditor.minSamples"));
       return;
     }
     if (hiddenCount < 5) {
-      toast.error("Cần ít nhất 5 hidden testcase.");
+      toast.error(t("admin.adminProblemEditor.minHidden"));
       return;
     }
     markBusy(true);
@@ -165,7 +167,7 @@ export function AdminProblemEditor({
   async function upload(file: File) {
     if (!uploadTestcases || busy) return;
     if (!/\.(json|zip)$/i.test(file.name) || file.size > 5 * 1024 * 1024) {
-      toast.error("Chọn file JSON/ZIP không vượt quá 5 MB.");
+      toast.error(t("admin.adminProblemEditor.fileLimit"));
       return;
     }
     markBusy(true);
@@ -173,12 +175,12 @@ export function AdminProblemEditor({
       const result = await uploadTestcases(file);
       if (result.testcases.length > 50) {
         toast.error(
-          "File có quá 50 testcase. Hãy giảm số lượng trước khi tải lên.",
+          t("admin.adminProblemEditor.tooMany"),
         );
         return;
       }
       setTests(draftTests(result));
-      toast.success(`Đã nhập ${result.testcases.length} testcase.`);
+      toast.success(t("admin.adminProblemEditor.importedCount", { length: result.testcases.length }));
     } catch (error) {
       toast.error(getErrorMessage(error));
     } finally {
@@ -190,7 +192,7 @@ export function AdminProblemEditor({
       <fieldset disabled={busy} className="space-y-5">
         <div className="grid gap-4 sm:grid-cols-2">
           <label className="space-y-2 text-sm font-medium">
-            Tên bài tập
+            {t("teacher.sessionProblemEditor.title")}
             <Input
               value={title}
               onChange={(event) => setTitle(event.target.value)}
@@ -199,7 +201,7 @@ export function AdminProblemEditor({
             />
           </label>
           <label className="space-y-2 text-sm font-medium">
-            Mã bài (tùy chọn)
+            {t("admin.adminProblemEditor.codeOptional")}
             <Input
               value={report}
               onChange={(event) => setReport(event.target.value)}
@@ -207,19 +209,19 @@ export function AdminProblemEditor({
             />
           </label>
           <label className="space-y-2 text-sm font-medium">
-            Mức độ
+            {t("student.assignment.stat.level")}
             <select
               value={level}
               onChange={(event) => setLevel(event.target.value as typeof level)}
               className={`${ADMIN_SELECT} w-full`}
             >
-              <option value="easy">Dễ</option>
-              <option value="medium">Trung bình</option>
-              <option value="hard">Khó</option>
+              <option value="easy">{t("level.easy")}</option>
+              <option value="medium">{t("level.medium")}</option>
+              <option value="hard">{t("level.hard")}</option>
             </select>
           </label>
           <label className="space-y-2 text-sm font-medium">
-            Giới hạn thời gian (giây)
+            {t("teacher.sessionProblemEditor.timeLimitSec")}
             <Input
               type="number"
               min={1}
@@ -230,7 +232,7 @@ export function AdminProblemEditor({
             />
           </label>
           <label className="space-y-2 text-sm font-medium">
-            Mở đề (giờ Việt Nam)
+            {t("admin.adminProblemEditor.openVn")}
             <Input
               type="datetime-local"
               step={1}
@@ -240,7 +242,7 @@ export function AdminProblemEditor({
             />
           </label>
           <label className="space-y-2 text-sm font-medium">
-            Hạn nộp (giờ Việt Nam)
+            {t("admin.adminProblemEditor.dueVn")}
             <Input
               type="datetime-local"
               step={1}
@@ -252,7 +254,7 @@ export function AdminProblemEditor({
           </label>
         </div>
         <label className="block space-y-2 text-sm font-medium">
-          Nội dung đề bài
+          {t("admin.adminProblemEditor.statement")}
           <Textarea
             rows={5}
             value={description}
@@ -261,7 +263,7 @@ export function AdminProblemEditor({
           />
         </label>
         <label className="block space-y-2 text-sm font-medium">
-          Ràng buộc
+          {t("student.assignment.section.constraints")}
           <Textarea
             rows={3}
             value={constraints}
@@ -271,14 +273,14 @@ export function AdminProblemEditor({
         </label>
         <div className="grid gap-4 sm:grid-cols-2">
           <label className="space-y-2 text-sm font-medium">
-            Gợi ý
+            {t("student.assignment.section.hint")}
             <Textarea
               value={hint}
               onChange={(event) => setHint(event.target.value)}
             />
           </label>
           <label className="space-y-2 text-sm font-medium">
-            Độ phức tạp
+            {t("teacher.sessionsProblems.complexity")}
             <Input
               value={complexity}
               onChange={(event) => setComplexity(event.target.value)}
@@ -294,7 +296,7 @@ export function AdminProblemEditor({
         disabled={busy}
         note={
           problem
-            ? "Đổi chữ ký thì testcase đang lưu phải khớp chữ ký mới. Không đổi được khi bài đã có bài nộp."
+            ? t("admin.adminProblemEditor.signatureHelp")
             : undefined
         }
       />
@@ -307,7 +309,7 @@ export function AdminProblemEditor({
                 {uploadTestcases && (
                   <label className="inline-flex cursor-pointer items-center gap-2 rounded-lg border px-3 py-2 text-xs">
                     <Upload className="size-4" />
-                    Nhập JSON/ZIP
+                    {t("admin.adminProblemEditor.importJson")}
                     <input
                       type="file"
                       accept=".json,.zip"
@@ -334,21 +336,21 @@ export function AdminProblemEditor({
                   }
                 >
                   <Plus className="size-4" />
-                  Thêm test
+                  {t("admin.adminProblemEditor.addTest")}
                 </Button>
               </div>
             </div>
             <p className="text-xs text-muted-foreground">
-              Input là mảng JSON đối số theo thứ tự tham số của chữ ký; output
-              là giá trị JSON (hàm void: giá trị tham số đầu tiên sau khi gọi).
-              Cần 10–50 testcase tổng cộng, ít nhất 3 mẫu và 5 hidden.
+              {t("admin.adminProblemEditor.inputHelp")}{" "}
+              {t("admin.adminProblemEditor.outputHelp")}
+              {" "}{t("admin.adminProblemEditor.rules")}
             </p>
             <p
               className={`text-xs font-medium ${tests.length >= 10 && tests.length <= 50 && tests.filter((test) => test.sample).length >= 3 && tests.filter((test) => !test.sample).length >= 5 ? "text-green-700" : "text-amber-700"}`}
             >
-              {tests.length}/10–50 tổng cộng ·{" "}
-              {tests.filter((test) => test.sample).length}/3 mẫu tối thiểu ·{" "}
-              {tests.filter((test) => !test.sample).length}/5 hidden tối thiểu
+              {tests.length}{t("admin.adminProblemEditor.totalSep")}{" "}
+              {tests.filter((test) => test.sample).length}{t("admin.adminProblemEditor.samplesMin")}{" "}
+              {tests.filter((test) => !test.sample).length}{t("admin.adminProblemEditor.hiddenMin")}
             </p>
             {tests.map((test, index) => (
               <div key={index} className="space-y-3 rounded-lg bg-muted/50 p-3">
@@ -369,7 +371,7 @@ export function AdminProblemEditor({
                           )
                         }
                       />
-                      Test mẫu
+                      {t("admin.adminProblemEditor.sampleTest")}
                     </label>
                     <Button
                       type="button"
@@ -379,7 +381,7 @@ export function AdminProblemEditor({
                       onClick={() =>
                         setTests(tests.filter((_, i) => i !== index))
                       }
-                      aria-label={`Xóa test ${index + 1}`}
+                      aria-label={t("admin.adminProblemEditor.removeTest", { p0: index + 1 })}
                     >
                       <Trash2 className="size-4" />
                     </Button>
@@ -387,7 +389,7 @@ export function AdminProblemEditor({
                 </div>
                 <div className="grid gap-3 sm:grid-cols-2">
                   <label className="space-y-1 text-xs font-medium">
-                    Input JSON (đối số hàm)
+                    {t("admin.adminProblemEditor.inputJson")}
                     <Textarea
                       rows={3}
                       value={test.input}
@@ -430,10 +432,10 @@ export function AdminProblemEditor({
         <Button type="submit" disabled={busy} className={ADMIN_PRIMARY}>
           <Save className="size-4" />
           {busy
-            ? "Đang xử lý..."
+            ? t("action.processing")
             : problem
-              ? "Lưu bài tập"
-              : "Tạo bài tập nguồn"}
+              ? t("teacher.sessionProblemEditor.save")
+              : t("admin.adminProblemEditor.create")}
         </Button>
       </div>
     </form>

@@ -18,6 +18,7 @@ import type {
   AdminTestcasePayload,
 } from "@/lib/types/admin";
 import { AdminConfirm, ADMIN_PRIMARY } from "./admin-ui";
+import { useLocale } from "@/lib/i18n";
 
 const asText = (value: unknown) => JSON.stringify(value, null, 2) ?? "null";
 
@@ -32,6 +33,7 @@ function TestcaseForm({
   onClose: () => void;
   onChanged: () => Promise<void>;
 }) {
+  const { t } = useLocale();
   const [input, setInput] = useState(
     testcase ? asText(testcase.input) : "[]",
   );
@@ -48,7 +50,7 @@ function TestcaseForm({
     try {
       const parsedInput: unknown = JSON.parse(input);
       if (!Array.isArray(parsedInput))
-        throw new Error("Input JSON phải là mảng các tham số của hàm.");
+        throw new Error(t("admin.adminProblemTestcases.inputArray"));
       payload = {
         input: parsedInput,
         expected_output: JSON.parse(output) as unknown,
@@ -59,7 +61,7 @@ function TestcaseForm({
     } catch (error) {
       toast.error(
         error instanceof SyntaxError
-          ? "Input và output phải là JSON hợp lệ."
+          ? t("admin.adminProblemTestcases.invalidJson")
           : getErrorMessage(error),
       );
       return;
@@ -69,7 +71,7 @@ function TestcaseForm({
       if (testcase) await updateAdminTestcase(problem.id, testcase.id, payload);
       else await addAdminTestcase(problem.id, payload);
       await onChanged();
-      toast.success(testcase ? "Đã cập nhật testcase." : "Đã thêm testcase.");
+      toast.success(testcase ? t("teacher.testcaseManager.updated") : t("teacher.testcaseManager.added"));
       onClose();
     } catch (error) {
       toast.error(getErrorMessage(error));
@@ -84,12 +86,12 @@ function TestcaseForm({
     >
       <p className="text-xs text-muted-foreground">
         {problem.signature
-          ? `Input là mảng đối số theo chữ ký ${formatSignature(problem.signature)}.`
+          ? t("admin.adminProblemTestcases.inputHelp", { p0: formatSignature(problem.signature) })
           : ""}
       </p>
       <div className="grid gap-4 sm:grid-cols-2">
         <label className="block space-y-2 text-sm font-medium">
-          Input JSON (mảng tham số)
+          {t("admin.adminProblemTestcases.inputLabel")}
           <Textarea
             rows={5}
             className="font-mono text-xs"
@@ -99,7 +101,7 @@ function TestcaseForm({
           />
         </label>
         <label className="block space-y-2 text-sm font-medium">
-          Output JSON mong đợi
+          {t("admin.adminProblemTestcases.outputLabel")}
           <Textarea
             rows={5}
             className="font-mono text-xs"
@@ -116,7 +118,7 @@ function TestcaseForm({
           onChange={(event) => setSample(event.target.checked)}
           disabled={busy}
         />
-        Testcase mẫu (sinh viên có thể xem)
+        {t("admin.adminProblemTestcases.sampleLabel")}
       </label>
       <div className="flex justify-end gap-2">
         <Button
@@ -125,11 +127,11 @@ function TestcaseForm({
           onClick={onClose}
           disabled={busy}
         >
-          Hủy
+          {t("action.cancel")}
         </Button>
         <Button type="submit" disabled={busy} className={ADMIN_PRIMARY}>
           <Save className="size-4" />
-          {busy ? "Đang lưu..." : "Lưu testcase"}
+          {busy ? t("action.saving") : t("teacher.testcaseManager.save")}
         </Button>
       </div>
     </form>
@@ -143,6 +145,7 @@ export function AdminProblemTestcases({
   problem: AdminProblem;
   onChanged: () => Promise<void>;
 }) {
+  const { t } = useLocale();
   const [editing, setEditing] = useState<number | "new" | null>(null);
   // Đề cũ chưa có chữ ký: backend trả 409 cho mọi thao tác testcase, cần import lại.
   const locked = problem.signature === null;
@@ -153,8 +156,8 @@ export function AdminProblemTestcases({
           <h2 className="font-bold">Testcase ({problem.testcases.length})</h2>
           <p className="text-xs text-muted-foreground">
             {locked
-              ? "Đề cũ chưa có chữ ký hàm: cần import lại đề theo định dạng mới để sửa testcase."
-              : "Các thay đổi được lưu ngay. Khi đã có bài nộp, backend sẽ khóa sửa testcase để giữ kết quả chấm cũ."}
+              ? t("admin.adminProblemTestcases.legacy")
+              : t("admin.adminProblemTestcases.savedNow")}
           </p>
         </div>
         <Button
@@ -163,7 +166,7 @@ export function AdminProblemTestcases({
           disabled={locked || editing !== null}
         >
           <Plus className="size-4" />
-          Thêm testcase
+          {t("teacher.sessionProblemEditor.addTestcase")}
         </Button>
       </div>
       {editing === "new" && (
@@ -177,7 +180,7 @@ export function AdminProblemTestcases({
         <div key={testcase.id} className="space-y-3 rounded-xl border p-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <p className="text-sm font-semibold">
-              Test #{index + 1} {testcase.is_sample ? "· Mẫu" : "· Ẩn"}
+              Test #{index + 1} {testcase.is_sample ? t("admin.adminProblemTestcases.sampleSep") : t("admin.adminProblemTestcases.hiddenSep")}
             </p>
             <div className="flex gap-2">
               <Button
@@ -186,19 +189,19 @@ export function AdminProblemTestcases({
                 disabled={locked || editing !== null}
                 onClick={() => setEditing(testcase.id)}
               >
-                Sửa
+                {t("action.edit")}
               </Button>
               <AdminConfirm
-                label="Xóa"
-                title="Xóa testcase?"
-                description="Xóa testcase này phải giữ tối thiểu 10 testcase, 3 mẫu và 5 hidden."
+                label={t("admin.adminProblemBank.delete")}
+                title={t("teacher.testcaseManager.deleteTitle")}
+                description={t("admin.adminProblemTestcases.deleteRule")}
                 disabled={
                   locked || editing !== null || problem.testcases.length <= 10
                 }
                 onConfirm={async () => {
                   await deleteAdminTestcase(problem.id, testcase.id);
                   await onChanged();
-                  toast.success("Đã xóa testcase.");
+                  toast.success(t("teacher.testcaseManager.deleted"));
                 }}
               />
             </div>
@@ -219,7 +222,7 @@ export function AdminProblemTestcases({
                 </pre>
               </div>
               <div>
-                <p className="mb-1 text-muted-foreground">Output mong đợi</p>
+                <p className="mb-1 text-muted-foreground">{t("teacher.teacherBankProblemDetail.expectedOutput")}</p>
                 <pre className="max-h-48 overflow-auto whitespace-pre-wrap rounded bg-muted p-3">
                   {asText(testcase.expected_output)}
                 </pre>

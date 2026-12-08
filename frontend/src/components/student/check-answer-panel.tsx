@@ -7,7 +7,7 @@ import { cn } from "@/lib/utils";
 import type { RunCodeResponse } from "@/lib/api/endpoints/submissions";
 
 /**
- * Kết quả của nút "Kiểm tra đáp án".
+ * Kết quả của nút "Chạy thử".
  *
  * Gọi `POST .../run` — chạy code với testcase MẪU của bài, không tạo bài nộp
  * và không ảnh hưởng điểm. Hiển thị từng testcase: input, output mong đợi,

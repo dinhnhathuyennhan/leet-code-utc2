@@ -4,6 +4,7 @@ import { Gauge, Tags } from "lucide-react";
 
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { useTags } from "@/lib/hooks/use-problems";
+import { useLocale, type TranslationKey } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 
 export type ProblemLevelFilter = "" | "easy" | "medium" | "hard";
@@ -16,37 +17,39 @@ const TRIGGER =
 const CONTENT = "min-w-[200px] rounded-xl p-1.5 shadow-lg";
 const ITEM = "rounded-lg py-2 pr-8 pl-2.5";
 
-const LEVEL_OPTIONS: Array<{ value: Exclude<ProblemLevelFilter, "">; label: string }> = [
-  { value: "easy", label: "Dễ" },
-  { value: "medium", label: "Trung bình" },
-  { value: "hard", label: "Khó" },
+const LEVEL_OPTIONS: Array<{ value: Exclude<ProblemLevelFilter, "">; labelKey: TranslationKey }> = [
+  { value: "easy", labelKey: "level.easy" },
+  { value: "medium", labelKey: "level.medium" },
+  { value: "hard", labelKey: "level.hard" },
 ];
 
 export function ProblemLevelSelect({
   value,
   onChange,
   className,
-  allLabel = "Tất cả mức độ",
+  allLabel,
 }: {
   value: ProblemLevelFilter;
   onChange: (value: ProblemLevelFilter) => void;
   className?: string;
   allLabel?: string;
 }) {
+  const { t } = useLocale();
   const current = LEVEL_OPTIONS.find((option) => option.value === value);
+  const allText = allLabel ?? t("level.allLevels");
   return (
     <Select value={value || ALL} onValueChange={(next) => onChange(next === ALL || !next ? "" : (next as ProblemLevelFilter))}>
-      <SelectTrigger aria-label="Lọc mức độ" className={cn(TRIGGER, className)}>
+      <SelectTrigger aria-label={t("filter.levelAria")} className={cn(TRIGGER, className)}>
         <SelectValue>
           <Gauge className={cn("size-4", current ? "text-indigo-600" : "text-muted-foreground")} />
-          {current?.label ?? allLabel}
+          {current ? t(current.labelKey) : allText}
         </SelectValue>
       </SelectTrigger>
       <SelectContent className={CONTENT}>
-        <SelectItem value={ALL} className={ITEM}>{allLabel}</SelectItem>
+        <SelectItem value={ALL} className={ITEM}>{allText}</SelectItem>
         {LEVEL_OPTIONS.map((option) => (
           <SelectItem key={option.value} value={option.value} className={ITEM}>
-            {option.label}
+            {t(option.labelKey)}
           </SelectItem>
         ))}
       </SelectContent>
@@ -64,21 +67,22 @@ export function ProblemTagSelect({
   onChange: (value: string) => void;
   className?: string;
 }) {
+  const { t, locale } = useLocale();
   const tags = useTags();
   const current = tags.data?.find((tag) => tag.slug === value);
   return (
     <Select value={value || ALL} onValueChange={(next) => onChange(next === ALL || !next ? "" : String(next))}>
-      <SelectTrigger aria-label="Lọc theo tag" className={cn(TRIGGER, className)}>
+      <SelectTrigger aria-label={t("filter.tagAria")} className={cn(TRIGGER, className)}>
         <SelectValue>
           <Tags className={cn("size-4", current ? "text-indigo-600" : "text-muted-foreground")} />
-          {current?.name_vi ?? "Tất cả tag"}
+          {current ? (locale === "en" ? current.name_en : current.name_vi) : t("filter.allTags")}
         </SelectValue>
       </SelectTrigger>
       <SelectContent className={CONTENT}>
-        <SelectItem value={ALL} className={ITEM}>Tất cả tag</SelectItem>
+        <SelectItem value={ALL} className={ITEM}>{t("filter.allTags")}</SelectItem>
         {(tags.data ?? []).map((tag) => (
           <SelectItem key={tag.slug} value={tag.slug} className={ITEM}>
-            {tag.name_vi}
+            {locale === "en" ? tag.name_en : tag.name_vi}
           </SelectItem>
         ))}
       </SelectContent>

@@ -1,5 +1,5 @@
 import type { StudentSubmissionStatus } from "@/lib/types/submission";
-import type { TranslationKey } from "@/lib/i18n";
+import { translate, type TranslationKey } from "@/lib/i18n";
 
 export interface StatusMeta {
   label: string;
@@ -19,55 +19,55 @@ export interface StatusMeta {
  */
 export const SUBMISSION_STATUS: Record<StudentSubmissionStatus, StatusMeta> = {
   accepted: {
-    label: "Đạt",
+    get label() { return translate(this.labelKey); },
     labelKey: "status.accepted",
     className: "bg-emerald-100 text-emerald-800 dark:bg-emerald-500/20 dark:text-emerald-300",
     icon: "check",
   },
   wrong_answer: {
-    label: "Sai kết quả",
+    get label() { return translate(this.labelKey); },
     labelKey: "status.wrongAnswer",
     className: "bg-red-100 text-red-700 dark:bg-red-500/20 dark:text-red-300",
     icon: "x",
   },
   compile_error: {
-    label: "Lỗi biên dịch",
+    get label() { return translate(this.labelKey); },
     labelKey: "status.compileError",
     className: "bg-orange-100 text-orange-800 dark:bg-orange-500/20 dark:text-orange-300",
     icon: "alert",
   },
   runtime_error: {
-    label: "Lỗi khi chạy",
+    get label() { return translate(this.labelKey); },
     labelKey: "status.runtimeError",
     className: "bg-amber-100 text-amber-800 dark:bg-amber-500/20 dark:text-amber-300",
     icon: "bug",
   },
   time_limit_exceeded: {
-    label: "Quá thời gian",
+    get label() { return translate(this.labelKey); },
     labelKey: "status.timeLimitExceeded",
     className: "bg-amber-100 text-amber-800 dark:bg-amber-500/20 dark:text-amber-300",
     icon: "clock",
   },
   internal_error: {
-    label: "Lỗi hệ thống",
+    get label() { return translate(this.labelKey); },
     labelKey: "status.internalError",
     className: "bg-slate-100 text-slate-700 dark:bg-slate-500/20 dark:text-slate-300",
     icon: "alert",
   },
   error: {
-    label: "Lỗi",
+    get label() { return translate(this.labelKey); },
     labelKey: "status.error",
     className: "bg-slate-100 text-slate-700 dark:bg-slate-500/20 dark:text-slate-300",
     icon: "alert",
   },
   pending: {
-    label: "Đang chờ chấm",
+    get label() { return translate(this.labelKey); },
     labelKey: "status.pending",
     className: "bg-sky-100 text-sky-800 dark:bg-sky-500/20 dark:text-sky-300",
     icon: "loader",
   },
   processing: {
-    label: "Đang chấm",
+    get label() { return translate(this.labelKey); },
     labelKey: "status.processing",
     className: "bg-sky-100 text-sky-800 dark:bg-sky-500/20 dark:text-sky-300",
     icon: "loader",
@@ -75,7 +75,7 @@ export const SUBMISSION_STATUS: Record<StudentSubmissionStatus, StatusMeta> = {
 };
 
 const FALLBACK: StatusMeta = {
-  label: "Không rõ",
+  get label() { return translate(this.labelKey); },
   labelKey: "status.unknown",
   className: "bg-slate-100 text-slate-700 dark:bg-slate-500/20 dark:text-slate-300",
   icon: "alert",
@@ -84,7 +84,9 @@ const FALLBACK: StatusMeta = {
 /** Lấy metadata của một status, có fallback cho status lạ (dữ liệu cũ). */
 export function submissionStatusMeta(status: string): StatusMeta {
   return SUBMISSION_STATUS[status as StudentSubmissionStatus] ?? {
-    ...FALLBACK,
+    labelKey: FALLBACK.labelKey,
+    className: FALLBACK.className,
+    icon: FALLBACK.icon,
     label: status || FALLBACK.label,
   };
 }
@@ -101,9 +103,9 @@ export function testcaseVerdict(status: string | null | undefined): {
   label: string;
   tone: TestcaseVerdictTone;
 } {
-  if (!status) return { label: "Chưa có kết quả", tone: "unknown" };
-  if (status === "accepted") return { label: "Đúng", tone: "pass" };
-  if (status === "skipped") return { label: "Bỏ qua", tone: "skip" };
+  if (!status) return { label: translate("verdict.none"), tone: "unknown" };
+  if (status === "accepted") return { label: translate("verdict.pass"), tone: "pass" };
+  if (status === "skipped") return { label: translate("verdict.skipped"), tone: "skip" };
   return { label: submissionStatusMeta(status).label, tone: "fail" };
 }
 

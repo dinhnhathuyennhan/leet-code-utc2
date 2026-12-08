@@ -1,3 +1,5 @@
+import { translate } from "@/lib/i18n";
+
 export type DraftTestcase = { id: number; input: string; expected_output: string; is_sample: boolean; inputValue?: unknown[]; outputValue?: unknown };
 
 export type TestcaseValidationErrors = Record<number, { input?: string; output?: string }>;
@@ -27,7 +29,7 @@ function parseToken(value: string): unknown {
 /** Cho phép nhập thân thiện: `2, 7, 11, 15`, `2\n7`, `2` hoặc JSON array. */
 export function parseInputText(raw: string): unknown[] {
   const value = raw.trim();
-  if (!value) throw new Error("Input testcase không được để trống.");
+  if (!value) throw new Error(translate("testcase.inputEmpty"));
   try {
     const parsed = JSON.parse(value) as unknown;
     return Array.isArray(parsed) ? parsed : [parsed];
@@ -40,7 +42,7 @@ export function parseInputText(raw: string): unknown[] {
 
 export function parseOutputText(raw: string): unknown {
   const value = raw.trim();
-  if (!value) throw new Error("Output testcase không được để trống.");
+  if (!value) throw new Error(translate("testcase.outputEmpty"));
   return parseToken(value);
 }
 
@@ -51,32 +53,32 @@ export function parseDraftTestcases(items: DraftTestcase[]) {
     const fieldErrors: { input?: string; output?: string } = {};
     let input: unknown;
     let output: unknown;
-    try { input = parseInputText(item.input); } catch (error) { fieldErrors.input = error instanceof Error ? error.message : "Input testcase không hợp lệ."; }
-    try { output = parseOutputText(item.expected_output); } catch (error) { fieldErrors.output = error instanceof Error ? error.message : "Output testcase không hợp lệ."; }
+    try { input = parseInputText(item.input); } catch (error) { fieldErrors.input = error instanceof Error ? error.message : translate("testcase.inputInvalid"); }
+    try { output = parseOutputText(item.expected_output); } catch (error) { fieldErrors.output = error instanceof Error ? error.message : translate("testcase.outputInvalid"); }
     if (Object.keys(fieldErrors).length) errors[index] = fieldErrors;
     else parsed.push({ input: (item.inputValue ?? input) as unknown[], expected_output: item.outputValue ?? output, is_sample: item.is_sample });
   });
-  if (!items.length) errors[0] = { input: "Bài tập phải có ít nhất một testcase." };
+  if (!items.length) errors[0] = { input: translate("testcase.atLeastOne") };
   return { parsed, errors };
 }
 
 function asImportedItems(payload: unknown): unknown[] {
   if (Array.isArray(payload)) return payload;
   if (payload && typeof payload === "object" && Array.isArray((payload as { testcases?: unknown }).testcases)) return (payload as { testcases: unknown[] }).testcases;
-  throw new Error("File phải chứa một mảng testcase hoặc object có thuộc tính testcases.");
+  throw new Error(translate("testcase.fileShape"));
 }
 
 export function normalizeImportedTestcases(payload: unknown): { items: DraftTestcase[]; errors: string[] } {
   const errors: string[] = [];
   let values: unknown[];
-  try { values = asImportedItems(payload); } catch (error) { return { items: [], errors: [error instanceof Error ? error.message : "Payload testcase không hợp lệ."] }; }
-  if (!values.length) return { items: [], errors: ["File phải chứa ít nhất một testcase."] };
+  try { values = asImportedItems(payload); } catch (error) { return { items: [], errors: [error instanceof Error ? error.message : translate("testcase.payloadInvalid")] }; }
+  if (!values.length) return { items: [], errors: [translate("testcase.fileEmpty")] };
   const items = values.map((raw, index) => {
     const value = raw as { input?: unknown; expected_output?: unknown; is_sample?: unknown };
-    if (!raw || typeof raw !== "object") { errors.push(`Dòng ${index + 1}: testcase phải là object.`); return { id: -Date.now() - index, input: "", expected_output: "", is_sample: false }; }
-    if (value.input === undefined) errors.push(`Dòng ${index + 1}, field input: không được thiếu.`);
-    if (value.expected_output === undefined) errors.push(`Dòng ${index + 1}, field expected_output: không được thiếu.`);
-    if (value.is_sample !== undefined && typeof value.is_sample !== "boolean") errors.push(`Dòng ${index + 1}, field is_sample: phải là boolean.`);
+    if (!raw || typeof raw !== "object") { errors.push(translate("testcase.rowNotObject", { row: index + 1 })); return { id: -Date.now() - index, input: "", expected_output: "", is_sample: false }; }
+    if (value.input === undefined) errors.push(translate("testcase.rowMissing", { row: index + 1, field: "input" }));
+    if (value.expected_output === undefined) errors.push(translate("testcase.rowMissing", { row: index + 1, field: "expected_output" }));
+    if (value.is_sample !== undefined && typeof value.is_sample !== "boolean") errors.push(translate("testcase.rowNotBoolean", { row: index + 1, field: "is_sample" }));
     // Giữ nguyên chuỗi legacy (`1 2`, `hello`, ...) trên giao diện; chỉ chuẩn hóa
     // thành mảng ở bước tạo request gửi tới API hiện tại.
     const inputText = displayInput(value.input);
@@ -96,28 +98,28 @@ async function unzipJson(file: File): Promise<string> {
     const extraSize = view.getUint16(offset + 28, true);
     const name = new TextDecoder().decode(bytes.slice(offset + 30, offset + 30 + nameSize));
     const start = offset + 30 + nameSize + extraSize;
-    if (compressedSize > 20 * 1024 * 1024) throw new Error("File ZIP quá lớn.");
+    if (compressedSize > 20 * 1024 * 1024) throw new Error(translate("testcase.zipTooLarge"));
     if (name.toLowerCase().endsWith(".json")) {
       const data = bytes.slice(start, start + compressedSize);
       let output: ArrayBuffer;
       if (method === 0) output = data.buffer.slice(data.byteOffset, data.byteOffset + data.byteLength);
       else if (method === 8) output = await new Response(new Blob([data]).stream().pipeThrough(new DecompressionStream("deflate-raw"))).arrayBuffer();
-      else throw new Error("ZIP dùng kiểu nén không được hỗ trợ.");
-      if (output.byteLength > 20 * 1024 * 1024) throw new Error("Payload JSON trong ZIP quá lớn.");
+      else throw new Error(translate("testcase.zipUnsupported"));
+      if (output.byteLength > 20 * 1024 * 1024) throw new Error(translate("testcase.zipJsonTooLarge"));
       return new TextDecoder().decode(output);
     }
     offset = start + compressedSize;
   }
-  throw new Error("ZIP không chứa file JSON testcase.");
+  throw new Error(translate("testcase.zipNoJson"));
 }
 
 export async function readTestcaseFile(file: File): Promise<{ items: DraftTestcase[]; errors: string[]; raw: unknown[] }> {
   const name = file.name.toLowerCase();
-  if (!name.endsWith(".json") && !name.endsWith(".zip")) return { items: [], errors: ["Đuôi file không hợp lệ. Chỉ chấp nhận file .json hoặc .zip."], raw: [] };
+  if (!name.endsWith(".json") && !name.endsWith(".zip")) return { items: [], errors: [translate("testcase.badExtension")], raw: [] };
   try {
     const text = name.endsWith(".zip") ? await unzipJson(file) : await file.text();
     const payload = JSON.parse(text) as unknown;
     const normalized = normalizeImportedTestcases(payload);
     return { ...normalized, raw: normalized.items.map((item) => ({ input: item.inputValue ?? parseInputText(item.input), expected_output: item.outputValue ?? parseOutputText(item.expected_output), is_sample: item.is_sample })) };
-  } catch (error) { return { items: [], errors: [error instanceof Error ? error.message : "Không đọc được file testcase."], raw: [] }; }
+  } catch (error) { return { items: [], errors: [error instanceof Error ? error.message : translate("testcase.readFailed")], raw: [] }; }
 }

@@ -1,4 +1,8 @@
+"use client";
+
 import Image from "next/image";
+
+import { useLocale } from "@/lib/i18n";
 
 /** 5 ngôn ngữ hệ thống hỗ trợ chấm bài. Icon đặt trong `public/images/lang/`. */
 const LANGUAGES = [
@@ -10,12 +14,13 @@ const LANGUAGES = [
 ] as const;
 
 export function LanguageStrip({...props}) {
+  const { t } = useLocale();
   return (
     <div className="space-y-4 max-[700px]:space-y-2">
       <div className={`${props.hiddenText ? 'hidden' : ''} flex items-center gap-3`}>
         <span className="h-px flex-1 bg-[#94A3B8]" />
         <span className="text-[12px] font-medium uppercase tracking-widest text-slate-400">
-          Với các ngôn ngữ
+          {t("auth.languages")}
         </span>
         <span className="h-px flex-1 bg-[#94A3B8]" />
       </div>

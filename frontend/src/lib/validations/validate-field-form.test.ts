@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { translateMaybe } from "@/lib/i18n";
 import { changePasswordSchema, containsPersonalInfo } from "./validate-field-form";
 
 function parse(newPassword: string) {
@@ -24,7 +25,8 @@ describe("changePasswordSchema", () => {
   ])("từ chối %s", (pw, message) => {
     const result = parse(pw);
     expect(result.success).toBe(false);
-    expect(result.error?.issues.map((i) => i.message)).toContain(message);
+    // Schema trả key i18n; form dịch bằng translateMaybe (test chạy tiếng Việt).
+    expect(result.error?.issues.map((i) => translateMaybe(i.message))).toContain(message);
   });
 });
 

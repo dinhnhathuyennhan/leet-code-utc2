@@ -17,9 +17,11 @@ import {
   ProblemTagSelect,
   type ProblemLevelFilter,
 } from "@/components/shared/problem-filter-selects";
-import { ProblemLanguageBadges, ProblemTagBadges } from "@/components/shared/problem-tags";
+import { ProblemReimportBadge, ProblemTagBadges } from "@/components/shared/problem-tags";
+import { useLocale } from "@/lib/i18n";
 
 export function ProblemBankPage() {
+  const { t } = useLocale();
   const [query, setQuery] = useState("");
   const [level, setLevel] = useState<ProblemLevelFilter>("");
   const [tag, setTag] = useState("");
@@ -65,12 +67,11 @@ export function ProblemBankPage() {
       <header className="flex flex-wrap items-center justify-between gap-3 border-b bg-card px-4 py-3 sm:px-6">
         <div>
           <h1 className="text-xl font-bold text-[#2f226b] sm:text-2xl">
-            Ngân hàng bài
+            {t("teacher.problemBankPage.title")}
           </h1>
           <p className="text-sm text-muted-foreground">
-            Bài dùng chung do Admin quản lý và bài thuộc các khóa học của bạn.
-            Để thêm bài, vào buổi học và chọn &ldquo;Thêm bài tập mới&rdquo;
-            hoặc &ldquo;Thêm từ ngân hàng&rdquo;.
+            {t("teacher.problemBankPage.desc")}
+            {" "}{t("teacher.problemBankPage.addHint")}
           </p>
         </div>
       </header>
@@ -84,7 +85,7 @@ export function ProblemBankPage() {
               setPage(1);
             }}
             className="h-9 pl-9"
-            placeholder="Tìm mã hoặc tên bài..."
+            placeholder={t("teacher.problemBankPage.searchPlaceholder")}
           />
         </div>
         <ProblemLevelSelect
@@ -126,13 +127,13 @@ export function ProblemBankPage() {
             ))}
             {!items.length && (
               <div className="col-span-full rounded-xl bg-card p-10 text-center text-sm text-muted-foreground">
-                Không tìm thấy bài phù hợp.
+                {t("teacher.problemBankPage.empty")}
               </div>
             )}
           </div>
           <footer className="flex flex-wrap items-center justify-between gap-3 border-t px-4 py-4 text-sm text-muted-foreground">
             <span>
-              {total} bài · Trang {page}/{totalPages}
+              {total} {t("teacher.problemBankPage.countPage")} {page}/{totalPages}
             </span>
             <div className="flex gap-2">
               <Button
@@ -141,7 +142,7 @@ export function ProblemBankPage() {
                 disabled={page <= 1}
                 onClick={() => setPage((current) => current - 1)}
               >
-                Trang trước
+                {t("teacher.problemBankPage.prevPage")}
               </Button>
               <Button
                 variant="outline"
@@ -164,12 +165,13 @@ function ProblemCard({
 }: {
   problem: ProblemListItem;
 }) {
+  const { t } = useLocale();
   const level =
     problem.level === "easy"
-      ? "Dễ"
+      ? t("level.easy")
       : problem.level === "hard"
-        ? "Khó"
-        : "Trung bình";
+        ? t("level.hard")
+        : t("level.medium");
   return (
     <article
       className="min-w-0 space-y-3 rounded-xl border bg-card p-5 text-left shadow-sm transition hover:-translate-y-0.5 hover:border-indigo-300 hover:shadow-md"
@@ -193,16 +195,16 @@ function ProblemCard({
       <div className="flex min-w-0 flex-wrap items-center justify-between gap-2 text-sm text-muted-foreground">
         <span className="shrink-0">{problem.total_number_testcase} testcase</span>
         <span className="min-w-0 break-words text-right">
-          {problem.lesson_id === null ? "Ngân hàng chung" : "Đã gắn lớp"}
+          {problem.lesson_id === null ? t("teacher.problemBankPage.shared") : t("teacher.problemBankPage.attached")}
         </span>
       </div>
-      <ProblemLanguageBadges languages={problem.supported_languages} />
+      <ProblemReimportBadge supportedLanguages={problem.supported_languages} />
       <ProblemTagBadges tags={problem.tags} />
       <Link
         href={`/teacher/problem-bank/${problem.id}`}
-        className="mt-3 inline-flex text-sm font-semibold text-indigo-700 hover:underline"
+        className="mt-3 flex w-fit text-sm font-semibold text-indigo-700 hover:underline"
       >
-        Xem chi tiết
+        {t("teacher.exerciseList.viewDetail")}
       </Link>
     </article>
   );

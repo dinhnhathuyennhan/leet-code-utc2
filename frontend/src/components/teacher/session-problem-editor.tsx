@@ -28,6 +28,7 @@ import { ProblemTagPicker } from "@/components/shared/problem-tags";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
+import { useLocale } from "@/lib/i18n";
 
 /** Đề cũ chưa có chữ ký: bắt đầu từ chữ ký trống, giáo viên điền để chuyển sang định dạng mới. */
 const EMPTY_SIGNATURE: ProblemSignature = { function_name: "", params: [], return_type: "int" };
@@ -84,6 +85,7 @@ export function SessionProblemEditor({
   lessonStartDate,
   lessonEndDate,
 }: Props) {
+  const { t } = useLocale();
   const [draft, setDraft] = useState<Draft>(() => toDraft(exercise));
   const [saving, setSaving] = useState(false);
   const [readingFile, setReadingFile] = useState(false);
@@ -141,7 +143,7 @@ export function SessionProblemEditor({
   function addTestcase() {
     if (hasSubmissions) return;
     if (draft.testcases.length >= 50) {
-      toast.error("Problem chỉ được có tối đa 50 testcase.");
+      toast.error(t("teacher.sessionProblemEditor.maxTestcases"));
       return;
     }
     setDraft((current) => ({
@@ -156,7 +158,7 @@ export function SessionProblemEditor({
   function removeTestcase(index: number) {
     if (hasSubmissions) return;
     if (draft.testcases.length <= 10) {
-      toast.error("Problem cần giữ ít nhất 10 testcase.");
+      toast.error(t("teacher.sessionProblemEditor.minTestcases"));
       return;
     }
     setDraft((current) =>
@@ -181,7 +183,7 @@ export function SessionProblemEditor({
       setTestcaseErrors({
         0: {
           input:
-            "Không thể để bài tập không có testcase. Hãy nhập lại testcase hoặc thêm testcase mới.",
+            t("teacher.sessionProblemEditor.noTestcases"),
         },
       });
   }
@@ -213,7 +215,7 @@ export function SessionProblemEditor({
   async function save() {
     const nextErrors: string[] = [];
     if (!draft.title.trim())
-      nextErrors.push("Tên bài tập không được để trống.");
+      nextErrors.push(t("teacher.sessionProblemEditor.titleRequired"));
     let testcases: ProblemUpdateRequest["testcases"];
     if (gradingEditable) {
       const sampleCount = draft.testcases.filter(
@@ -221,17 +223,17 @@ export function SessionProblemEditor({
       ).length;
       const hiddenCount = draft.testcases.length - sampleCount;
       if (draft.testcases.length < 10 || draft.testcases.length > 50)
-        nextErrors.push("Problem cần có từ 10 đến 50 testcase.");
+        nextErrors.push(t("teacher.sessionProblemEditor.testcaseRange"));
       if (sampleCount < 3)
-        nextErrors.push("Problem cần ít nhất 3 testcase mẫu.");
+        nextErrors.push(t("teacher.sessionProblemEditor.minSamples"));
       if (hiddenCount < 5)
-        nextErrors.push("Problem cần ít nhất 5 testcase ẩn.");
+        nextErrors.push(t("teacher.sessionProblemEditor.minHidden"));
       // Testcase luôn là JSON: mảng đối số theo thứ tự tham số của chữ ký.
       const validation = parseDraftTestcases(draft.testcases);
       setTestcaseErrors(validation.errors);
       if (Object.keys(validation.errors).length) {
         setErrors([
-          "Vui lòng sửa các testcase đang báo lỗi trước khi lưu bài tập.",
+          t("teacher.sessionProblemEditor.fixErrors"),
         ]);
         focusFirstTestcaseError(validation.errors);
         return;
@@ -284,10 +286,10 @@ export function SessionProblemEditor({
         testcases: updated.testcases,
       });
       setImportPreview(null);
-      toast.success("Đã lưu nội dung bài tập.");
+      toast.success(t("teacher.sessionProblemEditor.saved"));
     } catch (error) {
       toast.error(
-        error instanceof Error ? error.message : "Không thể lưu bài tập.",
+        error instanceof Error ? error.message : t("teacher.sessionProblemEditor.saveFailed"),
       );
     } finally {
       setSaving(false);
@@ -296,7 +298,7 @@ export function SessionProblemEditor({
 
   async function importTestcases(file: File) {
     if (hasSubmissions) {
-      toast.error("Bài đã có bài nộp nên không thể nhập hoặc sửa testcase.");
+      toast.error(t("teacher.sessionProblemEditor.lockedTestcases"));
       return;
     }
     setReadingFile(true);
@@ -316,7 +318,7 @@ export function SessionProblemEditor({
         result.raw,
       );
       const remoteErrors = remote.errors.map(
-        (item) => `Dòng ${item.index}, field testcase: ${item.message}`,
+        (item) => t("teacher.sessionProblemEditor.rowError", { index: item.index, message: item.message }),
       );
       const preview = {
         items: result.items,
@@ -328,7 +330,7 @@ export function SessionProblemEditor({
         setDraft((current) => ({ ...current, testcases: result.items }));
         setTestcaseErrors({});
         toast.success(
-          "Đã nạp testcase vào bản nháp. Hãy bấm Lưu bài tập để cập nhật database.",
+          t("teacher.sessionProblemEditor.draftLoaded"),
         );
       }
     } catch (error) {
@@ -337,7 +339,7 @@ export function SessionProblemEditor({
         errors: [
           error instanceof Error
             ? error.message
-            : "Không thể kiểm tra file testcase.",
+            : t("teacher.sessionProblemEditor.checkFailed"),
         ],
         warnings: [],
       });
@@ -349,7 +351,7 @@ export function SessionProblemEditor({
   async function exportTestcases(format: "json" | "zip") {
     if (
       !window.confirm(
-        "File export bao gồm cả testcase ẩn. Hãy chắc chắn bạn không chia sẻ file này cho người không có quyền.",
+        t("teacher.sessionProblemEditor.exportWarning"),
       )
     )
       return;
@@ -366,7 +368,7 @@ export function SessionProblemEditor({
       URL.revokeObjectURL(url);
     } catch (error) {
       toast.error(
-        error instanceof Error ? error.message : "Không thể tải testcase.",
+        error instanceof Error ? error.message : t("teacher.sessionProblemEditor.downloadFailed"),
       );
     }
   }
@@ -374,17 +376,17 @@ export function SessionProblemEditor({
   async function removeProblem() {
     if (
       !window.confirm(
-        "Xóa bài tập này khỏi buổi học? Chỉ bài chưa có bài nộp mới được xóa.",
+        t("teacher.sessionProblemEditor.deleteConfirm"),
       )
     )
       return;
     try {
       await deleteProblem(courseId, sessionId, exercise.id);
       onDeleted();
-      toast.success("Đã xóa bài tập.");
+      toast.success(t("teacher.sessionProblemEditor.deleted"));
     } catch (error) {
       toast.error(
-        error instanceof Error ? error.message : "Không thể xóa bài tập.",
+        error instanceof Error ? error.message : t("teacher.sessionProblemEditor.deleteFailed"),
       );
     }
   }
@@ -394,10 +396,10 @@ export function SessionProblemEditor({
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="min-w-0">
           <h2 className="font-bold text-[#2f226b]">
-            SOẠN THẢO BÀI {exercise.order}
+            {t("teacher.sessionProblemEditor.heading")} {exercise.order}
           </h2>
           <p className="text-xs text-muted-foreground">
-            Chỉnh nội dung theo dữ liệu bài tập đang chọn.
+            {t("teacher.sessionProblemEditor.headingDesc")}
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
@@ -406,14 +408,14 @@ export function SessionProblemEditor({
             onClick={() => void removeProblem()}
             className="text-red-600"
           >
-            <Trash2 className="size-4" /> Xóa bài
+            <Trash2 className="size-4" /> {t("teacher.sessionProblemEditor.delete")}
           </Button>
           <Button
             onClick={() => void save()}
             disabled={saving}
             className="bg-[#2f226b] text-white"
           >
-            <Save className="size-4" /> {saving ? "Đang lưu..." : "Lưu bài tập"}
+            <Save className="size-4" /> {saving ? t("action.saving") : t("teacher.sessionProblemEditor.save")}
           </Button>
         </div>
       </div>
@@ -428,7 +430,7 @@ export function SessionProblemEditor({
         </div>
       )}
       <label className="block space-y-1 text-xs font-semibold">
-        Tên bài tập
+        {t("teacher.sessionProblemEditor.title")}
         <Input
           value={draft.title}
           onChange={(event) => setField("title", event.target.value)}
@@ -437,7 +439,7 @@ export function SessionProblemEditor({
       </label>
       <div className="grid gap-3 sm:grid-cols-3">
         <label className="space-y-1 text-xs font-semibold">
-          Mức độ
+          {t("student.assignment.stat.level")}
           <select
             value={draft.level}
             onChange={(event) =>
@@ -445,13 +447,13 @@ export function SessionProblemEditor({
             }
             className="mt-1 h-9 w-full rounded-lg border bg-indigo-50/70 px-2 text-sm"
           >
-            <option value="easy">Dễ</option>
-            <option value="medium">Trung bình</option>
-            <option value="hard">Khó</option>
+            <option value="easy">{t("level.easy")}</option>
+            <option value="medium">{t("level.medium")}</option>
+            <option value="hard">{t("level.hard")}</option>
           </select>
         </label>
         <label className="space-y-1 text-xs font-semibold">
-          Giới hạn thời gian (giây)
+          {t("teacher.sessionProblemEditor.timeLimitSec")}
           <Input
             disabled={hasSubmissions}
             type="number"
@@ -463,18 +465,18 @@ export function SessionProblemEditor({
           />
         </label>
         <div className="space-y-1 text-xs font-semibold">
-          <span>Điểm tối đa</span>
+          <span>{t("teacher.sessionProblemEditor.maxScore")}</span>
           <div className="flex h-9 items-center rounded-lg bg-indigo-50/70 px-3 text-sm text-muted-foreground">
             Theo testcase
           </div>
         </div>
       </div>
       <div className="rounded-lg bg-indigo-50/70 px-3 py-2 text-xs">
-        <span className="font-semibold">Lịch theo buổi học: </span>
+        <span className="font-semibold">{t("teacher.sessionProblemEditor.scheduleBySession")} </span>
         {formatDate(lessonStartDate)} – {formatDate(lessonEndDate)}
       </div>
       <label className="block space-y-1 text-xs font-semibold">
-        Mô tả bài
+        {t("teacher.sessionProblemEditor.description")}
         <Textarea
           value={draft.description}
           onChange={(event) => setField("description", event.target.value)}
@@ -483,7 +485,7 @@ export function SessionProblemEditor({
       </label>
       <div className="grid gap-3 md:grid-cols-3">
         <label className="space-y-1 text-xs font-semibold">
-          Ràng buộc
+          {t("student.assignment.section.constraints")}
           <textarea
             value={draft.constraints}
             onChange={(event) => setField("constraints", event.target.value)}
@@ -491,7 +493,7 @@ export function SessionProblemEditor({
           />
         </label>
         <label className="space-y-1 text-xs font-semibold">
-          Gợi ý thuật toán
+          {t("teacher.sessionProblemEditor.hint")}
           <textarea
             value={draft.hint}
             onChange={(event) => setField("hint", event.target.value)}
@@ -499,7 +501,7 @@ export function SessionProblemEditor({
           />
         </label>
         <label className="space-y-1 text-xs font-semibold">
-          Độ phức tạp
+          {t("teacher.sessionsProblems.complexity")}
           <textarea
             value={draft.complexity}
             onChange={(event) => setField("complexity", event.target.value)}
@@ -513,9 +515,9 @@ export function SessionProblemEditor({
       />
       {legacy && (
         <p className="rounded-lg bg-amber-50 p-3 text-xs text-amber-800">
-          Đề cũ chưa có chữ ký hàm nên sinh viên chưa chạy/nộp được. Điền chữ ký
-          bên dưới và thay bộ testcase bằng testcase JSON theo chữ ký rồi bấm Lưu
-          để chuyển sang định dạng mới; để trống tên hàm thì chỉ lưu nội dung đề.
+          {t("teacher.sessionProblemEditor.legacy1")}
+          {" "}{t("teacher.sessionProblemEditor.legacy2")}
+          {" "}{t("teacher.sessionProblemEditor.legacy3")}
         </p>
       )}
       <ProblemSignatureEditor
@@ -524,29 +526,29 @@ export function SessionProblemEditor({
         disabled={hasSubmissions}
         note={
           hasSubmissions
-            ? "Bài đã có bài nộp nên không đổi được chữ ký."
-            : "Một chữ ký dùng chung cho mọi ngôn ngữ; mã khởi tạo được sinh tự động. Đổi chữ ký thì testcase phải khớp chữ ký mới."
+            ? t("teacher.sessionProblemEditor.signatureLocked")
+            : t("teacher.sessionProblemEditor.signatureHelp")
         }
       />
       {hasSubmissions && (
         <p className="rounded-lg bg-amber-50 p-3 text-xs text-amber-800">
-          Bài đã có bài nộp: không thể thêm, sửa, xóa hoặc đánh dấu mẫu
-          testcase; cũng không thể sửa chữ ký hàm hay giới hạn chấm.
+          {t("teacher.sessionProblemEditor.lockedNote")}
+          {" "}{t("teacher.sessionProblemEditor.lockedNote2")}
         </p>
       )}
       <div className="space-y-3 border-t pt-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
             <h3 className="font-bold text-[#2f226b]">
-              QUẢN LÝ TESTCASE ({draft.testcases.length}/50 TESTS)
+              {t("teacher.sessionProblemEditor.manageTestcases")}{draft.testcases.length}/50 TESTS)
             </h3>
             <p className="text-xs text-muted-foreground">
-              Cần 10–50 testcase, gồm ít nhất 3 mẫu và 5 ẩn. Mọi thay đổi chỉ
-              được gửi khi bấm Lưu bài tập.
+              {t("teacher.sessionProblemEditor.rules1")}
+              {" "}{t("teacher.sessionProblemEditor.rules2")}
             </p>
             {draft.signature.function_name.trim() && (
               <p className="text-xs text-muted-foreground">
-                Input là mảng JSON đối số theo thứ tự:{" "}
+                {t("teacher.sessionProblemEditor.inputHelp")}{" "}
                 <code>
                   [
                   {draft.signature.params
@@ -554,10 +556,10 @@ export function SessionProblemEditor({
                     .join(", ")}
                   ]
                 </code>
-                ; output mong đợi kiểu{" "}
+                {t("teacher.sessionProblemEditor.outputType")}{" "}
                 <code>
                   {draft.signature.return_type === "void"
-                    ? `${draft.signature.params[0]?.type ?? "?"} (giá trị ${draft.signature.params[0]?.name ?? "tham số đầu"} sau khi gọi)`
+                    ? t("teacher.sessionProblemEditor.mutatedOutput", { p0: draft.signature.params[0]?.type ?? "?", p1: draft.signature.params[0]?.name ?? t("teacher.sessionProblemEditor.firstParam") })
                     : draft.signature.return_type}
                 </code>
                 .
@@ -569,7 +571,7 @@ export function SessionProblemEditor({
               className={`inline-flex cursor-pointer items-center gap-1 rounded-md border px-3 py-2 text-xs font-medium ${readingFile || hasSubmissions ? "pointer-events-none opacity-60" : ""}`}
             >
               <FileArchive className="size-4" />{" "}
-              {readingFile ? "Đang đọc..." : "Import ZIP/JSON"}
+              {readingFile ? t("teacher.sessionProblemEditor.reading") : "Import ZIP/JSON"}
               <input
                 disabled={readingFile || hasSubmissions}
                 type="file"
@@ -588,7 +590,7 @@ export function SessionProblemEditor({
               size="sm"
               onClick={addTestcase}
             >
-              <Plus className="size-4" /> Thêm testcase
+              <Plus className="size-4" /> {t("teacher.sessionProblemEditor.addTestcase")}
             </Button>
             <Button
               disabled={!draft.testcases.length}
@@ -619,10 +621,10 @@ export function SessionProblemEditor({
         >
           <FileArchive className="mx-auto mb-1 size-6 text-indigo-700" />
           <p className="font-semibold text-indigo-900">
-            Kéo thả file ZIP vào đây hoặc chọn file JSON
+            {t("teacher.sessionProblemEditor.dropHint")}
           </p>
           <p>
-            File JSON là mảng testcase hoặc object có thuộc tính{" "}
+            {t("teacher.sessionProblemEditor.jsonHint")}{" "}
             <code>testcases</code>.
           </p>
         </div>
@@ -637,12 +639,12 @@ export function SessionProblemEditor({
               <p key={error}>• {error}</p>
             ))}
             {importPreview.warnings.map((warning) => (
-              <p key={warning}>• Cảnh báo: {warning}</p>
+              <p key={warning}>{t("teacher.sessionProblemEditor.warning")} {warning}</p>
             ))}
             {!importPreview.errors.length && (
               <p>
-                Payload hợp lệ. Danh sách đã thay thế bản nháp hiện tại; bấm Lưu
-                bài tập để lưu database.
+                {t("teacher.sessionProblemEditor.payloadReplaced")}{" "}
+                {t("teacher.sessionProblemEditor.toSaveDb")}
               </p>
             )}
             {importPreview.items.slice(0, 5).map((item, index) => (
@@ -650,22 +652,22 @@ export function SessionProblemEditor({
                 key={item.id}
                 className="overflow-x-auto rounded bg-white/70 p-2"
               >
-                Dòng {index + 1}: {item.input || "(trống)"} →{" "}
-                {item.expected_output || "(trống)"} ·{" "}
-                {item.is_sample ? "mẫu" : "ẩn"}
+                {t("teacher.sessionProblemEditor.row")} {index + 1}: {item.input || t("teacher.sessionProblemEditor.emptyValue")} →{" "}
+                {item.expected_output || t("teacher.sessionProblemEditor.emptyValue")} ·{" "}
+                {item.is_sample ? t("result.sample") : t("teacher.sessionProblemEditor.hidden")}
               </pre>
             ))}
           </div>
         )}
         {selectedIds.length > 0 && (
           <div className="flex flex-wrap items-center gap-2 rounded-lg bg-indigo-50 p-2 text-xs">
-            <span>Đã chọn {selectedIds.length} testcase</span>
+            <span>{t("teacher.sessionProblemEditor.selected")} {selectedIds.length} testcase</span>
             <Button
               disabled={hasSubmissions}
               size="sm"
               onClick={() => setSelectedSample(true)}
             >
-              Đánh dấu mẫu
+              {t("teacher.sessionProblemEditor.markSample")}
             </Button>
             <Button
               disabled={hasSubmissions}
@@ -673,7 +675,7 @@ export function SessionProblemEditor({
               variant="outline"
               onClick={() => setSelectedSample(false)}
             >
-              Đánh dấu ẩn
+              {t("teacher.sessionProblemEditor.markHidden")}
             </Button>
           </div>
         )}
@@ -681,12 +683,12 @@ export function SessionProblemEditor({
           <table className="w-full min-w-[780px] text-xs">
             <thead className="bg-indigo-50 text-left">
               <tr>
-                <th className="px-3 py-2">Chọn</th>
+                <th className="px-3 py-2">{t("teacher.sessionProblemEditor.select")}</th>
                 <th className="px-3 py-2">Test #</th>
                 <th className="px-3 py-2">Input testcase</th>
-                <th className="px-3 py-2">Output mong đợi</th>
-                <th className="px-3 py-2">Mẫu</th>
-                <th className="px-3 py-2">Thao tác</th>
+                <th className="px-3 py-2">{t("teacher.teacherBankProblemDetail.expectedOutput")}</th>
+                <th className="px-3 py-2">{t("teacher.sessionProblemEditor.sample")}</th>
+                <th className="px-3 py-2">{t("teacher.pendingSubmissionsTable.actions")}</th>
               </tr>
             </thead>
             <tbody>
@@ -706,7 +708,7 @@ export function SessionProblemEditor({
                               : current.filter((id) => id !== testcase.id),
                           )
                         }
-                        aria-label={`Chọn testcase ${index + 1}`}
+                        aria-label={t("teacher.sessionProblemEditor.selectTestcase", { p0: index + 1 })}
                       />
                     </td>
                     <td className="px-3 py-2 font-semibold">#{index + 1}</td>
@@ -766,7 +768,7 @@ export function SessionProblemEditor({
                             ),
                           }))
                         }
-                        aria-label={`Testcase ${index + 1} là mẫu`}
+                        aria-label={t("teacher.sessionProblemEditor.isSample", { p0: index + 1 })}
                       />
                     </td>
                     <td className="px-3 py-2">
@@ -779,8 +781,8 @@ export function SessionProblemEditor({
                         onClick={() => removeTestcase(index)}
                         title={
                           hasSubmissions
-                            ? "Không thể xóa vì bài đã có bài nộp"
-                            : "Giữ tối thiểu 10 testcase"
+                            ? t("teacher.sessionProblemEditor.deleteLocked")
+                            : t("teacher.sessionProblemEditor.keepMin")
                         }
                       >
                         <Trash2 className="size-4" />

@@ -13,7 +13,7 @@ import {
   ProblemTagSelect,
   type ProblemLevelFilter,
 } from "@/components/shared/problem-filter-selects";
-import { ProblemLanguageBadges, ProblemTagBadges } from "@/components/shared/problem-tags";
+import { ProblemReimportBadge, ProblemTagBadges } from "@/components/shared/problem-tags";
 import {
   createAdminProblem,
   deleteAdminBankProblem,
@@ -27,11 +27,13 @@ import {
   AdminHeading,
   ADMIN_PRIMARY,
 } from "./admin-ui";
+import { translate, useLocale } from "@/lib/i18n";
 
 export const adminLevelLabel = (level: string) =>
-  level === "easy" ? "Dễ" : level === "hard" ? "Khó" : "Trung bình";
+  level === "easy" ? translate("level.easy") : level === "hard" ? translate("level.hard") : translate("level.medium");
 
 export function AdminProblemBank() {
+  const { t } = useLocale();
   const client = useQueryClient();
   const [search, setSearch] = useState("");
   const [level, setLevel] = useState<ProblemLevelFilter>("");
@@ -55,8 +57,8 @@ export function AdminProblemBank() {
   return (
     <div className="space-y-6">
       <AdminHeading
-        title="Ngân hàng đề"
-        description="Đề nguồn và bài tập trong các buổi học. Giảng viên gắn đề nguồn vào buổi học để tạo bản sao phục vụ giảng dạy."
+        title={t("nav.problemBank")}
+        description={t("admin.adminProblemBank.desc")}
         actions={
           <>
             <Button variant="outline" onClick={() => setImporting(true)}>
@@ -65,7 +67,7 @@ export function AdminProblemBank() {
             </Button>
             <Button onClick={() => setCreating(true)} className={ADMIN_PRIMARY}>
               <Plus className="size-4" />
-              Tạo bài tập nguồn
+              {t("admin.adminProblemEditor.create")}
             </Button>
           </>
         }
@@ -80,13 +82,13 @@ export function AdminProblemBank() {
               setPage(1);
             }}
             className="pl-9"
-            placeholder="Tìm theo mã hoặc tên bài tập..."
-            aria-label="Tìm bài tập nguồn"
+            placeholder={t("admin.adminProblemBank.searchPlaceholder")}
+            aria-label={t("admin.adminProblemBank.searchAria")}
           />
         </div>
         <ProblemLevelSelect
           value={level}
-          allLabel="Tất cả độ khó"
+          allLabel={t("admin.adminProblemBank.allLevels")}
           onChange={(next) => {
             setLevel(next);
             setPage(1);
@@ -102,12 +104,12 @@ export function AdminProblemBank() {
       </div>
       {query.isPending ? (
         <p className="p-10 text-center text-sm text-muted-foreground">
-          Đang tải ngân hàng đề...
+          {t("admin.adminProblemBank.loading")}
         </p>
       ) : query.error ? (
         <ErrorState error={query.error} onRetry={() => void query.refetch()} />
       ) : !query.data?.items.length ? (
-        <EmptyState icon={BookOpenCheck} title="Chưa có bài tập phù hợp" />
+        <EmptyState icon={BookOpenCheck} title={t("admin.adminProblemBank.empty")} />
       ) : (
         <>
           <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
@@ -126,17 +128,14 @@ export function AdminProblemBank() {
                 </div>
                 <h2 className="font-semibold">{problem.title}</h2>
                 <p className="text-sm text-muted-foreground">
-                  {problem.total_number_testcase} testcase ·{" "}
-                  {problem.lesson_id === null
-                    ? "Đề nguồn"
-                    : `Thuộc buổi #${problem.lesson_id}`}
+                  {problem.total_number_testcase} testcase
                 </p>
-                <ProblemLanguageBadges languages={problem.supported_languages} />
+                <ProblemReimportBadge supportedLanguages={problem.supported_languages} />
                 <ProblemTagBadges tags={problem.tags} />
                 <div className="flex gap-2">
                   <Button asChild size="sm" variant="outline">
                     <a href={`/admin/problem-bank/${problem.id}`}>
-                      Xem chi tiết
+                      {t("teacher.exerciseList.viewDetail")}
                     </a>
                   </Button>
                   {problem.lesson_id === null && (
@@ -144,19 +143,19 @@ export function AdminProblemBank() {
                       size="sm"
                       variant="ghost"
                       onClick={async () => {
-                        if (!window.confirm("Xóa đề nguồn này?")) return;
+                        if (!window.confirm(t("admin.adminProblemBank.deleteTitle"))) return;
                         try {
                           await deleteAdminBankProblem(problem.id);
                           await client.invalidateQueries({
                             queryKey: adminKeys.problems,
                           });
-                          toast.success("Đã xóa đề nguồn.");
+                          toast.success(t("admin.adminProblemBank.deleted"));
                         } catch (error) {
                           toast.error(String(error));
                         }
                       }}
                     >
-                      Xóa
+                      {t("admin.adminProblemBank.delete")}
                     </Button>
                   )}
                 </div>
@@ -164,14 +163,14 @@ export function AdminProblemBank() {
             ))}
           </div>
           <div className="flex items-center justify-between gap-3 text-sm text-muted-foreground">
-            <span>Tổng {query.data.total} bài tập</span>
+            <span>{t("admin.adminProblemBank.total")} {query.data.total} {t("teacher.sessions.problemCount")}</span>
             <div className="flex items-center gap-2">
               <Button
                 variant="outline"
                 disabled={page === 1}
                 onClick={() => setPage(page - 1)}
               >
-                Trước
+                {t("teacher.problemSubmissionsPanel.prev")}
               </Button>
               <span>Trang {page}</span>
               <Button
@@ -188,8 +187,8 @@ export function AdminProblemBank() {
       {creating && (
         <AdminDialog
           open
-          title="Tạo bài tập nguồn"
-          description="Điền nội dung đề, chữ ký hàm (mã khởi tạo được sinh tự động), tag và testcase."
+          title={t("admin.adminProblemEditor.create")}
+          description={t("admin.adminProblemBank.createDesc")}
           onClose={() => setCreating(false)}
           busy={busy}
         >
@@ -198,7 +197,7 @@ export function AdminProblemBank() {
             onSave={async (payload) => {
               await createAdminProblem(payload);
               void client.invalidateQueries({ queryKey: adminKeys.problems });
-              toast.success("Đã tạo bài tập nguồn.");
+              toast.success(t("admin.adminProblemBank.created"));
               setCreating(false);
             }}
           />
@@ -214,7 +213,7 @@ export function AdminProblemBank() {
           setTag("");
           setPage(1);
           void client.invalidateQueries({ queryKey: adminKeys.problems });
-          toast.success(`Đã import ${result.created_count} problem.`);
+          toast.success(t("admin.adminProblemBank.imported", { created_count: result.created_count }));
         }}
         onImportOutcomeUncertain={() => {
           setImporting(false);
@@ -224,7 +223,7 @@ export function AdminProblemBank() {
           setPage(1);
           void client.invalidateQueries({ queryKey: adminKeys.problems });
           toast.error(
-            "Chưa nhận được xác nhận import. Danh sách đang được tải lại; hãy kiểm tra trước khi gửi lại vì bài có thể đã được lưu.",
+            t("admin.adminProblemBank.importUnconfirmed"),
           );
         }}
       />

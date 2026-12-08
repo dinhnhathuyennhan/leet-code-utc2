@@ -4,6 +4,7 @@ import { Button } from "@/components/ui/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import type { JudgeKind, PendingSubmission } from "@/lib/types/dashboard";
 import { cn } from "@/lib/utils";
+import { translate, useLocale, type TranslationKey } from "@/lib/i18n";
 
 const JUDGE_STYLES: Record<JudgeKind, string> = {
   accepted: "bg-emerald-100 text-emerald-700 dark:bg-emerald-500/20 dark:text-emerald-300",
@@ -13,20 +14,20 @@ const JUDGE_STYLES: Record<JudgeKind, string> = {
   compile_error: "bg-sky-100 text-sky-700 dark:bg-sky-500/20 dark:text-sky-300",
 };
 
-const ACTIONS: Record<JudgeKind, { label: string; className: string }> = {
-  accepted: { label: "Xem lại", className: "bg-emerald-100 text-emerald-700 hover:bg-emerald-200" },
-  graded: { label: "Xem lại", className: "bg-emerald-100 text-emerald-700 hover:bg-emerald-200" },
-  pending: { label: "Chấm ngay", className: "bg-[#2f226b] text-white hover:bg-[#251b56]" },
-  wrong_answer: { label: "Chấm ngay", className: "bg-[#2f226b] text-white hover:bg-[#251b56]" },
-  compile_error: { label: "Chấm ngay", className: "bg-[#2f226b] text-white hover:bg-[#251b56]" },
+const ACTIONS: Record<JudgeKind, { labelKey: TranslationKey; className: string }> = {
+  accepted: { labelKey: "teacher.action.review", className: "bg-emerald-100 text-emerald-700 hover:bg-emerald-200" },
+  graded: { labelKey: "teacher.action.review", className: "bg-emerald-100 text-emerald-700 hover:bg-emerald-200" },
+  pending: { labelKey: "teacher.action.gradeNow", className: "bg-[#2f226b] text-white hover:bg-[#251b56]" },
+  wrong_answer: { labelKey: "teacher.action.gradeNow", className: "bg-[#2f226b] text-white hover:bg-[#251b56]" },
+  compile_error: { labelKey: "teacher.action.gradeNow", className: "bg-[#2f226b] text-white hover:bg-[#251b56]" },
 };
 
 function displayStatus(row: PendingSubmission) {
-  if (row.status === "accepted") return { kind: "graded" as const, label: "Đã chấp nhận" };
-  if (row.status === "pending") return { kind: "pending" as const, label: "Đang chờ" };
-  if (row.status === "compile_error") return { kind: "compile_error" as const, label: "Lỗi biên dịch" };
-  if (row.status === "wrong_answer") return { kind: "wrong_answer" as const, label: "Sai kết quả" };
-  if (row.judge_kind === "graded") return { kind: "graded" as const, label: "Đã chấp nhận" };
+  if (row.status === "accepted") return { kind: "graded" as const, label: translate("teacher.pendingSubmissionsTable.accepted") };
+  if (row.status === "pending") return { kind: "pending" as const, label: translate("history.filter.pending") };
+  if (row.status === "compile_error") return { kind: "compile_error" as const, label: translate("status.compileError") };
+  if (row.status === "wrong_answer") return { kind: "wrong_answer" as const, label: translate("status.wrongAnswer") };
+  if (row.judge_kind === "graded") return { kind: "graded" as const, label: translate("teacher.pendingSubmissionsTable.accepted") };
   return { kind: row.judge_kind, label: row.judge_label };
 }
 
@@ -37,6 +38,7 @@ export function displayScore(row: PendingSubmission): number | null {
 }
 
 export function PendingSubmissionsTable({ rows, showScore = false, showGraded = false, returnTo }: { rows: PendingSubmission[]; showScore?: boolean; showGraded?: boolean; returnTo?: string }) {
+  const { t } = useLocale();
   const hasScores = showScore;
   const hasMetadata = showGraded;
   return (
@@ -44,8 +46,8 @@ export function PendingSubmissionsTable({ rows, showScore = false, showGraded = 
       <Table className="min-w-[44rem]">
         <TableHeader>
           <TableRow className="bg-[#2f226b] hover:bg-[#2f226b]">
-            {["Sinh viên", "Lớp / Buổi", "Trạng thái judger", "Vấn đề cần xử lý", ...(hasScores ? ["Điểm"] : []), ...(hasMetadata ? ["Đã chấm lại"] : []), "Thao tác"].map((title) => (
-              <TableHead key={title} className={cn("h-12 font-semibold text-white", ["Điểm", "Đã chấm lại", "Thao tác"].includes(title) && "text-center")}>
+            {[t("layout.student"), t("teacher.pendingSubmissionsTable.courseSession"), t("teacher.pendingSubmissionsTable.judgeStatus"), t("teacher.pendingSubmissionsTable.issue"), ...(hasScores ? [t("student.classDetail.col.score")] : []), ...(hasMetadata ? [t("teacher.pendingSubmissionsTable.regraded")] : []), t("teacher.pendingSubmissionsTable.actions")].map((title) => (
+              <TableHead key={title} className={cn("h-12 font-semibold text-white", [t("student.classDetail.col.score"), t("teacher.pendingSubmissionsTable.regraded"), t("teacher.pendingSubmissionsTable.actions")].includes(title) && "text-center")}>
                 {title}
               </TableHead>
             ))}
@@ -75,10 +77,10 @@ export function PendingSubmissionsTable({ rows, showScore = false, showGraded = 
                 </TableCell>
                 <TableCell className="text-sm text-red-600 dark:text-red-400">{row.issue}</TableCell>
                 {hasScores && <TableCell className="text-center font-semibold">{score == null ? "—" : score.toFixed(1)}</TableCell>}
-                {hasMetadata && <TableCell className="text-center">{row.manual_score != null ? <span className="font-semibold text-emerald-700">Có</span> : <span className="text-muted-foreground">Chưa</span>}</TableCell>}
+                {hasMetadata && <TableCell className="text-center">{row.manual_score != null ? <span className="font-semibold text-emerald-700">{t("teacher.pendingSubmissionsTable.yes")}</span> : <span className="text-muted-foreground">{t("teacher.pendingSubmissionsTable.no")}</span>}</TableCell>}
                 <TableCell className="text-center">
                   <Button asChild size="sm" className={cn("min-w-24", action.className)}>
-                    <Link href={`/teacher/submissions/${row.id}${returnTo ? `?returnTo=${encodeURIComponent(returnTo)}` : ""}`}>{action.label}</Link>
+                    <Link href={`/teacher/submissions/${row.id}${returnTo ? `?returnTo=${encodeURIComponent(returnTo)}` : ""}`}>{t(action.labelKey)}</Link>
                   </Button>
                 </TableCell>
               </TableRow>

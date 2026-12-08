@@ -18,6 +18,7 @@ export function ProblemTagPicker({
   onChange: (value: string[]) => void;
   disabled?: boolean;
 }) {
+  const { t, locale } = useLocale();
   const tags = useTags();
   const full = value.length >= MAX_PROBLEM_TAGS;
   return (
@@ -25,7 +26,7 @@ export function ProblemTagPicker({
       <legend className="text-sm font-medium">
         Tag ({value.length}/{MAX_PROBLEM_TAGS})
       </legend>
-      {tags.isError && <p className="text-xs text-red-600">Không tải được danh sách tag.</p>}
+      {tags.isError && <p className="text-xs text-red-600">{t("tags.loadFailed")}</p>}
       <div className="flex flex-wrap gap-1.5">
         {(tags.data ?? []).map((tag) => {
           const selected = value.includes(tag.slug);
@@ -46,7 +47,7 @@ export function ProblemTagPicker({
               )}
             >
               {selected && <Check className="size-3" />}
-              {tag.name_vi}
+              {locale === "en" ? tag.name_en : tag.name_vi}
             </button>
           );
         })}
@@ -56,7 +57,6 @@ export function ProblemTagPicker({
 }
 
 export function ProblemTagBadges({ tags, className }: { tags: ProblemTag[]; className?: string }) {
-  // Trang sinh viên song ngữ; trang Admin/Teacher dùng locale mặc định (vi).
   const { locale } = useLocale();
   if (!tags.length) return null;
   return (
@@ -70,12 +70,24 @@ export function ProblemTagBadges({ tags, className }: { tags: ProblemTag[]; clas
   );
 }
 
+/** Card problem chỉ hiện tag; badge này chỉ cảnh báo đề cũ chưa có chữ ký (không chạy/nộp được). */
+export function ProblemReimportBadge({ supportedLanguages, className }: { supportedLanguages: string[]; className?: string }) {
+  const { t } = useLocale();
+  if (supportedLanguages.length) return null;
+  return (
+    <span className={cn("rounded bg-amber-50 px-1.5 py-0.5 text-[11px] font-medium text-amber-800", className)}>
+      {t("problem.needsReimport")}
+    </span>
+  );
+}
+
 /** Ngôn ngữ bài chấm được; đề cũ chưa có chữ ký thì báo cần import lại. */
 export function ProblemLanguageBadges({ languages, className }: { languages: string[]; className?: string }) {
+  const { t } = useLocale();
   if (!languages.length) {
     return (
       <span className={cn("rounded bg-amber-50 px-1.5 py-0.5 text-[11px] font-medium text-amber-800", className)}>
-        Cần import lại
+        {t("problem.needsReimport")}
       </span>
     );
   }
@@ -83,7 +95,7 @@ export function ProblemLanguageBadges({ languages, className }: { languages: str
     <span className={cn("inline-flex flex-wrap gap-1", className)}>
       {languages.map((language) => (
         <span key={language} className="rounded bg-slate-100 px-1.5 py-0.5 text-[11px] font-medium text-slate-700">
-          {findLanguageOption(language)?.label.split(" ")[0] ?? language}
+          {findLanguageOption(language)?.label ?? language}
         </span>
       ))}
     </span>

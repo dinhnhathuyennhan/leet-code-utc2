@@ -1,4 +1,4 @@
-import { DICTIONARY, type TranslationKey } from "@/lib/i18n";
+import { DICTIONARY, translate, type TranslationKey } from "@/lib/i18n";
 
 export interface Crumb {
   label: string;
@@ -16,18 +16,6 @@ const SEGMENT_LABEL_KEYS: Record<string, TranslationKey> = {
 };
 
 type Translate = (key: TranslationKey) => string;
-
-/** Nhãn tiếng Việt mặc định khi không có LocaleProvider. */
-const DEFAULT_SEGMENT_LABELS: Partial<Record<TranslationKey, string>> = {
-  "nav.courses": "Lớp học phần",
-  "nav.submissions": "Bài nộp",
-  "nav.accounts": "Quản lý tài khoản",
-  "nav.history": "Lịch sử nộp bài",
-  "nav.problemBank": "Ngân hàng đề",
-  "nav.assignments": "Bài tập",
-  "nav.overview": "Tổng quan",
-  "teacher.tabs.sessions": "Buổi học",
-};
 
 /** Label động có thể là chuỗi thường hoặc key tra cứu bản dịch. */
 export type DynamicLabel = string | TranslationKey | null | undefined;
@@ -47,7 +35,7 @@ function resolveLabel(label: DynamicLabel, t: Translate): string | undefined {
  * Segment động (vd: id lớp) lấy nhãn từ `dynamicLabel` — page đặt qua useBreadcrumbLabel().
  *
  * `translate` là hàm dịch của LocaleProvider; khi không truyền (vd: unit test
- * hoặc render ngoài provider) dùng nhãn tiếng Việt mặc định.
+ * hoặc render ngoài provider) dịch theo locale hiện tại của store.
  */
 export function buildBreadcrumbs(
   pathname: string,
@@ -56,9 +44,9 @@ export function buildBreadcrumbs(
     session: DynamicLabel;
     page?: DynamicLabel;
   },
-  translate?: Translate,
+  translateFn?: Translate,
 ): Crumb[] {
-  const t: Translate = translate ?? ((key) => DEFAULT_SEGMENT_LABELS[key] ?? key);
+  const t: Translate = translateFn ?? ((key) => translate(key));
   const segments = pathname.split("/").filter(Boolean);
 
   if (segments.length === 0) return [{ label: t("nav.courses") }]; // trang chủ sinh viên
@@ -66,19 +54,19 @@ export function buildBreadcrumbs(
 
   if (segments[0] === "admin") {
     const labels: Record<string, string> = {
-      dashboard: "Tổng quan", courses: "Lớp học phần", classes: "Lớp hành chính",
-      accounts: "Quản lý tài khoản", settings: "Cấu hình",
-      "problem-bank": "Ngân hàng đề", import: "Nhập từ Excel",
+      dashboard: t("nav.overview"), courses: t("nav.courses"), classes: t("nav.adminClasses"),
+      accounts: t("nav.accounts"), settings: t("nav.settings"),
+      "problem-bank": t("nav.problemBank"), import: t("breadcrumb.importExcel"),
     };
     if (segments[1] === "courses" && segments[2]) {
       const coursePath = `/admin/courses/${segments[2]}`;
       const result: Crumb[] = [
-        { label: "Lớp học phần", href: "/admin/courses" },
+        { label: t("nav.courses"), href: "/admin/courses" },
         { label: dynamicLabels?.course ?? decodeURIComponent(segments[2]), href: segments[4] ? coursePath : undefined },
       ];
       if (segments[3] === "sessions" && segments[4]) {
-        result.push({ label: dynamicLabels?.session ?? `Buổi #${segments[4]}`, href: segments[6] ? `${coursePath}/sessions/${segments[4]}` : undefined });
-        if (segments[5] === "problems" && segments[6]) result.push({ label: dynamicLabels?.page ?? "Nội dung bài tập" });
+        result.push({ label: resolveLabel(dynamicLabels?.session, t) ?? translate("breadcrumb.session", { id: segments[4] }), href: segments[6] ? `${coursePath}/sessions/${segments[4]}` : undefined });
+        if (segments[5] === "problems" && segments[6]) result.push({ label: resolveLabel(dynamicLabels?.page, t) ?? t("breadcrumb.problemContent") });
       }
       return result;
     }

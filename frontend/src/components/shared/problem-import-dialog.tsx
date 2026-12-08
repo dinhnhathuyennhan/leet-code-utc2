@@ -18,6 +18,7 @@ import {
 } from "@/lib/api/endpoints/problems";
 import { getErrorMessage } from "@/lib/helpers/error-message";
 import { ApiError } from "@/lib/api/error";
+import { useLocale } from "@/lib/i18n";
 
 const MAX_FILE_BYTES = 25 * 1024 * 1024;
 // Cùng định dạng với docs/samples/problem-import-v2.json: chữ ký hàm chung + tag,
@@ -106,6 +107,7 @@ export function ProblemImportDialog({
   onImported: (result: ProblemImportResponse) => void;
   onImportOutcomeUncertain: () => void;
 }) {
+  const { t } = useLocale();
   const inputRef = useRef<HTMLInputElement>(null);
   const [file, setFile] = useState<File | null>(null);
   const [busy, setBusy] = useState(false);
@@ -126,11 +128,11 @@ export function ProblemImportDialog({
   async function previewFile() {
     if (!file || busy) return;
     if (!file.name.toLowerCase().endsWith(".json")) {
-      setError("Chọn file có định dạng .json.");
+      setError(t("problemImportDialog.needJson"));
       return;
     }
     if (file.size > MAX_FILE_BYTES) {
-      setError("File import không được vượt quá 25 MB.");
+      setError(t("problemImportDialog.tooLarge"));
       return;
     }
     setBusy(true);
@@ -140,7 +142,7 @@ export function ProblemImportDialog({
     } catch (requestError) {
       setError(
         requestError instanceof ApiError && requestError.isNetworkError
-          ? "Máy chủ chưa phản hồi kịp khi kiểm tra file. Chưa có bài nào được import; bạn có thể kiểm tra lại."
+          ? t("problemImportDialog.timeout")
           : getErrorMessage(requestError),
       );
     } finally {
@@ -188,25 +190,25 @@ export function ProblemImportDialog({
     >
       <DialogContent showCloseButton={!busy} className="sm:max-w-xl">
         <DialogHeader>
-          <DialogTitle>Import problem từ JSON</DialogTitle>
+          <DialogTitle>{t("problemImportDialog.title")}</DialogTitle>
           <DialogDescription>
-            File phải theo cấu trúc problem của hệ thống. Toàn bộ file sẽ được
-            kiểm tra trước khi tạo bài.
+            {t("problemImportDialog.desc1")}
+            {" "}{t("problemImportDialog.desc2")}
           </DialogDescription>
         </DialogHeader>
         <div className="space-y-4">
           <div className="rounded-lg bg-muted/60 p-3 text-sm">
-            <p className="font-medium">Cấu trúc file</p>
+            <p className="font-medium">{t("problemImportDialog.structure")}</p>
             <p className="mt-1 text-muted-foreground">
-              Một problem, mảng problem hoặc object có field{" "}
-              <code>problems</code>. Mỗi bài khai báo <code>signature</code>{" "}
-              (tên hàm, tham số và kiểu, kiểu trả về) dùng chung cho mọi ngôn
-              ngữ; mã khởi tạo được sinh tự động nên không có trong file.{" "}
-              <code>tags</code> chọn tối đa 5 trong danh sách có sẵn. Testcase là
-              JSON: <code>input</code> là mảng đối số theo thứ tự tham số. Mỗi
-              bài cần <strong>10–50 testcase</strong>, gồm ít nhất{" "}
-              <strong>3 sample</strong> và <strong>5 hidden</strong>. Testcase
-              sai kiểu so với chữ ký sẽ hiện lỗi kèm vị trí ở bước kiểm tra.
+              {t("problemImportDialog.struct1")}{" "}
+              <code>problems</code>{t("problemImportDialog.struct2")} <code>signature</code>{" "}
+              {t("problemImportDialog.struct3")}
+              {" "}{t("problemImportDialog.struct4")}{" "}
+              <code>tags</code> {t("problemImportDialog.struct5")}
+              JSON: <code>input</code> {t("problemImportDialog.struct6")}
+              {" "}{t("problemImportDialog.struct7")} <strong>10–50 testcase</strong>{t("problemImportDialog.struct8")}{" "}
+              <strong>3 sample</strong> {t("problemImportDialog.and")} <strong>5 hidden</strong>. Testcase
+              {t("problemImportDialog.struct9")}
             </p>
             <Button
               type="button"
@@ -214,11 +216,11 @@ export function ProblemImportDialog({
               className="mt-2 h-auto p-0"
               onClick={downloadTemplate}
             >
-              <Download className="size-4" /> Tải file mẫu
+              <Download className="size-4" /> {t("problemImportDialog.downloadSample")}
             </Button>
           </div>
           <label className="block space-y-2 text-sm font-medium">
-            Chọn file JSON
+            {t("problemImportDialog.chooseFile")}
             <input
               ref={inputRef}
               type="file"
@@ -242,12 +244,12 @@ export function ProblemImportDialog({
               className={`space-y-2 rounded-lg border p-3 text-sm ${preview.valid ? "border-green-300 bg-green-50 text-green-900" : "border-amber-300 bg-amber-50 text-amber-950"}`}
             >
               <p className="font-semibold">
-                {preview.valid ? "Kiểm tra hợp lệ" : "File cần chỉnh sửa"}
+                {preview.valid ? t("problemImportDialog.validCheck") : t("problemImportDialog.needsFix")}
               </p>
               <p>
                 {preview.ready_problem_count}/{preview.problem_count} problem
-                hợp lệ · {preview.testcase_count} testcase ·{" "}
-                {preview.sample_testcase_count} mẫu ·{" "}
+                {t("problemImportDialog.validSep")} {preview.testcase_count} testcase ·{" "}
+                {preview.sample_testcase_count} {t("teacher.testcaseManager.samplesSep")}{" "}
                 {preview.hidden_testcase_count} hidden
               </p>
               {!!preview.issues.length && (
@@ -276,7 +278,7 @@ export function ProblemImportDialog({
               disabled={busy}
               onClick={close}
             >
-              Hủy
+              {t("action.cancel")}
             </Button>
             {!preview?.valid ? (
               <Button
@@ -289,7 +291,7 @@ export function ProblemImportDialog({
                 ) : (
                   <FileUp className="size-4" />
                 )}
-                {busy ? "Đang kiểm tra..." : "Kiểm tra file"}
+                {busy ? t("problemImportDialog.checking") : t("problemImportDialog.checkFile")}
               </Button>
             ) : (
               <Button
@@ -303,7 +305,7 @@ export function ProblemImportDialog({
                   <FileUp className="size-4" />
                 )}
                 {busy
-                  ? "Đang import..."
+                  ? t("teacher.courseStudentsTable.importing")
                   : `Import ${preview.problem_count} problem`}
               </Button>
             )}

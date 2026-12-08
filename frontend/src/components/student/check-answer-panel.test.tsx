@@ -1,7 +1,7 @@
 /**
- * Unit tests cho CheckAnswerPanel — kết quả của nút "Kiểm tra đáp án".
+ * Unit tests cho CheckAnswerPanel — kết quả của nút "Chạy thử".
  *
- * "Kiểm tra đáp án" gọi `POST .../run`: chạy code với testcase MẪU, không tạo
+ * "Chạy thử" gọi `POST .../run`: chạy code với testcase MẪU, không tạo
  * bài nộp và không ảnh hưởng điểm. Panel hiển thị số testcase đạt và chi tiết
  * từng testcase (input, output mong đợi, output thực tế, lỗi runtime).
  */

@@ -4,13 +4,15 @@ import type { LucideIcon } from "lucide-react";
 import { StatusBadge } from "@/components/shared/status-badge";
 import { SESSION_STATUS } from "@/lib/constants/status";
 import type { CourseSession } from "@/lib/types/course";
+import { useLocale } from "@/lib/i18n";
 
 /** Tiêu đề "Buổi N: ..." + badge trạng thái — dùng chung cho cả 3 kiểu thẻ buổi học. */
 export function SessionTitle({ session }: { session: CourseSession }) {
+  const { t } = useLocale();
   const status = SESSION_STATUS[session.status];
   return (
     <div className="flex flex-wrap items-center gap-3">
-      <h3 className="text-xl font-semibold">Buổi {session.order}: {session.title}</h3>
+      <h3 className="text-xl font-semibold">{t("student.classDetail.sessionNo")} {session.order}: {session.title}</h3>
       <StatusBadge label={status.label} tone={status.tone} dot />
     </div>
   );

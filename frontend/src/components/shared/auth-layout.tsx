@@ -1,5 +1,9 @@
+"use client";
+
 import Image from "next/image";
 import type { ReactNode } from "react";
+
+import { useLocale } from "@/lib/i18n";
 
 /**
  * Khung nền dùng chung cho các màn hình chưa đăng nhập
@@ -10,6 +14,7 @@ import type { ReactNode } from "react";
  *   - utc2-logo.png (logo tròn của trường)
  */
 export function AuthLayout({ children }: { children: ReactNode }) {
+  const { t } = useLocale();
   return (
     <div className="auth-layout relative flex min-h-dvh w-full flex-col overflow-x-clip">
       <Image
@@ -27,7 +32,7 @@ export function AuthLayout({ children }: { children: ReactNode }) {
           <div className="size-12 shrink-0 sm:size-16">
             <Image
               src="/images/utc2-logo.png"
-              alt="Logo Trường Đại học Giao thông Vận tải"
+              alt={t("auth.layout.logoAlt")}
               width={72}
               height={72}
               className="size-full object-contain"
@@ -35,20 +40,20 @@ export function AuthLayout({ children }: { children: ReactNode }) {
           </div>
           <div className="flex min-w-0 flex-col gap-1 leading-tight text-white">
             <p className="text-[11px] font-semibold uppercase tracking-wide text-[#FCD34D] sm:text-sm">
-              Trường Đại học Giao thông Vận tải
+              {t("auth.layout.university")}
             </p>
             <p className="text-[9px] font-semibold uppercase tracking-wide text-white/85 sm:text-xs">
-              Phân hiệu tại TP. Hồ Chí Minh
+              {t("auth.layout.campus")}
             </p>
           </div>
         </div>
 
         <div className="hidden max-w-[50%] flex-col gap-1 text-right leading-tight lg:flex">
           <p className="text-xs font-medium uppercase tracking-wide text-white xl:text-sm">
-            Hệ thống thực hành lập trình và thi trực tuyến UTC2
+            {t("auth.layout.system")}
           </p>
           <p className="text-xs font-semibold uppercase tracking-wide text-amber-300 xl:text-sm">
-            Bộ môn Công nghệ thông tin
+            {t("auth.layout.department")}
           </p>
         </div>
       </header>

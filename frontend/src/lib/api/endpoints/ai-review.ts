@@ -3,7 +3,7 @@ import type { AxiosError } from "axios";
 import axiosInstance from "@/lib/axios";
 import { wrapAxiosError } from "@/lib/api/client";
 import { ApiError } from "@/lib/api/error";
-import type { Locale } from "@/lib/i18n";
+import { translate, type Locale } from "@/lib/i18n";
 import type { AiReviewErrorCode, AiReviewResult, AiReviewUsage } from "@/lib/types/ai-review";
 
 /**
@@ -50,7 +50,7 @@ function toAiReviewError(error: unknown): AiReviewError {
     return new AiReviewError({
       status: 0,
       code: timedOut ? "AI_TIMEOUT" : "NETWORK",
-      detail: timedOut ? "AI xử lý quá thời gian cho phép." : "Mất kết nối, vui lòng thử lại.",
+      detail: timedOut ? translate("error.aiTimeout") : translate("error.connectionLost"),
       isNetworkError: true,
     });
   }
@@ -72,7 +72,7 @@ function toAiReviewError(error: unknown): AiReviewError {
     detail:
       code !== "UNKNOWN" && typeof message === "string" && message.trim()
         ? message
-        : "Đã có lỗi xảy ra, vui lòng thử lại.",
+        : translate("error.generic"),
   });
 }
 

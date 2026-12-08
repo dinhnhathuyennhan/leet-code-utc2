@@ -11,6 +11,7 @@ import {
   type ProblemCreateRequest,
 } from "@/lib/api/endpoints/courses";
 import type { SessionExercise } from "@/lib/types/course";
+import { useLocale } from "@/lib/i18n";
 
 export function NewProblemModal({
   courseId,
@@ -29,6 +30,7 @@ export function NewProblemModal({
   onClose: () => void;
   existingTitles: string[];
 }) {
+  const { t } = useLocale();
   const [busy, setBusy] = useState(false);
 
   return (
@@ -36,10 +38,9 @@ export function NewProblemModal({
       <div className="max-h-[95dvh] w-full max-w-5xl overflow-y-auto rounded-2xl bg-card p-6">
         <div className="mb-5 flex items-start justify-between gap-4">
           <div>
-            <h2 className="text-xl font-bold text-[#2f226b]">Thêm bài tập mới</h2>
+            <h2 className="text-xl font-bold text-[#2f226b]">{t("teacher.newProblemModal.title")}</h2>
             <p className="text-sm text-muted-foreground">
-              Bài được tạo riêng cho buổi học này (không thêm vào ngân hàng bài
-              chung). Lịch mở/đóng bài theo ngày của buổi học.
+              {t("teacher.newProblemModal.desc")}
             </p>
           </div>
           <Button variant="ghost" size="icon" disabled={busy} onClick={onClose}>
@@ -52,15 +53,15 @@ export function NewProblemModal({
           defaultEnd={`${endDate}T23:59:59`}
           onSave={async (payload) => {
             if (existingTitles.some((title) => title.trim().toLocaleLowerCase() === payload.title.trim().toLocaleLowerCase())) {
-              throw new Error("Buổi học đã có bài trùng nội dung này.");
+              throw new Error(t("teacher.newProblemModal.duplicate"));
             }
             // Teacher tạo bài thẳng trong buổi học; ngân hàng bài chung chỉ Admin được thêm.
             const created = await createLessonProblem(courseId, sessionId, payload as ProblemCreateRequest);
             const refreshed = await getSessionDetail(courseId, sessionId);
             const attached = refreshed.exercises.find((item) => item.id === created.id);
-            if (!attached) throw new Error("Không tìm thấy bài tập vừa thêm vào buổi học.");
+            if (!attached) throw new Error(t("teacher.newProblemModal.notFoundAfterAdd"));
             onCreated({ ...attached, order: 1 });
-            toast.success("Đã tạo bài tập mới.");
+            toast.success(t("teacher.newProblemModal.created"));
             onClose();
           }}
         />

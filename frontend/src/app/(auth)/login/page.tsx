@@ -10,10 +10,12 @@ import { AuthLayout } from "@/components/shared/auth-layout";
 import { getHomePath } from "@/lib/auth/redirect";
 import { useAuth } from "@/context/auth-context";
 import { Button } from "@/components/ui/button";
+import { useLocale } from "@/lib/i18n";
 
 export default function LoginPage() {
   const router = useRouter();
   const auth = useAuth();
+  const { t } = useLocale();
   const [isLoggingOut, setIsLoggingOut] = useState(false);
   const [isRedirecting, setIsRedirecting] = useState(false);
   const [isSubmittingLogin, setIsSubmittingLogin] = useState(false);
@@ -48,19 +50,18 @@ export default function LoginPage() {
     return (
       <AuthLayout>
         <div className="w-full max-w-md rounded-3xl bg-white p-8 text-center shadow-2xl">
-          <h1 className="text-2xl font-bold text-slate-900">Bạn đang đăng nhập</h1>
+          <h1 className="text-2xl font-bold text-slate-900">{t("auth.alreadyTitle")}</h1>
           <p className="mt-3 text-sm leading-6 text-slate-600">
-            Tài khoản {auth.user.email} đang được sử dụng. Hãy đăng xuất tài khoản hiện tại
-            trước khi đăng nhập bằng tài khoản khác.
+            {t("auth.alreadyDesc", { email: auth.user.email })}
           </p>
           <div className="mt-7 flex flex-col-reverse gap-3 sm:flex-row sm:justify-center">
             <Button type="button" variant="outline" onClick={() => router.back()}>
               <ArrowLeft />
-              Hủy
+              {t("action.cancel")}
             </Button>
             <Button type="button" onClick={handleLogout} disabled={isLoggingOut}>
               <LogOut />
-              {isLoggingOut ? "Đang đăng xuất..." : "Đăng xuất"}
+              {isLoggingOut ? t("auth.loggingOut") : t("layout.logout")}
             </Button>
           </div>
         </div>

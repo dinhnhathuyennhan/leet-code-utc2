@@ -13,6 +13,7 @@ import { useDebouncedValue } from "@/lib/hooks/use-debounced-value";
 import { problemKeys } from "@/lib/hooks/use-problems";
 import { SIGNATURE_BASE_TYPES, type ProblemSignature } from "@/lib/types/problem";
 import { cn } from "@/lib/utils";
+import { useLocale } from "@/lib/i18n";
 
 /** Kiểu tham số: kiểu cơ bản, mảng 1D, mảng 2D. */
 export const SIGNATURE_PARAM_TYPES = SIGNATURE_BASE_TYPES.flatMap((base) => [base, `${base}[]`, `${base}[][]`]);
@@ -55,12 +56,13 @@ export function StarterCodePreview({
   starterCodes: Record<string, string>;
   className?: string;
 }) {
+  const { t } = useLocale();
   const [picked, setPicked] = useState<string | null>(null);
   const language = picked && supportedLanguages.includes(picked) ? picked : supportedLanguages[0];
   if (!language) return null;
   return (
     <div className={cn("space-y-2", className)}>
-      <div className="flex flex-wrap gap-1" role="tablist" aria-label="Ngôn ngữ của mã khởi tạo">
+      <div className="flex flex-wrap gap-1" role="tablist" aria-label={t("problemSignatureEditor.starterLangAria")}>
         {supportedLanguages.map((item) => (
           <Button
             key={item}
@@ -76,7 +78,7 @@ export function StarterCodePreview({
         ))}
       </div>
       <pre
-        aria-label={`Mã khởi tạo ${language}`}
+        aria-label={t("problemSignatureEditor.starterAria", { language })}
         className="max-h-80 overflow-auto rounded-lg bg-slate-950 p-4 font-mono text-xs leading-6 text-slate-100"
       >
         {starterCodes[language] ?? ""}
@@ -101,6 +103,7 @@ export function ProblemSignatureEditor({
   /** Ghi chú dưới tiêu đề, vd lý do bị khoá. */
   note?: string;
 }) {
+  const { t } = useLocale();
   const debounced = useDebouncedValue(normalizeSignature(value), 400);
   const preview = useQuery({
     queryKey: [...problemKeys.all, "signature-preview", debounced] as const,
@@ -120,16 +123,16 @@ export function ProblemSignatureEditor({
   return (
     <section className="space-y-4 rounded-xl border p-4">
       <div>
-        <h2 className="font-semibold">Chữ ký hàm</h2>
+        <h2 className="font-semibold">{t("teacher.teacherBankProblemDetail.signature")}</h2>
         <p className="text-xs text-muted-foreground">
           {note ??
-            "Một chữ ký dùng chung cho mọi ngôn ngữ. Mã khởi tạo được sinh tự động, không sửa tay. Hàm void được chấm theo tham số đầu tiên sau khi gọi."}
+            t("problemSignatureEditor.help")}
         </p>
       </div>
       <fieldset disabled={disabled} className="space-y-3">
         <div className="grid gap-3 sm:grid-cols-2">
           <label className="space-y-1 text-xs font-medium">
-            Tên hàm
+            {t("problemSignatureEditor.functionName")}
             <Input
               value={value.function_name}
               onChange={(event) => onChange({ ...value, function_name: event.target.value })}
@@ -139,9 +142,9 @@ export function ProblemSignatureEditor({
             />
           </label>
           <label className="space-y-1 text-xs font-medium">
-            Kiểu trả về
+            {t("problemSignatureEditor.returnType")}
             <select
-              aria-label="Kiểu trả về"
+              aria-label={t("problemSignatureEditor.returnType")}
               value={value.return_type}
               onChange={(event) => onChange({ ...value, return_type: event.target.value })}
               className={SELECT}
@@ -154,7 +157,7 @@ export function ProblemSignatureEditor({
         </div>
         <div className="space-y-2">
           <div className="flex items-center justify-between gap-2">
-            <span className="text-xs font-medium">Tham số ({value.params.length})</span>
+            <span className="text-xs font-medium">{t("problemSignatureEditor.params")}{value.params.length})</span>
             <Button
               type="button"
               variant="outline"
@@ -165,23 +168,23 @@ export function ProblemSignatureEditor({
               }
             >
               <Plus className="size-3.5" />
-              Thêm tham số
+              {t("problemSignatureEditor.addParam")}
             </Button>
           </div>
           {value.params.length === 0 && (
-            <p className="text-xs text-muted-foreground">Hàm không có tham số.</p>
+            <p className="text-xs text-muted-foreground">{t("problemSignatureEditor.noParams")}</p>
           )}
           {value.params.map((param, index) => (
             <div key={index} className="grid grid-cols-[1fr_1fr_auto] items-center gap-2">
               <Input
-                aria-label={`Tên tham số ${index + 1}`}
+                aria-label={t("problemSignatureEditor.paramName", { p0: index + 1 })}
                 value={param.name}
                 onChange={(event) => setParam(index, "name", event.target.value)}
                 className="h-9 font-mono"
                 maxLength={100}
               />
               <select
-                aria-label={`Kiểu tham số ${index + 1}`}
+                aria-label={t("problemSignatureEditor.paramType", { p0: index + 1 })}
                 value={param.type}
                 onChange={(event) => setParam(index, "type", event.target.value)}
                 className={SELECT}
@@ -194,7 +197,7 @@ export function ProblemSignatureEditor({
                 type="button"
                 variant="ghost"
                 size="icon"
-                aria-label={`Xoá tham số ${index + 1}`}
+                aria-label={t("problemSignatureEditor.removeParam", { p0: index + 1 })}
                 onClick={() => onChange({ ...value, params: value.params.filter((_, i) => i !== index) })}
               >
                 <Trash2 className="size-4" />
@@ -204,9 +207,9 @@ export function ProblemSignatureEditor({
         </div>
       </fieldset>
       <div className="space-y-2 border-t pt-3">
-        <h3 className="text-sm font-semibold">Mã khởi tạo sinh viên nhận được</h3>
+        <h3 className="text-sm font-semibold">{t("problemSignatureEditor.preview")}</h3>
         {!isComplete(debounced) ? (
-          <p className="text-xs text-muted-foreground">Nhập tên hàm và tên mọi tham số để xem trước.</p>
+          <p className="text-xs text-muted-foreground">{t("problemSignatureEditor.previewHint")}</p>
         ) : preview.isError ? (
           <p role="alert" className="rounded-lg bg-red-50 p-2 text-xs text-red-700">
             {getErrorMessage(preview.error)}
@@ -214,7 +217,7 @@ export function ProblemSignatureEditor({
         ) : preview.data ? (
           <>
             <p className="text-xs text-muted-foreground">
-              Ngôn ngữ hỗ trợ:{" "}
+              {t("problemSignatureEditor.supported")}{" "}
               {preview.data.supported_languages.map((item) => findLanguageOption(item)?.label ?? item).join(", ")}
             </p>
             <StarterCodePreview
@@ -223,7 +226,7 @@ export function ProblemSignatureEditor({
             />
           </>
         ) : (
-          <p className="text-xs text-muted-foreground">Đang sinh mã khởi tạo...</p>
+          <p className="text-xs text-muted-foreground">{t("problemSignatureEditor.generating")}</p>
         )}
       </div>
     </section>

@@ -9,10 +9,12 @@ import { RecentCourses, RecentCoursesSkeleton } from "@/components/teacher/recen
 import { usePendingSubmissions, useTeacherOverview } from "@/lib/hooks/use-dashboard";
 import { useDebouncedValue } from "@/lib/hooks/use-debounced-value";
 import type { PendingFilter } from "@/lib/types/dashboard";
+import { useLocale } from "@/lib/i18n";
 
 const SECTION_TITLE = "text-xl font-semibold tracking-tight";
 
 export default function TeacherDashboardPage() {
+  const { t } = useLocale();
   const [search, setSearch] = useState("");
   const [filter, setFilter] = useState<PendingFilter>("all");
   const debouncedSearch = useDebouncedValue(search, 300);
@@ -33,12 +35,12 @@ export default function TeacherDashboardPage() {
       {overview.data && <DashboardBanner overview={overview.data} />}
 
       <section className="space-y-4">
-        <h2 className={SECTION_TITLE}>Lớp học truy cập gần đây</h2>
+        <h2 className={SECTION_TITLE}>{t("teacher.teacher.recentCourses")}</h2>
         {overview.isPending ? <RecentCoursesSkeleton /> : overview.data && <RecentCourses courses={overview.data.recent_courses} hrefFor={(course) => `/teacher/courses/${course.code || course.id}`} />}
       </section>
 
       <section className="space-y-4">
-        <h2 className={SECTION_TITLE}>Bài nộp cần chấm và phúc khảo</h2>
+        <h2 className={SECTION_TITLE}>{t("teacher.teacher.pendingTitle")}</h2>
         <PendingSubmissionsPanel
           data={pending.data}
           isLoading={pending.isPending}

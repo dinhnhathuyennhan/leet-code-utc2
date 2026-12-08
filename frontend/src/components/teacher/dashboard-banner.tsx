@@ -1,6 +1,7 @@
 import { Skeleton } from "@/components/ui/skeleton";
 import type { TeacherOverview } from "@/lib/types/dashboard";
 import { cn } from "@/lib/utils";
+import { useLocale } from "@/lib/i18n";
 
 // clip-path là phần đặc thù (hình mũi tên) nên viết bằng style — Tailwind không có utility tương đương.
 const ARROW_FIRST = "polygon(0 0, calc(100% - 24px) 0, 100% 50%, calc(100% - 24px) 100%, 0 100%)";
@@ -11,10 +12,11 @@ interface DashboardBannerProps {
 }
 
 export function DashboardBanner({ overview }: DashboardBannerProps) {
+  const { t } = useLocale();
   const { teacher_name, term_label, stats } = overview;
   const items = [
-    { label: "Lớp đang dạy", value: stats.active_courses },
-    { label: "Bài cần chấm", value: stats.pending_grading },
+    { label: t("teacher.dashboardBanner.teachingClasses"), value: stats.active_courses },
+    { label: t("teacher.dashboardBanner.toGrade"), value: stats.pending_grading },
   ];
 
   return (
@@ -24,7 +26,7 @@ export function DashboardBanner({ overview }: DashboardBannerProps) {
 
       <div className="relative flex flex-col gap-8 lg:flex-row lg:items-center lg:justify-between">
         <div className="space-y-1.5">
-          <p className="text-xl font-medium sm:text-2xl">Chào mừng trở lại</p>
+          <p className="text-xl font-medium sm:text-2xl">{t("teacher.dashboardBanner.welcomeBack")}</p>
           <h1 className="text-3xl font-bold tracking-tight sm:text-4xl">{teacher_name}!</h1>
           <p className="pt-2 text-lg text-white/90">{term_label}</p>
         </div>

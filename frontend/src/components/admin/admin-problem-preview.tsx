@@ -17,21 +17,23 @@ import type {
   AdminProblem,
 } from "@/lib/types/admin";
 import { ADMIN_PRIMARY, ADMIN_SELECT } from "./admin-ui";
+import { useLocale, type TranslationKey } from "@/lib/i18n";
 
 const formatValue = (value: unknown) =>
   typeof value === "string"
     ? value
     : (JSON.stringify(value, null, 2) ?? "null");
-const statusLabel: Record<string, string> = {
-  accepted: "Đạt",
-  wrong_answer: "Sai kết quả",
-  compile_error: "Lỗi biên dịch",
-  runtime_error: "Lỗi khi chạy",
-  time_limit_exceeded: "Quá thời gian",
-  internal_error: "Lỗi máy chấm",
+const statusLabel: Record<string, TranslationKey> = {
+  accepted: "status.accepted",
+  wrong_answer: "status.wrongAnswer",
+  compile_error: "status.compileError",
+  runtime_error: "status.runtimeError",
+  time_limit_exceeded: "status.timeLimitExceeded",
+  internal_error: "admin.adminProblemPreview.judgeError",
 };
 
 function AIReviewLoading({ seconds }: { seconds: number }) {
+  const { t } = useLocale();
   return (
     <div
       role="status"
@@ -49,7 +51,7 @@ function AIReviewLoading({ seconds }: { seconds: number }) {
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h4 className="font-semibold text-indigo-950 dark:text-indigo-100">
-              AI đang phân tích lời giải
+              {t("admin.adminProblemPreview.aiAnalyzing")}
             </h4>
             <span
               aria-hidden="true"
@@ -60,8 +62,8 @@ function AIReviewLoading({ seconds }: { seconds: number }) {
           </div>
           <p className="mt-1 text-sm text-muted-foreground">
             {seconds < 45
-              ? "Đang xem xét độ phức tạp và tìm hướng cải thiện phù hợp..."
-              : "Phân tích đang tiếp tục, vui lòng đợi thêm một chút..."}
+              ? t("admin.adminProblemPreview.aiAnalyzingDesc")
+              : t("admin.adminProblemPreview.aiStillRunning")}
           </p>
         </div>
       </div>
@@ -77,12 +79,13 @@ function AIReviewLoading({ seconds }: { seconds: number }) {
         <Skeleton className="h-4 w-full bg-indigo-100 motion-reduce:animate-none dark:bg-indigo-500/20" />
         <Skeleton className="h-4 w-4/5 bg-indigo-100 motion-reduce:animate-none dark:bg-indigo-500/20" />
       </div>
-      <span className="sr-only">Đang chờ AI review hoàn tất.</span>
+      <span className="sr-only">{t("admin.adminProblemPreview.aiWaiting")}</span>
     </div>
   );
 }
 
 export function AdminProblemPreview({ problem }: { problem: AdminProblem }) {
+  const { t } = useLocale();
   const [language, setLanguage] = useState(
     problem.supported_languages[0] ?? "python",
   );
@@ -152,16 +155,16 @@ export function AdminProblemPreview({ problem }: { problem: AdminProblem }) {
   return (
     <section className="space-y-5 rounded-2xl border bg-card p-4 shadow-sm sm:p-6">
       <div>
-        <h2 className="font-bold">Chạy thử lời giải</h2>
+        <h2 className="font-bold">{t("admin.adminProblemPreview.title")}</h2>
         <p className="mt-1 text-sm text-muted-foreground">
           {legacy
-            ? "Đề cũ chưa có chữ ký hàm nên không chạy thử được. Hãy import lại đề theo định dạng mới."
-            : "Chạy toàn bộ testcase đã lưu theo chữ ký hàm của đề. Preview không tạo bài nộp hoặc thay đổi điểm sinh viên."}
+            ? t("admin.adminProblemPreview.legacy")
+            : t("admin.adminProblemPreview.desc")}
         </p>
       </div>
       <form onSubmit={(event) => void run(event)} className="space-y-4">
         <label className="block space-y-2 text-sm font-medium">
-          Ngôn ngữ
+          {t("layout.language")}
           <select
             className={`${ADMIN_SELECT} w-full`}
             value={language}
@@ -187,7 +190,7 @@ export function AdminProblemPreview({ problem }: { problem: AdminProblem }) {
           </select>
         </label>
         <label className="block space-y-2 text-sm font-medium">
-          Mã lời giải
+          {t("admin.adminProblemPreview.solutionCode")}
           <Textarea
             rows={14}
             maxLength={65536}
@@ -200,7 +203,7 @@ export function AdminProblemPreview({ problem }: { problem: AdminProblem }) {
             }}
             disabled={busy || reviewBusy}
             className="font-mono text-xs"
-            placeholder="Viết lời giải trong hàm của mã khởi tạo..."
+            placeholder={t("admin.adminProblemPreview.codePlaceholder")}
           />
         </label>
         <Button
@@ -214,7 +217,7 @@ export function AdminProblemPreview({ problem }: { problem: AdminProblem }) {
           className={ADMIN_PRIMARY}
         >
           <Play className="size-4" />
-          {busy ? "Đang chấm thử..." : "Chạy tất cả testcase"}
+          {busy ? t("admin.adminProblemPreview.grading") : t("admin.adminProblemPreview.runAll")}
         </Button>
       </form>
       {error && (
@@ -227,9 +230,9 @@ export function AdminProblemPreview({ problem }: { problem: AdminProblem }) {
           <p
             className={`rounded-lg p-3 text-sm font-semibold ${result.status === "accepted" ? "bg-emerald-50 text-emerald-800 dark:bg-emerald-500/15 dark:text-emerald-300" : "bg-rose-50 text-rose-800 dark:bg-rose-500/15 dark:text-rose-300"}`}
           >
-            {statusLabel[result.status] ?? result.status} ·{" "}
+            {statusLabel[result.status] ? t(statusLabel[result.status]) : result.status} ·{" "}
             {result.cases.filter((item) => item.status === "accepted").length}/
-            {result.cases.length} testcase đạt
+            {result.cases.length} {t("admin.adminProblemPreview.passedTests")}
           </p>
           {result.compile_output && (
             <pre className="max-h-48 overflow-auto whitespace-pre-wrap rounded bg-rose-50 p-3 font-mono text-xs dark:bg-rose-500/10">
@@ -239,7 +242,7 @@ export function AdminProblemPreview({ problem }: { problem: AdminProblem }) {
           {result.cases.map((item) => (
             <details key={item.index} className="rounded-lg border p-3">
               <summary className="cursor-pointer text-sm font-medium">
-                Test #{item.index} · {statusLabel[item.status] ?? item.status}
+                Test #{item.index} · {statusLabel[item.status] ? t(statusLabel[item.status]) : item.status}
                 {item.time != null ? ` · ${item.time}s` : ""}
               </summary>
               <div className="mt-3 grid gap-3 text-xs sm:grid-cols-3">
@@ -250,13 +253,13 @@ export function AdminProblemPreview({ problem }: { problem: AdminProblem }) {
                   </pre>
                 </div>
                 <div>
-                  <p className="mb-1 text-muted-foreground">Mong đợi</p>
+                  <p className="mb-1 text-muted-foreground">{t("admin.adminProblemPreview.expected")}</p>
                   <pre className="max-h-48 overflow-auto whitespace-pre-wrap rounded bg-muted p-3">
                     {formatValue(item.expected_output)}
                   </pre>
                 </div>
                 <div>
-                  <p className="mb-1 text-muted-foreground">Thực tế</p>
+                  <p className="mb-1 text-muted-foreground">{t("student.assignment.actualOutput")}</p>
                   <pre className="max-h-48 overflow-auto whitespace-pre-wrap rounded bg-muted p-3">
                     {formatValue(item.actual_output)}
                   </pre>
@@ -276,8 +279,8 @@ export function AdminProblemPreview({ problem }: { problem: AdminProblem }) {
           <div>
             <h3 className="font-semibold">AI review</h3>
             <p className="text-sm text-muted-foreground">
-              Đánh giá độ phức tạp và gợi ý tối ưu cho lời giải vừa được Judge0
-              chấm. Kết quả AI mang tính tham khảo.
+              {t("admin.adminProblemPreview.aiDesc1")}
+              {" "}{t("admin.adminProblemPreview.aiDesc2")}
             </p>
           </div>
           <Button
@@ -291,11 +294,11 @@ export function AdminProblemPreview({ problem }: { problem: AdminProblem }) {
             ) : (
               <Sparkles className="size-4" />
             )}
-            {reviewBusy ? "Đang phân tích..." : "Phân tích bằng AI"}
+            {reviewBusy ? t("admin.adminProblemPreview.analyzing") : t("admin.adminProblemPreview.analyze")}
           </Button>
           {code.length > 15000 && (
             <p className="text-sm text-amber-700">
-              AI review hỗ trợ tối đa 15.000 ký tự mã nguồn.
+              {t("admin.adminProblemPreview.aiLimit")}
             </p>
           )}
           {reviewBusy && <AIReviewLoading seconds={reviewSeconds} />}
@@ -311,7 +314,7 @@ export function AdminProblemPreview({ problem }: { problem: AdminProblem }) {
             >
               <p className="font-medium">{review.summary}</p>
               <p>
-                Thời gian: <strong>{review.time_complexity}</strong> · Bộ nhớ:{" "}
+                {t("admin.adminProblemPreview.time")} <strong>{review.time_complexity}</strong> {t("admin.adminProblemPreview.memorySep")}{" "}
                 <strong>{review.space_complexity}</strong>
               </p>
               <p className="whitespace-pre-wrap">
@@ -319,7 +322,7 @@ export function AdminProblemPreview({ problem }: { problem: AdminProblem }) {
               </p>
               {review.issues.length > 0 && (
                 <div>
-                  <h4 className="font-semibold">Vấn đề cần lưu ý</h4>
+                  <h4 className="font-semibold">{t("admin.adminProblemPreview.issues")}</h4>
                   <ul className="list-disc space-y-1 pl-5">
                     {review.issues.map((issue, index) => (
                       <li key={index}>{issue}</li>
@@ -330,16 +333,16 @@ export function AdminProblemPreview({ problem }: { problem: AdminProblem }) {
               <div>
                 <h4 className="font-semibold">
                   {review.optimization.is_optimizable
-                    ? "Hướng cải thiện độ phức tạp"
-                    : "Nhận xét về tối ưu"}
+                    ? t("admin.adminProblemPreview.improvements")
+                    : t("admin.adminProblemPreview.optimizationNotes")}
                 </h4>
                 <p className="whitespace-pre-wrap">
                   {review.optimization.suggestion}
                 </p>
                 {review.optimization.is_optimizable && (
                   <p className="mt-1 text-muted-foreground">
-                    Dự kiến sau cải thiện: thời gian{" "}
-                    {review.optimization.expected_time_complexity} · bộ nhớ{" "}
+                    {t("admin.adminProblemPreview.expectedAfter")}{" "}
+                    {review.optimization.expected_time_complexity} {t("admin.adminProblemPreview.memoryLower")}{" "}
                     {review.optimization.expected_space_complexity}
                   </p>
                 )}

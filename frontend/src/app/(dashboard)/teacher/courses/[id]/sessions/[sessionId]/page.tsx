@@ -20,6 +20,7 @@ import { SessionDeadlineAlert } from "@/components/teacher/session-deadline-aler
 import { SessionActions } from "@/components/teacher/session-actions";
 import { ExerciseList } from "@/components/teacher/exercise-list";
 import { ProblemSubmissionsPanel } from "@/components/teacher/problem-submissions-panel";
+import { useLocale } from "@/lib/i18n";
 
 function PageSkeleton() {
   return (
@@ -34,6 +35,7 @@ function PageSkeleton() {
 }
 
 export default function TeacherSessionDetailPage() {
+  const { t } = useLocale();
   const { id: courseId, sessionId } = useParams<{ id: string; sessionId: string }>();
   const searchParams = useSearchParams();
   const router = useRouter();
@@ -43,7 +45,7 @@ export default function TeacherSessionDetailPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<unknown>(null);
 
-  useBreadcrumbLabels(courseId, data?.title ?? "Buổi học", isEdit ? "Soạn bài tập" : null);
+  useBreadcrumbLabels(courseId, data?.title ?? t("teacher.tabs.sessions"), isEdit ? t("teacher.coursesSessions.editProblems") : null);
 
   useEffect(() => {
     let cancelled = false;
@@ -87,11 +89,11 @@ export default function TeacherSessionDetailPage() {
           <div className="flex flex-wrap items-center gap-6 text-[15px] text-muted-foreground">
             <span className="flex items-center gap-2">
               <Calendar className="size-4 text-slate-500" />
-              Mở - đóng: <strong>{formatDate(data.start_date)} → {formatDate(data.end_date)}</strong>
+              {t("teacher.session.openClose")} <strong>{formatDate(data.start_date)} → {formatDate(data.end_date)}</strong>
             </span>
             <span className="flex items-center gap-2">
               <Users className="size-4 text-slate-500" />
-              Sĩ số nộp: <strong>{data.submitted_students}/{data.total_students} SV</strong>
+              {t("teacher.session.submittedCount")} <strong>{data.submitted_students}/{data.total_students} {t("teacher.session.studentsShort")}</strong>
             </span>
           </div>
         </div>
@@ -99,7 +101,7 @@ export default function TeacherSessionDetailPage() {
         <div className="flex flex-col items-end gap-2">
           <div className="flex items-center gap-3">
             <Button onClick={() => router.push(`${base}?mode=edit`)} className="h-10 gap-1.5 bg-[#2f226b] font-semibold text-white hover:bg-[#251b56]">
-              <Pencil className="size-4" /> Soạn buổi & bài tập
+              <Pencil className="size-4" /> {t("teacher.session.editAll")}
             </Button>
             <SessionActions courseId={courseId} sessionId={sessionId} exerciseCount={data.exercises.length} />
           </div>
@@ -117,7 +119,7 @@ export default function TeacherSessionDetailPage() {
         sessionId={sessionId}
         editHref={`${base}?mode=edit`}
       />
-      <ProblemSubmissionsPanel courseId={courseId} lessonId={sessionId} title="Bài nộp của buổi học" />
+      <ProblemSubmissionsPanel courseId={courseId} lessonId={sessionId} title={t("teacher.coursesSessions.sessionSubmissions")} />
     </div>
   );
 }

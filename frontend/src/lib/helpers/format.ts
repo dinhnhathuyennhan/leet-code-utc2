@@ -3,7 +3,7 @@
 // dùng Intl.DateTimeFormat với timeZone VN để hiển thị đúng mọi múi giờ.
 export { formatDeadline, formatDate, formatUpdatedAt } from "./datetime";
 
-import type { Locale } from "@/lib/i18n";
+import { getLocaleSnapshot, type Locale } from "@/lib/i18n";
 
 /**
  * → "HK1 (2024 - 2025) · Nhóm 02" (vi) / "Semester 1 (2024 - 2025) · Group 02" (en)
@@ -12,7 +12,7 @@ import type { Locale } from "@/lib/i18n";
  */
 export function formatTerm(
   c: { semester: number; academic_year: string; group: number },
-  locale: Locale = "vi",
+  locale: Locale = getLocaleSnapshot(),
 ): string {
   const pad = (n: number) => String(n).padStart(2, "0");
   const year = c.academic_year.replace("-", " - ");

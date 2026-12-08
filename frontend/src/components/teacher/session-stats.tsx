@@ -1,6 +1,7 @@
 import { CheckSquare, Star } from "lucide-react";
 import type { ReactNode } from "react";
 import type { SessionDetailData } from "@/lib/types/course";
+import { useLocale } from "@/lib/i18n";
 
 type Props = Pick<SessionDetailData, "stats" | "total_students" | "submitted_students">;
 
@@ -18,20 +19,21 @@ function StatCard({ title, value, icon, note, tone }: { title: string; value: Re
 }
 
 export function SessionStats({ stats, total_students, submitted_students }: Props) {
+  const { t } = useLocale();
   // Chưa ai nộp thì không có điểm để tính trung bình → hiện "—" thay vì số giả.
   const hasScores = submitted_students > 0 && stats.avg_score != null;
 
   return (
     <div className="grid gap-5 md:grid-cols-2">
       <StatCard
-        title="Tỉ lệ nộp bài"
+        title={t("teacher.sessionStats.submitRate")}
         value={`${stats.submission_rate}%`}
         icon={<CheckSquare className="size-4" />}
-        note={`${stats.completed_students}/${total_students} SV đạt điểm tối đa mọi bài`}
+        note={t("teacher.sessionStats.fullScoreStudents", { completed_students: stats.completed_students, total_students })}
         tone="bg-indigo-100 text-indigo-700 dark:bg-indigo-500/20 dark:text-indigo-300"
       />
       <StatCard
-        title="Điểm TB buổi học"
+        title={t("teacher.sessionStats.avgScore")}
         value={
           <>
             {hasScores ? stats.avg_score : "—"}
@@ -39,7 +41,7 @@ export function SessionStats({ stats, total_students, submitted_students }: Prop
           </>
         }
         icon={<Star className="size-4 fill-amber-500 text-amber-500" />}
-        note={hasScores ? "Trung bình điểm các bài đã nộp" : "Chưa có bài nộp để tính điểm"}
+        note={hasScores ? t("teacher.sessionStats.avgScoreDesc") : t("teacher.sessionStats.noScoreYet")}
         tone="bg-amber-100 text-amber-700 dark:bg-amber-500/20"
       />
     </div>

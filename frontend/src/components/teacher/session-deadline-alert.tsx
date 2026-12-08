@@ -4,6 +4,7 @@ import { Bell } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import type { SessionDetailData } from "@/lib/types/course";
 import type { SessionStatus } from "@/lib/helpers/session-status";
+import { useLocale } from "@/lib/i18n";
 
 type Props = {
   alert: SessionDetailData["alert"];
@@ -12,6 +13,7 @@ type Props = {
 };
 
 export function SessionDeadlineAlert({ alert, status, listHref }: Props) {
+  const { t } = useLocale();
   if (!alert || alert.missing_students <= 0 || status === "upcoming") return null;
   const open = status === "open";
 
@@ -33,20 +35,18 @@ export function SessionDeadlineAlert({ alert, status, listHref }: Props) {
         </div>
         <div>
           <h3 className="text-base font-bold text-slate-900 dark:text-slate-100">
-            {open ? "Cảnh báo hạn chót nộp bài" : "Buổi học đã đóng"}
+            {open ? t("teacher.sessionDeadlineAlert.title") : t("teacher.sessionDeadlineAlert.closed")}
           </h3>
           <p className="text-sm text-slate-700 dark:text-slate-300">
-            <strong>{alert.missing_students} sinh viên</strong>{" "}
+            <strong>{alert.missing_students} {t("student.classDetail.students")}</strong>{" "}
             {open
-              ? `chưa nộp bài ${alert.problem_name ?? ""}. Hạn chót đóng hệ thống tự động vào ${
-                  alert.deadline_text ?? ""
-                }.`
-              : "không nộp bài trong thời hạn."}
+              ? t("teacher.sessionDeadlineAlert.openDesc", { problem: alert.problem_name ?? "", deadline: alert.deadline_text ?? "" })
+              : t("teacher.sessionDeadlineAlert.notSubmitted")}
           </p>
         </div>
       </div>
       <Button asChild variant="outline" className="h-10 bg-white font-semibold dark:bg-slate-800">
-        <Link href={listHref}>Xem danh sách {alert.missing_students} SV</Link>
+        <Link href={listHref}>{t("teacher.sessionDeadlineAlert.viewList")} {alert.missing_students} SV</Link>
       </Button>
     </section>
   );

@@ -17,7 +17,6 @@ from app.modules.problems.schemas import (
     ProblemDetailResponse,
     ProblemTestcaseUpdate,
     validate_testcase_coverage,
-    validate_problem_testcase_mode,
 )
 from app.modules.testcases.schemas import (
     PreviewErrorResponse,
@@ -36,12 +35,14 @@ from app.modules.courses.access import (
     get_viewable_course,
 )
 from app.modules.problems.service import get_problem_detail
+from app.modules.submissions.judge0.signature import Signature, validate_testcase
+from app.modules.submissions.judge0.signature.problem import require_problem_signature
 from app.modules.testcases.testcase_format import (
     JSON_ARGUMENTS,
     JSON_VALUE,
     decode_testcase_value,
     encode_json,
-    problem_testcase_to_storage,
+    signature_testcase_to_storage,
     testcase_to_api_values,
 )
 from app.models.entities import Problem, Submission, Testcase, User
@@ -59,11 +60,11 @@ class InvalidExportFormatError(AppError):
 def _to_response(testcase: Testcase) -> TestcaseResponse:
     return TestcaseResponse(
         id=testcase.testcase_id,
-        input=decode_testcase_value(testcase.input, testcase.input_type),
-        expected_output=decode_testcase_value(testcase.expected_output, testcase.expected_output_type),
+        input=decode_testcase_value(testcase.input),
+        expected_output=decode_testcase_value(testcase.expected_output),
         is_sample=testcase.is_sample,
-        input_type=testcase.input_type,
-        expected_output_type=testcase.expected_output_type,
+        input_type=JSON_ARGUMENTS,
+        expected_output_type=JSON_VALUE,
     )
 
 
@@ -151,11 +152,8 @@ def add_testcase(
     ).one()
     if testcase_count >= MAX_PROBLEM_TESTCASES:
         raise ConflictError(f"Problem chỉ được có tối đa {MAX_PROBLEM_TESTCASES} testcase")
-    validate_problem_testcase_mode([data], problem.function_name)
-    session.add(Testcase(
-        problem_id=problem.problem_id,
-        **problem_testcase_to_storage(data.model_dump(), problem.function_name),
-    ))
+    stored = signature_testcase_to_storage(data.model_dump(), require_problem_signature(problem))
+    session.add(Testcase(problem_id=problem.problem_id, **stored))
     _refresh_testcase_count(session, problem)
     session.commit()
     return get_problem_detail(session, course_id, lesson_id, problem_id, current_user)
@@ -181,7 +179,8 @@ def update_testcase(
         "expected_output": update_fields.get("expected_output", current_values["expected_output"]),
         "is_sample": update_fields.get("is_sample", testcase.is_sample),
     }
-    validate_problem_testcase_mode([ProblemTestcaseUpdate(**new_values)], problem.function_name)
+    ProblemTestcaseUpdate(**new_values)  # is_sample: null -> 422 như khi thêm testcase
+    stored = signature_testcase_to_storage(new_values, require_problem_signature(problem))
     if (
         update_fields.get("is_sample") is not None
         and update_fields["is_sample"] != testcase.is_sample
@@ -198,7 +197,7 @@ def update_testcase(
                 for item in current_testcases
             ])
     if "input" in update_fields or "expected_output" in update_fields:
-        update_fields.update(problem_testcase_to_storage(new_values, problem.function_name))
+        update_fields.update(stored)
     update_fields = {
         key: value for key, value in update_fields.items()
         if value is not None or key == "expected_output"
@@ -296,13 +295,11 @@ def export_testcases(
         "exported_at": now_utc().isoformat(timespec="seconds"),
         "testcases": [
             {
-                "input": decode_testcase_value(testcase.input, testcase.input_type),
-                "expected_output": decode_testcase_value(
-                    testcase.expected_output, testcase.expected_output_type
-                ),
+                "input": decode_testcase_value(testcase.input),
+                "expected_output": decode_testcase_value(testcase.expected_output),
                 "is_sample": testcase.is_sample,
-                "input_type": testcase.input_type,
-                "expected_output_type": testcase.expected_output_type,
+                "input_type": JSON_ARGUMENTS,
+                "expected_output_type": JSON_VALUE,
             }
             for testcase in testcases
         ],
@@ -317,7 +314,7 @@ def export_testcases(
     return buffer.getvalue()
 
 
-def _preview_item_error(item: Any) -> str | None:
+def _preview_item_error(item: Any, signature: Signature, index: int) -> str | None:
     if not isinstance(item, dict):
         return "Testcase phải là một object"
     for field in ("input", "expected_output"):
@@ -327,28 +324,34 @@ def _preview_item_error(item: Any) -> str | None:
         return "is_sample phải là true hoặc false"
     input_type = item.get("input_type", JSON_ARGUMENTS)
     output_type = item.get("expected_output_type", JSON_VALUE)
-    if (input_type, output_type) == ("stdin", "stdout"):
-        if not isinstance(item["input"], str) or not isinstance(item["expected_output"], str):
-            return "stdin/stdout testcase cần input và expected_output dạng chuỗi"
-    elif (input_type, output_type) == (JSON_ARGUMENTS, JSON_VALUE):
-        if not isinstance(item["input"], list):
-            return "input phải là mảng các tham số truyền vào function"
-        try:
-            encode_json(item["input"])
-            encode_json(item["expected_output"])
-        except AppError as error:
-            return str(error)
-    else:
-        return "cặp input_type/expected_output_type không được hỗ trợ"
+    if (input_type, output_type) != (JSON_ARGUMENTS, JSON_VALUE):
+        return "chỉ hỗ trợ testcase JSON (json_args/json); testcase stdin/stdout đã bị bỏ"
+    if not isinstance(item["input"], list):
+        return "input phải là mảng các đối số của hàm"
+    try:
+        encode_json(item["input"])
+        encode_json(item["expected_output"])
+        validate_testcase(signature, item["input"], item["expected_output"], f"Testcase #{index}")
+    except AppError as error:
+        return error.message
     return None
 
 
-def preview_testcases(data: TestcasePreviewRequest) -> TestcasePreviewResponse:
-    """Stateless: chỉ validate, không đụng DB."""
+def preview_testcases(
+    session: Session,
+    course_id: str,
+    lesson_id: int,
+    problem_id: int,
+    data: TestcasePreviewRequest,
+    current_user: User,
+) -> TestcasePreviewResponse:
+    """Chỉ validate theo chữ ký của bài tập, không ghi DB."""
+    problem = _get_viewable_problem(session, course_id, lesson_id, problem_id, current_user)
+    signature = require_problem_signature(problem)
     errors: list[PreviewErrorResponse] = []
     valid_items: list[dict] = []
     for index, item in enumerate(data.testcases, start=1):
-        message = _preview_item_error(item)
+        message = _preview_item_error(item, signature, index)
         if message is None:
             valid_items.append(item)
         else:

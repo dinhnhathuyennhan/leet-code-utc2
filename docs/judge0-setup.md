@@ -70,17 +70,38 @@ Kết quả review production `1.0.0-rc.1` (19/11/2026): Judge0 chạy testcase 
 - **Backend chấm theo lô** `GRADING_CHUNK_SIZE` (mặc định 10 test). Lô có test quá thời gian thì không gửi các lô sau (test còn lại có trạng thái `skipped`), và lô lỗi biên dịch cũng dừng. Xem docs/api-design-submission.md, mục "Chấm theo lô và dừng sớm".
 - **Không chấm trùng:** mỗi bài chỉ một worker giữ quyền chấm (lease `GRADING_LEASE_SECONDS`, mặc định 120 s, gia hạn trong lúc chờ Judge0). Backend restart giữa chừng thì sau tối đa một lease bài được chấm lại. Xem docs/api-design-submission.md, mục "Nhận bài chấm và chống chấm trùng".
 
-### Phiên bản ngôn ngữ (image `judge0/judge0:1.13.1`)
+### Phiên bản ngôn ngữ (image `cham-code/judge0:1.13.1-langs2026`)
 
-| Ngôn ngữ | `judge0_id` | Phiên bản | Hệ quả cho sinh viên |
-|---|---|---|---|
-| Python | 71 | 3.8.1 | Không có `match`, `X | Y` trong type hint lúc chạy |
-| JavaScript | 63 | Node 12.14.0 | `?.`, `??` bị báo **lỗi biên dịch** |
-| C++ | 54 | GCC, `-std=c++17` | Không có C++20 (`requires`, concepts) |
-| C | 50 | GCC | — |
-| Java | 62 | OpenJDK 13 | Lớp phải tên `Main` |
+Judge0 CE 1.13.1 là bản phát hành cuối và chỉ có Python 3.8, Node 12, GCC 9.2, OpenJDK 13. Thư mục `judge0-image/` build image riêng từ `judge0/judge0:1.13.1`, cài thêm các phiên bản mới và đăng ký thành ngôn ngữ id 200-204. Các id cũ vẫn còn trong image. Backend mặc định dùng id mới (`_DEFAULT_LANGUAGES` trong `backend/app/core/config.py`).
 
-Muốn dùng phiên bản mới (Node ≥ 18, C++20, Python ≥ 3.10), cần chuyển sang image Judge0 bản mới hơn hoặc `judge0/judge0-extra`, tra lại `language_id` (`GET /languages`) và ghi đè bằng `JUDGE_LANGUAGES` trong `.env`, ví dụ `{"javascript":{"judge0_id":93}}`. Chỉ các ngôn ngữ python, javascript, c, cpp, java được hỗ trợ; khoá khác (vd `go`) trong `JUDGE_LANGUAGES` bị bỏ qua.
+| Ngôn ngữ | `judge0_id` | Phiên bản | Cờ biên dịch mặc định | Id cũ (image gốc) |
+|---|---|---|---|---|
+| Python | 200 | 3.14.10 | — | 71 (3.8.1) |
+| JavaScript | 201 | Node.js 24.23.0 LTS | — | 63 (Node 12.14.0) |
+| C | 202 | GCC 14.4.0 | `-O2` (lệnh biên dịch có sẵn `-lm`) | 50 (GCC 9.2.0) |
+| C++ | 203 | GCC 14.4.0 | `-std=c++17 -O2` (muốn C++20: `{"cpp":{"compiler_options":"-std=c++20 -O2"}}`) | 54 (GCC 9.2.0) |
+| Java | 204 | Eclipse Temurin JDK 21.0.13.1 LTS | như cũ (`-J-Xmx256m`...) | 62 (OpenJDK 13) |
+
+**Build image** (lần đầu khoảng 1 giờ, GCC và Python build từ mã nguồn; image khoảng 15.8 GB, base đã 14.2 GB):
+
+```bash
+docker compose build judge0-server      # hoặc: docker build -t cham-code/judge0:1.13.1-langs2026 judge0-image
+docker compose up -d judge0-server judge0-workers
+curl -H "X-Auth-Token: <AUTHN_TOKEN>" http://localhost:2358/languages   # phải có id 200-204
+```
+
+- Mọi gói tải qua HTTPS từ nguồn chính thức (python.org, nodejs.org, ftp.gnu.org, Adoptium) và được kiểm tra sha256 ghi trong `Dockerfile`. Đổi phiên bản thì sửa `ARG` tương ứng, `judge0-image/languages.rb` và đường dẫn trong `config.py`/Dockerfile.
+- Docker Desktop mặc định 8 GB RAM: build GCC với nhiều luồng làm BuildKit hết bộ nhớ (`rpc error ... EOF`). Dockerfile dùng `BUILD_JOBS=4`, có thể tăng bằng `--build-arg BUILD_JOBS=6` khi chỉ còn GCC cần build.
+- Image có **precompiled header** cho `<bits/stdc++.h>` với các cờ `-std=c++20`/`-std=c++17`, có hoặc không `-O2`. Driver C++ include header này ở dòng đầu, nên biên dịch source driver C++ còn khoảng 2,3 giây với `-std=c++17 -O2` và 4-5 giây với `-std=c++20 -O2` (GCC 9 cũ không có PCH: khoảng 6,9 giây). Đổi cờ C++ sang tổ hợp khác thì vẫn chấm đúng nhưng mỗi lần biên dịch chậm hơn vài giây. Khi nhiều bài biên dịch cùng lúc, biên dịch chậm có thể vượt giới hạn wall 20 s của Judge0 và bị chấm `compile_error`.
+- Stack thử nghiệm song song (cổng 2359, DB/Redis riêng) để kiểm tra image mới mà không đụng stack chính: `docker compose -p cham-code-judge0-next -f judge0-image/docker-compose.test.yml up -d`, chạy `tools.live_judge_check` với `JUDGE0_URL=http://localhost:2359`, xong thì `down -v`.
+
+**Quay về image gốc** (hoặc backend nối tới Judge0 chưa nâng cấp, vd instance production cũ): đổi `image` trong `docker-compose.yml` về `judge0/judge0:1.13.1` và đặt trong `.env`:
+
+```env
+JUDGE_LANGUAGES={"python":{"judge0_id":71},"javascript":{"judge0_id":63},"c":{"judge0_id":50,"compiler_options":null},"cpp":{"judge0_id":54,"compiler_options":"-std=c++17"},"java":{"judge0_id":62,"memory_limit_kb":6144000}}
+```
+
+Driver của cả 5 ngôn ngữ chỉ dùng cú pháp có từ các phiên bản cũ, nên chấm được trên cả hai image. Chỉ các ngôn ngữ python, javascript, c, cpp, java được hỗ trợ; khoá khác (vd `go`) trong `JUDGE_LANGUAGES` bị bỏ qua.
 
 ### Bước 2: khai báo token trong `.env`
 

@@ -6,8 +6,6 @@ from app.core.exceptions import InvalidFormatError
 from app.modules.testcases.testcase_format import (
     JSON_ARGUMENTS,
     JSON_VALUE,
-    LEGACY_INPUT,
-    LEGACY_OUTPUT,
     encode_json,
 )
 
@@ -49,19 +47,18 @@ def parse_testcases(filename: str, raw: bytes) -> list[dict]:
             raise InvalidFormatError(f"Testcase #{index}: is_sample phải là true hoặc false")
         input_type = item.get("input_type", JSON_ARGUMENTS)
         expected_output_type = item.get("expected_output_type", JSON_VALUE)
-        if (input_type, expected_output_type) == (LEGACY_INPUT, LEGACY_OUTPUT):
-            if not isinstance(item["input"], str) or not isinstance(item["expected_output"], str):
-                raise InvalidFormatError(f"Testcase #{index}: stdin/stdout phải có input và output dạng chuỗi")
-        elif (input_type, expected_output_type) == (JSON_ARGUMENTS, JSON_VALUE):
-            if not isinstance(item["input"], list):
-                raise InvalidFormatError(f"Testcase #{index}: input phải là mảng các tham số function")
-            try:
-                encode_json(item["input"])
-                encode_json(item["expected_output"])
-            except InvalidFormatError as error:
-                raise InvalidFormatError(f"Testcase #{index}: giá trị JSON không hợp lệ") from error
-        else:
-            raise InvalidFormatError(f"Testcase #{index}: cặp input_type/expected_output_type không được hỗ trợ")
+        if (input_type, expected_output_type) != (JSON_ARGUMENTS, JSON_VALUE):
+            raise InvalidFormatError(
+                f"Testcase #{index}: chỉ hỗ trợ testcase JSON (json_args/json);"
+                " testcase stdin/stdout đã bị bỏ"
+            )
+        if not isinstance(item["input"], list):
+            raise InvalidFormatError(f"Testcase #{index}: input phải là mảng các đối số của hàm")
+        try:
+            encode_json(item["input"])
+            encode_json(item["expected_output"])
+        except InvalidFormatError as error:
+            raise InvalidFormatError(f"Testcase #{index}: giá trị JSON không hợp lệ") from error
         normalized.append({
             "input": item["input"],
             "expected_output": item["expected_output"],

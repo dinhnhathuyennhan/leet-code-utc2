@@ -72,10 +72,9 @@ entity "problem\n(Bài tập)" as e_problem {
   * lesson_id : int <<FK>>
   * title : varchar
   function_name : varchar
+  * signature : json
   * description : text
   * time_limit_seconds : int
-  * start_format_code : text
-  * starter_codes : json
   * constraints : text
   * level : varchar
   hint : text
@@ -86,6 +85,20 @@ entity "problem\n(Bài tập)" as e_problem {
   report : text
 }
 
+entity "tag\n(Chủ đề, 16 tag cố định)" as e_tag {
+  * <b>tag_id</b> : int <<PK>>
+  --
+  * slug : varchar(50) <<UNIQUE>>
+  * name_vi : varchar(100)
+  * name_en : varchar(100)
+  * sort_order : int
+}
+
+entity "problem_tag\n(Tag của bài)" as e_problem_tag {
+  * <b>problem_id</b> : int <<PK, FK, ON DELETE CASCADE>>
+  * <b>tag_id</b> : int <<PK, FK>>
+}
+
 entity "testcase\n(Bộ test)" as e_testcase {
   * <b>testcase_id</b> : int <<PK>>
   --
@@ -93,8 +106,6 @@ entity "testcase\n(Bộ test)" as e_testcase {
   * input : text
   * expected_output : text
   * is_sample : bool
-  * input_type : varchar
-  * expected_output_type : varchar
 }
 
 entity "submission\n(Bài nộp)" as e_submission {
@@ -144,6 +155,8 @@ e_course ||--o{ e_enrollment : "có"
 e_course ||--o{ e_lesson : "gồm"
 e_lesson ||--o{ e_problem : "gồm"
 e_problem ||--o{ e_testcase : "có"
+e_problem ||--o{ e_problem_tag : "gắn"
+e_tag ||--o{ e_problem_tag : "dùng cho"
 e_problem ||--o{ e_submission : "nhận"
 e_user ||--o{ e_submission : "nộp"
 e_user ||--o{ e_ai_review_usage : "dùng lượt"

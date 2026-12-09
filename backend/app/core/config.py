@@ -20,17 +20,23 @@ class LanguageConfig:
     compiler_options: str | None = None
 
 
+# Id 200-204 là ngôn ngữ phiên bản mới của image cham-code/judge0 (judge0-image/): Python
+# 3.14, Node.js 24, GCC 14, JDK 21. Judge0 gốc (judge0/judge0:1.13.1) không có các id này:
+# khi đó ghi đè bằng JUDGE_LANGUAGES về id cũ 71/63/50/54/62 (docs/judge0-setup.md).
 _DEFAULT_LANGUAGES: dict[str, dict] = {
-    "python": {"judge0_id": 71, "cpu_time_factor": 2},
-    "javascript": {"judge0_id": 63, "cpu_time_factor": 2, "memory_limit_kb": 2_048_000},
-    "c": {"judge0_id": 50, "cpu_time_factor": 1},
+    "python": {"judge0_id": 200, "cpu_time_factor": 2},
+    "javascript": {"judge0_id": 201, "cpu_time_factor": 2, "memory_limit_kb": 2_048_000},
+    "c": {"judge0_id": 202, "cpu_time_factor": 1, "compiler_options": "-O2"},
     "cpp": {
-        "judge0_id": 54,
+        "judge0_id": 203,
         "cpu_time_factor": 1,
-        "compiler_options": "-std=c++17",
+        # Image có precompiled header <bits/stdc++.h> cho -std=c++17/-std=c++20, có hoặc không
+        # -O2 (judge0-image/Dockerfile); cờ khác thì biên dịch chậm hơn vài giây mỗi lần chạy.
+        # C++17: biên dịch driver ~2.3 s; C++20 ~4-5 s (GCC 9 cũ ~6.9 s).
+        "compiler_options": "-std=c++17 -O2",
     },
     "java": {
-        "judge0_id": 62,
+        "judge0_id": 204,
         "cpu_time_factor": 2,
         # JVM cần reserve code cache + metaspace (~245 MB) trước khi chạy.
         # Nếu để mặc định của Judge0 (128 MB) thì Java luôn NZEC
@@ -42,7 +48,7 @@ _DEFAULT_LANGUAGES: dict[str, dict] = {
 }
 
 
-# Chỉ hỗ trợ các ngôn ngữ có harness, mã khởi tạo và giao diện chọn ngôn ngữ.
+# Chỉ hỗ trợ các ngôn ngữ có driver chấm theo chữ ký, mã khởi tạo và giao diện chọn ngôn ngữ.
 # Go đã bị loại bỏ (không có mã khởi tạo, chưa có trên giao diện).
 SUPPORTED_LANGUAGES: tuple[str, ...] = tuple(_DEFAULT_LANGUAGES)
 
@@ -133,6 +139,18 @@ PENDING_TTL_MINUTES = _env_float("PENDING_TTL_MINUTES", 10)
 GRADING_LEASE_SECONDS = _env_float("GRADING_LEASE_SECONDS", 120)
 # Số bài nộp chấm song song trong backend, nên xấp xỉ số worker Judge0
 GRADING_WORKERS = _env_int("GRADING_WORKERS", 4)
+# Chạy nhiều testcase trong một lần chạy Judge0 (biên dịch một lần): giảm mạnh thời gian
+# chấm C/C++/Java. Lần chạy nào lỗi giữa chừng thì các testcase còn lại được chạy lại riêng
+# từng cái như cũ, nên kết luận không đổi. Đặt false để luôn chạy riêng từng testcase.
+JUDGE_BATCH_TESTCASES = os.getenv("JUDGE_BATCH_TESTCASES", "true").strip().lower() not in (
+    "0", "false", "no", "off",
+)
+# Số testcase tối đa trong một lần chạy; đề nhiều testcase được chia thành nhiều lần chạy
+# song song trên các worker của Judge0.
+JUDGE_CASES_PER_RUN = max(1, _env_int("JUDGE_CASES_PER_RUN", 20))
+# Tổng kích thước input + expected output của một lần chạy (byte): giữ stdout của cả lần
+# chạy dưới giới hạn file output của Judge0 (mặc định 1 MB).
+JUDGE_RUN_MAX_BYTES = max(1, _env_int("JUDGE_RUN_MAX_BYTES", 256 * 1024))
 # Số lượt Run đang chạy đồng thời tối đa, để không chiếm hết thread của API
 RUN_CONCURRENCY = _env_int("RUN_CONCURRENCY", 10)
 MAX_CODE_BYTES = _env_int("MAX_CODE_BYTES", 64 * 1024)

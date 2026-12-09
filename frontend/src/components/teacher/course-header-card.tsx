@@ -16,6 +16,7 @@ import { Button } from "@/components/ui/button";
 import { formatDate } from "@/lib/helpers/format";
 import { formatUpdatedAt } from "@/lib/helpers/datetime";
 import type { CourseDetail } from "@/lib/types/course";
+import { useLocale } from "@/lib/i18n";
 
 function MetaItem({ icon, children }: { icon: ReactNode; children: ReactNode }) {
   return (
@@ -35,6 +36,7 @@ interface CourseHeaderCardProps {
 }
 
 export function CourseHeaderCard({ course, onCreateSession, onEditCourse, onDeleteCourse }: CourseHeaderCardProps) {
+  const { t } = useLocale();
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [deleting, setDeleting] = useState(false);
 
@@ -45,7 +47,7 @@ export function CourseHeaderCard({ course, onCreateSession, onEditCourse, onDele
       await onDeleteCourse();
       setConfirmOpen(false);
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : "Không thể xoá lớp học.");
+      toast.error(error instanceof Error ? error.message : t("teacher.courseHeaderCard.deleteFailed"));
     } finally {
       setDeleting(false);
     }
@@ -61,21 +63,21 @@ export function CourseHeaderCard({ course, onCreateSession, onEditCourse, onDele
         </h1>
         <div>
           <span className="inline-block rounded-md bg-[#3b2a82] px-3.5 py-1 text-sm font-medium text-white shadow-sm">
-            Học kỳ {course.semester} ({course.academic_year.replace("-", " - ")})
+            {t("filter.semester")} {course.semester} ({course.academic_year.replace("-", " - ")})
           </span>
         </div>
         <div className="flex flex-wrap items-center gap-x-8 gap-y-2 text-[15px]">
           <MetaItem icon={<CalendarCheck className="size-4 text-slate-500" />}>
-            Ngày bắt đầu: <strong>{formatDate(course.start_date)}</strong>
+            {t("teacher.courseHeaderCard.startDate")} <strong>{formatDate(course.start_date)}</strong>
           </MetaItem>
           <MetaItem icon={<CalendarCheck className="size-4 text-slate-500" />}>
-            Ngày kết thúc: <strong>{formatDate(course.end_date)}</strong>
+            {t("teacher.courseHeaderCard.endDate")} <strong>{formatDate(course.end_date)}</strong>
           </MetaItem>
           <MetaItem icon={<UserCheck className="size-4 text-slate-500" />}>
-            Sĩ số: <strong>{course.student_count} sinh viên</strong>
+            {t("teacher.courseHeaderCard.classSize")} <strong>{course.student_count} {t("student.classDetail.students")}</strong>
           </MetaItem>
           {course.updated_at && formatUpdatedAt(course.updated_at) && <MetaItem icon={<CalendarCheck className="size-4 text-slate-500" />}>
-            Cập nhật lúc: <strong>{formatUpdatedAt(course.updated_at)}</strong>
+            {t("teacher.courseHeaderCard.updatedAt")} <strong>{formatUpdatedAt(course.updated_at)}</strong>
           </MetaItem>}
         </div>
       </div>
@@ -86,7 +88,7 @@ export function CourseHeaderCard({ course, onCreateSession, onEditCourse, onDele
             onClick={onCreateSession}
             className="h-11 bg-[#2f226b] px-6 text-[15px] font-semibold text-white shadow-sm hover:bg-[#251b56]"
           >
-            <Plus className="size-5" /> Tạo buổi học
+            <Plus className="size-5" /> {t("teacher.sessions.create")}
           </Button>
         )}
         {onEditCourse && (
@@ -95,7 +97,7 @@ export function CourseHeaderCard({ course, onCreateSession, onEditCourse, onDele
             variant="outline"
             className="h-11 border-[#2f226b] px-6 text-[15px] font-semibold text-[#2f226b] hover:bg-indigo-50 dark:border-indigo-400 dark:text-indigo-300 dark:hover:bg-slate-800"
           >
-            <Pencil className="size-4" /> Chỉnh sửa lớp
+            <Pencil className="size-4" /> {t("teacher.sessions.editCourse")}
           </Button>
         )}
         {onDeleteCourse && (
@@ -104,7 +106,7 @@ export function CourseHeaderCard({ course, onCreateSession, onEditCourse, onDele
             variant="outline"
             className="h-11 border-red-300 px-6 text-[15px] font-semibold text-red-600 hover:bg-red-50 dark:border-red-500/40 dark:text-red-400 dark:hover:bg-red-500/10"
           >
-            <Trash2 className="size-4" /> Xoá lớp
+            <Trash2 className="size-4" /> {t("teacher.courseHeaderCard.deleteCourse")}
           </Button>
         )}
       </div>
@@ -112,14 +114,14 @@ export function CourseHeaderCard({ course, onCreateSession, onEditCourse, onDele
       <AlertDialog open={confirmOpen} onOpenChange={(open) => !deleting && setConfirmOpen(open)}>
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>Xoá lớp học phần {course.code}?</AlertDialogTitle>
+            <AlertDialogTitle>{t("teacher.courseHeaderCard.deleteTitle")} {course.code}?</AlertDialogTitle>
             <AlertDialogDescription>
-              Toàn bộ buổi học, bài tập trong lớp, testcase và danh sách sinh viên của lớp sẽ bị xoá vĩnh
-              viễn. Lớp đã có bài nộp của sinh viên thì không thể xoá.
+              {t("teacher.courseHeaderCard.deleteDesc1")}
+              {" "}{t("teacher.courseHeaderCard.deleteDesc2")}
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
-            <AlertDialogCancel disabled={deleting}>Hủy</AlertDialogCancel>
+            <AlertDialogCancel disabled={deleting}>{t("action.cancel")}</AlertDialogCancel>
             <AlertDialogAction
               disabled={deleting}
               onClick={(event) => {
@@ -127,7 +129,7 @@ export function CourseHeaderCard({ course, onCreateSession, onEditCourse, onDele
                 void confirmDelete();
               }}
             >
-              {deleting && <Loader2 className="size-4 animate-spin" />} Xoá lớp
+              {deleting && <Loader2 className="size-4 animate-spin" />} {t("teacher.courseHeaderCard.deleteCourse")}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>

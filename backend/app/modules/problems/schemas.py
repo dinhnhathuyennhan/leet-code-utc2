@@ -1,5 +1,4 @@
 import json
-import keyword
 import re
 from datetime import datetime
 from typing import Any, Literal
@@ -8,31 +7,16 @@ from pydantic import BaseModel, Field, field_validator, model_validator
 
 from app.core.exceptions import EmptyFieldError, InvalidFormatError
 from app.core.utils.datetime_utils import require_offset
+from app.modules.submissions.judge0.signature import Signature, parse_signature, validate_testcase
+from app.modules.tags.schemas import MAX_TAGS_PER_PROBLEM, TagResponse
 
-SUPPORTED_STARTER_LANGUAGES = ("python", "c", "cpp", "java", "javascript")
-FUNCTION_HARNESS_LANGUAGES = ("python", "c", "cpp", "javascript")
 MIN_SAMPLE_TESTCASES = 3
 MIN_HIDDEN_TESTCASES = 5
 MIN_PROBLEM_TESTCASES = 10
 MAX_PROBLEM_TESTCASES = 50
-_FUNCTION_IDENTIFIER = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
-_C_FAMILY_AND_JAVA_KEYWORDS = {
-    "alignas", "alignof", "and", "and_eq", "asm", "assert", "async", "await", "auto", "bitand",
-    "bitor", "bool", "break", "byte", "case", "catch", "char", "char16_t",
-    "char32_t", "class", "compl", "concept", "const", "consteval", "constexpr",
-    "constinit", "continue", "co_await", "co_return", "co_yield", "decltype",
-    "debugger", "default", "delete", "do", "double", "else", "enum", "explicit", "export",
-    "extends", "extern", "false", "final", "finally", "float", "for", "friend",
-    "function", "goto", "if", "implements", "import", "instanceof", "int", "interface",
-    "long", "module", "mutable", "namespace", "native", "new", "noexcept", "not",
-    "let", "not_eq", "null", "nullptr", "of", "operator", "or", "or_eq", "package", "permits", "private",
-    "protected", "public", "record", "register", "reinterpret_cast", "requires",
-    "return", "sealed", "short", "signed", "sizeof", "static", "static_assert",
-    "static_cast", "strictfp", "struct", "super", "switch", "synchronized", "template",
-    "this", "throw", "throws", "transient", "true", "try", "typeof", "typedef", "typeid",
-    "typename", "union", "unsigned", "using", "var", "virtual", "void", "volatile",
-    "wchar_t", "while", "with", "xor", "xor_eq", "yield",
-}
+# Field của chế độ chấm cũ: starter code giờ sinh từ signature, tên hàm nằm trong signature.
+LEGACY_PROBLEM_FIELDS = ("function_name", "starter_code", "starter_codes")
+_TAG_SLUG = re.compile(r"^[a-z0-9]+(?:-[a-z0-9]+)*$")
 
 
 def validate_problem_schedule(start_datetime: datetime, end_datetime: datetime) -> None:
@@ -42,18 +26,6 @@ def validate_problem_schedule(start_datetime: datetime, end_datetime: datetime) 
 
 def validate_datetime_offset(value: datetime, field_name: str) -> datetime:
     return require_offset(value, field_name)
-
-def validate_function_name(value: str) -> str:
-    if (
-        not _FUNCTION_IDENTIFIER.fullmatch(value)
-        or keyword.iskeyword(value)
-        or value in _C_FAMILY_AND_JAVA_KEYWORDS
-    ):
-        raise InvalidFormatError(
-            "function_name phải là identifier ASCII hợp lệ, không phải từ khóa của Python, C/C++ hoặc JavaScript"
-        )
-    return value
-
 
 def validate_json_value(value: Any) -> Any:
     try:
@@ -86,6 +58,46 @@ def validate_testcase_coverage(testcases: list[Any]) -> list[Any]:
             f"Problem cần ít nhất {MIN_HIDDEN_TESTCASES} hidden testcase (is_sample=false)"
         )
     return testcases
+
+
+def reject_legacy_problem_fields(data: Any) -> Any:
+    """Gửi field cũ thì 422, để client không tưởng là đã lưu."""
+    if isinstance(data, dict):
+        legacy = [field for field in LEGACY_PROBLEM_FIELDS if field in data]
+        if legacy:
+            raise InvalidFormatError(
+                f"Field {', '.join(legacy)} không còn được hỗ trợ: tên hàm và starter code"
+                " được sinh từ signature"
+            )
+    return data
+
+
+def normalize_signature(value: Any) -> dict:
+    """Kiểm tra chữ ký và trả về dạng chuẩn hoá để lưu."""
+    return parse_signature(value).to_dict()
+
+
+def validate_tag_slugs(value: list[str]) -> list[str]:
+    if len(value) > MAX_TAGS_PER_PROBLEM:
+        raise InvalidFormatError(f"Mỗi bài tập có tối đa {MAX_TAGS_PER_PROBLEM} tag")
+    slugs = []
+    for slug in value:
+        if not isinstance(slug, str) or not _TAG_SLUG.fullmatch(slug):
+            raise InvalidFormatError(f"Tag không hợp lệ: {slug!r}")
+        if slug in slugs:
+            raise InvalidFormatError(f"Tag '{slug}' bị trùng")
+        slugs.append(slug)
+    return slugs
+
+
+def validate_signature_testcases(testcases: list[Any], signature: Signature) -> None:
+    """Từng testcase phải khớp chữ ký; lỗi có vị trí, vd ``Testcase #3, tham số target: ...``."""
+    for index, testcase in enumerate(testcases, start=1):
+        validate_json_value(testcase.input)
+        validate_json_value(testcase.expected_output)
+        validate_testcase(signature, testcase.input, testcase.expected_output, f"Testcase #{index}")
+
+
 class ProblemTestcaseResponse(BaseModel):
     id: int
     input: Any
@@ -102,7 +114,10 @@ class ProblemDetailResponse(BaseModel):
     course_id: str | None
     code: str | None            # giá trị của Problem.report (mã tùy chọn)
     title: str
+    # NULL chỉ với đề cũ tạo trước khi chuyển sang chữ ký (cần import lại)
+    signature: dict | None = None
     function_name: str | None
+    tags: list[TagResponse] = Field(default_factory=list)
     description: str
     constraints: str
     level: str
@@ -112,6 +127,7 @@ class ProblemDetailResponse(BaseModel):
     total_number_testcase: int
     start_datetime: datetime
     end_datetime: datetime
+    # Starter code sinh từ signature; starter_code là bản Python, giữ cho client cũ.
     starter_code: str
     starter_codes: dict[str, str] = Field(default_factory=dict)
     # None với Sinh viên: số bài nộp chỉ dành cho Giáo viên/Admin.
@@ -128,57 +144,32 @@ class ProblemTestcaseUpdate(BaseModel):
     is_sample: bool = False
 
 
-def validate_problem_testcase_mode(
-    testcases: list[ProblemTestcaseUpdate], function_name: str | None,
-) -> list[ProblemTestcaseUpdate]:
-    """Function problems use JSON arguments; stdin/stdout problems use text."""
-    for index, testcase in enumerate(testcases, start=1):
-        if function_name is None:
-            if not isinstance(testcase.input, str) or not isinstance(testcase.expected_output, str):
-                raise InvalidFormatError(
-                    f"Testcase #{index} của bài stdin/stdout cần input và expected_output dạng chuỗi"
-                )
-        else:
-            if not isinstance(testcase.input, list):
-                raise InvalidFormatError(
-                    f"Testcase #{index} của bài chấm theo hàm cần input là mảng tham số JSON"
-                )
-            validate_json_value(testcase.input)
-            validate_json_value(testcase.expected_output)
-    return testcases
-
-
 class AdminTestcaseMutation(BaseModel):
     input: Any
     expected_output: Any
     is_sample: bool = False
-    input_type: Literal["json_args", "stdin"] = "json_args"
-    expected_output_type: Literal["json", "stdout"] = "json"
+    # Chỉ còn testcase JSON; hai field giữ để file/client cũ gửi kèm vẫn hợp lệ.
+    input_type: Literal["json_args"] = "json_args"
+    expected_output_type: Literal["json"] = "json"
 
     @model_validator(mode="after")
     def validate_format(self) -> "AdminTestcaseMutation":
-        if (self.input_type, self.expected_output_type) == ("stdin", "stdout"):
-            if not isinstance(self.input, str) or not isinstance(self.expected_output, str):
-                raise ValueError("Testcase stdin/stdout cần input và output dạng chuỗi")
-        elif (self.input_type, self.expected_output_type) == ("json_args", "json"):
-            if not isinstance(self.input, list):
-                raise ValueError("Input testcase JSON phải là mảng tham số")
-            validate_json_value(self.input)
-            validate_json_value(self.expected_output)
-        else:
-            raise ValueError("Định dạng input và output testcase không khớp")
+        if not isinstance(self.input, list):
+            raise ValueError("Input testcase JSON phải là mảng đối số")
+        validate_json_value(self.input)
+        validate_json_value(self.expected_output)
         return self
 
 
 class ProblemCreateRequest(BaseModel):
     title: str = Field(min_length=1, max_length=255)
     report: str | None = Field(default=None, max_length=255)
-    function_name: str | None = Field(default=None, min_length=1, max_length=100)
+    signature: dict[str, Any]
+    tags: list[str] = Field(default_factory=list)
     description: str
     constraints: str
     level: Literal["easy", "medium", "hard"]
     time_limit_seconds: int = Field(ge=1)
-    starter_codes: dict[str, str] = Field(default_factory=dict)
     start_datetime: datetime
     end_datetime: datetime
     hint: str | None = None
@@ -186,6 +177,25 @@ class ProblemCreateRequest(BaseModel):
     testcases: list[ProblemTestcaseUpdate] = Field(
         min_length=MIN_PROBLEM_TESTCASES, max_length=MAX_PROBLEM_TESTCASES
     )
+
+    @model_validator(mode="before")
+    @classmethod
+    def reject_legacy_fields(cls, data: Any) -> Any:
+        return reject_legacy_problem_fields(data)
+
+    @field_validator("signature", mode="before")
+    @classmethod
+    def validate_signature(cls, value: Any) -> dict:
+        return normalize_signature(value)
+
+    @field_validator("tags")
+    @classmethod
+    def validate_tags(cls, value: list[str]) -> list[str]:
+        return validate_tag_slugs(value)
+
+    @property
+    def function_name(self) -> str:
+        return self.signature["function_name"]
 
     @field_validator("title")
     @classmethod
@@ -223,17 +233,10 @@ class ProblemCreateRequest(BaseModel):
     def validate_local_schedule_datetime(cls, value: datetime, info) -> datetime:
         return validate_datetime_offset(value, info.field_name)
 
-    @field_validator("function_name")
-    @classmethod
-    def validate_function_name_field(cls, value: str | None) -> str | None:
-        return None if value is None else validate_function_name(value.strip())
-
     @model_validator(mode="after")
     def validate_datetime_range(self) -> "ProblemCreateRequest":
-        from app.modules.submissions.judge0.harness import validate_starter_codes  # import muộn để tránh vòng
-        validate_starter_codes(self.function_name, self.starter_codes)
         validate_problem_schedule(self.start_datetime, self.end_datetime)
-        validate_problem_testcase_mode(self.testcases, self.function_name)
+        validate_signature_testcases(self.testcases, parse_signature(self.signature))
         validate_testcase_coverage(self.testcases)
         return self
 
@@ -245,7 +248,8 @@ class ProblemListItemResponse(BaseModel):
     level: str
     lesson_id: int | None
     total_number_testcase: int
-    grading_mode: Literal["harness", "stdin_stdout"]
+    tags: list[TagResponse] = Field(default_factory=list)
+    supported_languages: list[str] = Field(default_factory=list)
 
 
 class ProblemListResponse(BaseModel):
@@ -286,7 +290,10 @@ class ProblemImportPreviewResponse(BaseModel):
 
 class ProblemUpdateRequest(BaseModel):
     title: str | None = Field(default=None, min_length=1, max_length=255)
-    function_name: str | None = Field(default=None, min_length=1, max_length=100)
+    # Chữ ký mới; testcase (gửi kèm hoặc đang lưu) phải khớp chữ ký mới. Null: giữ nguyên.
+    signature: dict[str, Any] | None = None
+    # Thay toàn bộ tag; [] xoá hết tag; null: giữ nguyên.
+    tags: list[str] | None = None
     description: str | None = None
     constraints: str | None = None
     level: str | None = None
@@ -296,11 +303,24 @@ class ProblemUpdateRequest(BaseModel):
     time_limit_seconds: int | None = Field(default=None, ge=1)
     start_datetime: datetime | None = None
     end_datetime: datetime | None = None
-    starter_code: str | None = None  # legacy Python-only clients
-    starter_codes: dict[str, str] | None = None
     testcases: list[ProblemTestcaseUpdate] | None = Field(
         default=None, min_length=MIN_PROBLEM_TESTCASES, max_length=MAX_PROBLEM_TESTCASES
     )
+
+    @model_validator(mode="before")
+    @classmethod
+    def reject_legacy_fields(cls, data: Any) -> Any:
+        return reject_legacy_problem_fields(data)
+
+    @field_validator("signature", mode="before")
+    @classmethod
+    def validate_optional_signature(cls, value: Any) -> dict | None:
+        return None if value is None else normalize_signature(value)
+
+    @field_validator("tags")
+    @classmethod
+    def validate_optional_tags(cls, value: list[str] | None) -> list[str] | None:
+        return None if value is None else validate_tag_slugs(value)
 
     @field_validator("title")
     @classmethod
@@ -330,11 +350,6 @@ class ProblemUpdateRequest(BaseModel):
             raise EmptyFieldError(f"{info.field_name} không được để trống")
         return value
 
-    @field_validator("function_name")
-    @classmethod
-    def validate_optional_function_name(cls, value: str | None) -> str | None:
-        return None if value is None else validate_function_name(value.strip())
-
     @field_validator("level", mode="before")
     @classmethod
     def validate_optional_level(cls, value: object) -> object:
@@ -352,3 +367,17 @@ class ProblemUpdateRequest(BaseModel):
 class ProblemBankUpdateRequest(ProblemUpdateRequest):
     """Update contract for a source problem that is not attached to a lesson."""
     pass
+
+
+class SignaturePreviewRequest(BaseModel):
+    signature: dict[str, Any]
+
+    @field_validator("signature", mode="before")
+    @classmethod
+    def validate_signature(cls, value: Any) -> dict:
+        return normalize_signature(value)
+
+
+class SignaturePreviewResponse(BaseModel):
+    supported_languages: list[str]
+    starter_codes: dict[str, str]

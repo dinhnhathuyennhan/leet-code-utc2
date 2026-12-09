@@ -1,6 +1,7 @@
 import axiosInstance from "@/lib/axios";
 import { wrapAxiosError } from "@/lib/api/client";
 import { vnWeekRange } from "@/lib/helpers/datetime";
+import type { ProblemSignature } from "@/lib/types/problem";
 import type {
   ClassApiRecord,
   CourseApiRecord,
@@ -38,14 +39,12 @@ export interface CourseUpdateRequest {
 export interface ProblemCreateRequest {
   title: string;
   report?: string | null;
-  function_name?: string | null;
+  signature: ProblemSignature;
+  tags?: string[];
   description: string;
   constraints: string;
   level: "easy" | "medium" | "hard";
   time_limit_seconds: number;
-  starter_codes: Partial<
-    Record<"python" | "c" | "cpp" | "java" | "javascript", string>
-  >;
   start_datetime: string;
   end_datetime: string;
   hint?: string | null;

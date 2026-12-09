@@ -19,6 +19,8 @@ import {
 } from "@/lib/api/endpoints/admin-management";
 import { adminKeys } from "@/lib/hooks/use-admin";
 import type { AdminProblem, AdminProblemPayload } from "@/lib/types/admin";
+import { sameSignature } from "@/components/shared/problem-signature-editor";
+import { ProblemLanguageBadges, ProblemTagBadges } from "@/components/shared/problem-tags";
 import { AdminProblemEditor } from "./admin-problem-editor";
 import { AdminProblemTestcases } from "./admin-problem-testcases";
 import { AdminProblemPreview } from "./admin-problem-preview";
@@ -29,6 +31,7 @@ import {
   ADMIN_PRIMARY,
   ADMIN_SELECT,
 } from "./admin-ui";
+import { useLocale } from "@/lib/i18n";
 
 function changedFields(
   problem: AdminProblem,
@@ -66,11 +69,13 @@ function changedFields(
       new Date(problem.end_datetime).getTime() && {
       end_datetime: payload.end_datetime,
     }),
-    ...(["python", "c", "cpp", "java", "javascript"].some(
-      (language) =>
-        (payload.starter_codes[language] ?? "") !==
-        (problem.starter_codes[language] ?? ""),
-    ) && { starter_codes: payload.starter_codes }),
+    ...(!sameSignature(payload.signature, problem.signature) && {
+      signature: payload.signature,
+    }),
+    ...(JSON.stringify(payload.tags) !==
+      JSON.stringify(problem.tags.map((tag) => tag.slug)) && {
+      tags: payload.tags,
+    }),
     ...(JSON.stringify(payload.testcases) !== JSON.stringify(existingTests) && {
       testcases: payload.testcases,
     }),
@@ -80,9 +85,8 @@ function changedFields(
 function problemPreviewKey(problem: AdminProblem): string {
   const gradingData = JSON.stringify([
     problem.id,
-    problem.function_name,
+    problem.signature,
     problem.time_limit_seconds,
-    problem.starter_codes,
     problem.testcases.map(({ input, expected_output, is_sample }) => [
       input,
       expected_output,
@@ -103,6 +107,7 @@ function LegacyProblemEditor({
   problem: AdminProblem;
   onSave: (data: Partial<AdminProblemPayload>) => Promise<void>;
 }) {
+  const { t } = useLocale();
   const [title, setTitle] = useState(problem.title);
   const [report, setReport] = useState(problem.code ?? "");
   const [description, setDescription] = useState(problem.description);
@@ -131,7 +136,7 @@ function LegacyProblemEditor({
       }),
     };
     if (!Object.keys(data).length) {
-      toast.info("Không có thay đổi để lưu.");
+      toast.info(t("admin.adminBankProblemDetail.noChanges"));
       return;
     }
     setBusy(true);
@@ -145,14 +150,15 @@ function LegacyProblemEditor({
   }
   return (
     <section className="space-y-5 rounded-2xl border bg-card p-4 shadow-sm sm:p-6">
-      <p className="text-sm text-muted-foreground">
-        Đề cũ dùng testcase stdin/stdout hoặc thiếu mã mẫu cho các ngôn ngữ. Bạn
-        có thể sửa nội dung đề ở đây và quản lý testcase ở phần bên dưới.
+      <p className="rounded-lg bg-amber-50 p-3 text-sm text-amber-800">
+        {t("admin.adminBankProblemDetail.legacy1")}
+        {" "}{t("admin.adminBankProblemDetail.legacy2")} <code>signature</code>{t("admin.adminBankProblemDetail.legacy3")}
+        {" "}{t("admin.adminBankProblemDetail.legacy4")}
       </p>
       <form onSubmit={(event) => void submit(event)} className="space-y-4">
         <fieldset disabled={busy} className="space-y-4">
           <label className="block space-y-2 text-sm font-medium">
-            Tên đề
+            {t("admin.adminBankProblemDetail.name")}
             <Input
               value={title}
               onChange={(event) => setTitle(event.target.value)}
@@ -161,7 +167,7 @@ function LegacyProblemEditor({
             />
           </label>
           <label className="block space-y-2 text-sm font-medium">
-            Mã bài (tùy chọn)
+            {t("admin.adminProblemEditor.codeOptional")}
             <Input
               value={report}
               onChange={(event) => setReport(event.target.value)}
@@ -169,7 +175,7 @@ function LegacyProblemEditor({
             />
           </label>
           <label className="block space-y-2 text-sm font-medium">
-            Mô tả
+            {t("admin.adminBankProblemDetail.description")}
             <Textarea
               value={description}
               onChange={(event) => setDescription(event.target.value)}
@@ -177,7 +183,7 @@ function LegacyProblemEditor({
             />
           </label>
           <label className="block space-y-2 text-sm font-medium">
-            Ràng buộc
+            {t("student.assignment.section.constraints")}
             <Textarea
               value={constraints}
               onChange={(event) => setConstraints(event.target.value)}
@@ -185,26 +191,26 @@ function LegacyProblemEditor({
             />
           </label>
           <label className="block space-y-2 text-sm font-medium">
-            Độ khó
+            {t("admin.adminBankProblemDetail.difficulty")}
             <select
               value={level}
               onChange={(event) => setLevel(event.target.value)}
               className={`${ADMIN_SELECT} w-full`}
             >
-              <option value="easy">Dễ</option>
-              <option value="medium">Trung bình</option>
-              <option value="hard">Khó</option>
+              <option value="easy">{t("level.easy")}</option>
+              <option value="medium">{t("level.medium")}</option>
+              <option value="hard">{t("level.hard")}</option>
             </select>
           </label>
           <label className="block space-y-2 text-sm font-medium">
-            Gợi ý
+            {t("student.assignment.section.hint")}
             <Textarea
               value={hint}
               onChange={(event) => setHint(event.target.value)}
             />
           </label>
           <label className="block space-y-2 text-sm font-medium">
-            Độ phức tạp
+            {t("teacher.sessionsProblems.complexity")}
             <Input
               value={complexity}
               onChange={(event) => setComplexity(event.target.value)}
@@ -212,20 +218,15 @@ function LegacyProblemEditor({
           </label>
         </fieldset>
         <Button type="submit" disabled={busy} className={ADMIN_PRIMARY}>
-          {busy ? "Đang lưu..." : "Lưu nội dung đề"}
+          {busy ? t("action.saving") : t("admin.adminBankProblemDetail.saveContent")}
         </Button>
       </form>
-      <div className="space-y-3 border-t pt-4">
-        <h2 className="font-semibold">Mã khởi tạo hiện có</h2>
-        <pre className="max-h-72 overflow-auto whitespace-pre-wrap rounded bg-slate-950 p-4 font-mono text-xs text-slate-100">
-          {problem.starter_codes?.python || problem.starter_code}
-        </pre>
-      </div>
     </section>
   );
 }
 
 export function AdminBankProblemDetail({ id }: { id: number }) {
+  const { t } = useLocale();
   const client = useQueryClient();
   const router = useRouter();
   const query = useQuery({
@@ -242,9 +243,7 @@ export function AdminBankProblemDetail({ id }: { id: number }) {
     );
   const problem = query.data;
   const attached = problem.lesson_id !== null && problem.course_id !== null;
-  const legacy = problem.testcases.some(
-    (test) => (problem.function_name !== null) !== Array.isArray(test.input),
-  );
+  const legacy = problem.signature === null;
   const lessonId = String(problem.lesson_id);
   const courseId = problem.course_id ?? "";
   return (
@@ -254,14 +253,14 @@ export function AdminBankProblemDetail({ id }: { id: number }) {
         className="inline-flex items-center gap-2 text-sm text-indigo-700 dark:text-indigo-300"
       >
         <ArrowLeft className="size-4" />
-        Quay lại ngân hàng đề
+        {t("teacher.teacherBankProblemDetail.back")}
       </Link>
       <AdminHeading
         title={problem.title}
         description={
           attached
-            ? `Bài tập #${id} · ${courseId} · Buổi #${lessonId}`
-            : `Đề nguồn #${id}`
+            ? t("admin.adminBankProblemDetail.copyTitle", { id, courseId, lessonId })
+            : t("admin.adminBankProblemDetail.sourceTitle", { id })
         }
         actions={
           <>
@@ -270,19 +269,19 @@ export function AdminBankProblemDetail({ id }: { id: number }) {
                 <Link
                   href={`/admin/courses/${encodeURIComponent(courseId)}/sessions/${lessonId}`}
                 >
-                  Xem buổi học
+                  {t("admin.adminBankProblemDetail.viewSession")}
                 </Link>
               </Button>
             )}
             {!attached && (
               <AdminConfirm
-                label="Xóa đề"
-                title="Xóa bài tập?"
-                description="Đề nguồn này sẽ bị xóa. Bản sao đã gắn vào buổi học vẫn được giữ."
+                label={t("admin.adminBankProblemDetail.delete")}
+                title={t("admin.adminBankProblemDetail.deleteTitle")}
+                description={t("admin.adminBankProblemDetail.deleteDesc")}
                 onConfirm={async () => {
                   await deleteAdminBankProblem(id);
                   await client.invalidateQueries({ queryKey: adminKeys.all });
-                  toast.success("Đã xóa bài tập.");
+                  toast.success(t("teacher.sessionProblemEditor.deleted"));
                   router.push("/admin/problem-bank");
                 }}
               />
@@ -291,25 +290,29 @@ export function AdminBankProblemDetail({ id }: { id: number }) {
         }
       />
       <section className="space-y-2 rounded-2xl border bg-card p-4 shadow-sm sm:p-6">
-        <h2 className="font-semibold">Nội dung đề bài</h2>
+        <h2 className="font-semibold">{t("admin.adminProblemEditor.statement")}</h2>
         <p className="whitespace-pre-wrap text-sm leading-6">
           {problem.description}
         </p>
         {problem.constraints && (
           <>
-            <h3 className="pt-2 text-sm font-semibold">Ràng buộc</h3>
+            <h3 className="pt-2 text-sm font-semibold">{t("student.assignment.section.constraints")}</h3>
             <p className="whitespace-pre-wrap text-sm">{problem.constraints}</p>
           </>
         )}
         <p className="text-xs text-muted-foreground">
-          {problem.total_number_testcase} testcase · {problem.level} · Giới hạn{" "}
-          {problem.time_limit_seconds} giây
+          {problem.total_number_testcase} testcase · {problem.level} {t("admin.adminBankProblemDetail.limitSep")}{" "}
+          {problem.time_limit_seconds} {t("admin.adminBankProblemDetail.seconds")}
         </p>
+        <div className="flex flex-wrap items-center gap-2">
+          <ProblemLanguageBadges languages={problem.supported_languages} />
+          <ProblemTagBadges tags={problem.tags} />
+        </div>
       </section>
       {attached ? (
         <p className="rounded-xl border border-dashed bg-muted/40 p-4 text-sm text-muted-foreground">
-          Đây là bản sao đã gắn vào buổi học. Nội dung và testcase của bài trong buổi học do giảng
-          viên chủ lớp quản lý, Admin chỉ xem.
+          {t("admin.adminBankProblemDetail.copyNote1")}
+          {" "}{t("admin.adminBankProblemDetail.copyNote2")}
         </p>
       ) : legacy ? (
         <LegacyProblemEditor
@@ -318,7 +321,7 @@ export function AdminBankProblemDetail({ id }: { id: number }) {
           onSave={async (data) => {
             await updateAdminBankProblem(id, data);
             await client.invalidateQueries({ queryKey: adminKeys.problems });
-            toast.success("Đã lưu nội dung đề.");
+            toast.success(t("admin.adminBankProblemDetail.contentSaved"));
           }}
         />
       ) : (
@@ -330,12 +333,12 @@ export function AdminBankProblemDetail({ id }: { id: number }) {
             onSave={async (payload) => {
               const changes = changedFields(problem, payload);
               if (!Object.keys(changes).length) {
-                toast.info("Không có thay đổi để lưu.");
+                toast.info(t("admin.adminBankProblemDetail.noChanges"));
                 return;
               }
               await updateAdminBankProblem(id, changes);
               await client.invalidateQueries({ queryKey: adminKeys.problems });
-              toast.success("Đã lưu bài tập.");
+              toast.success(t("admin.adminBankProblemDetail.saved"));
             }}
           />
         </section>

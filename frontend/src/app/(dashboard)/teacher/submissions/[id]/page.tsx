@@ -23,8 +23,11 @@ import { getSubmissionDetail, regradeSubmission, updateSubmission } from "@/lib/
 import type { SubmissionDetail } from "@/lib/types/dashboard";
 import { safeReturnTo } from "@/lib/helpers/safe-return-to";
 import { testcaseVerdict } from "@/lib/helpers/submission-status";
+import { formatDateTime } from "@/lib/helpers/datetime";
+import { translate, useLocale } from "@/lib/i18n";
 
 export default function SubmissionDetailPage() {
+  const { t } = useLocale();
   const { id } = useParams<{ id: string }>();
   const searchParams = useSearchParams();
   const router = useRouter();
@@ -42,7 +45,7 @@ export default function SubmissionDetailPage() {
   /** Chỉ nhận đường dẫn nội bộ, tránh bị lợi dụng để điều hướng ra ngoài hệ thống. */
   const returnTo = safeReturnTo(searchParams.get("returnTo"));
 
-  useBreadcrumbLabels(data?.course_code, data?.session_label, data ? `${data.problem_code ?? "Bài tập"} · Bài nộp #${id}` : `Bài nộp #${id}`);
+  useBreadcrumbLabels(data?.course_code, data?.session_label, data ? t("teacher.teacherSubmissions.docTitle", { p0: data.problem_code ?? t("nav.assignments"), id }) : t("teacher.teacherSubmissions.submissionId", { id }));
 
   useEffect(() => {
     getSubmissionDetail(id)
@@ -71,7 +74,7 @@ export default function SubmissionDetailPage() {
           setSaveError(
             error instanceof Error
               ? error.message
-              : "Không thể tải trạng thái bài nộp.",
+              : translate("teacher.teacherSubmissions.statusFailed"),
           );
           if (consecutiveErrors >= 3) window.clearInterval(timer);
         });
@@ -80,12 +83,12 @@ export default function SubmissionDetailPage() {
   }, [data?.status, id]);
 
   if (error) return <ErrorState error={error} />;
-  if (!data) return <div className="rounded-xl border bg-card p-6 text-sm text-muted-foreground">Đang tải bài nộp...</div>;
+  if (!data) return <div className="rounded-xl border bg-card p-6 text-sm text-muted-foreground">{t("teacher.teacherSubmissions.loading")}</div>;
 
   async function saveSubmission() {
     const parsedScore = Number(manualScore);
     if (!Number.isFinite(parsedScore) || parsedScore < 0 || parsedScore > 10) {
-      setSaveError("Điểm phải nằm trong khoảng 0 đến 10.");
+      setSaveError(t("teacher.courseGradesTable.scoreRange"));
       return;
     }
     setSaveError(null);
@@ -99,7 +102,7 @@ export default function SubmissionDetailPage() {
       window.dispatchEvent(new CustomEvent("submission:updated", { detail: submission }));
       if (returnTo) router.push(returnTo);
     } catch (requestError) {
-      setSaveError(requestError instanceof Error ? requestError.message : "Không thể lưu điểm. Vui lòng thử lại.");
+      setSaveError(requestError instanceof Error ? requestError.message : t("teacher.teacherSubmissions.saveScoreFailed"));
     }
   }
 
@@ -110,11 +113,11 @@ export default function SubmissionDetailPage() {
       await regradeSubmission(id);
       setData((current) => current ? { ...current, status: "pending" } : current);
     } catch (requestError) {
-      setSaveError(requestError instanceof Error ? requestError.message : "Không thể chấm lại bài nộp.");
+      setSaveError(requestError instanceof Error ? requestError.message : t("teacher.teacherSubmissions.regradeFailed"));
     } finally { setRegrading(false); }
   }
 
-  const statusLabel = data.status === "compile_error" ? "Lỗi biên dịch" : data.status === "accepted" ? "Đã chấp nhận" : data.status === "pending" ? "Đang chờ" : data.status === "internal_error" ? "Lỗi hệ thống chấm" : "Sai kết quả";
+  const statusLabel = data.status === "compile_error" ? t("status.compileError") : data.status === "accepted" ? t("teacher.pendingSubmissionsTable.accepted") : data.status === "pending" ? t("history.filter.pending") : data.status === "internal_error" ? t("teacher.teacherSubmissions.judgeError") : t("status.wrongAnswer");
 
   return (
     <div className="space-y-6">
@@ -123,26 +126,26 @@ export default function SubmissionDetailPage() {
         <div className="flex items-center gap-3">
           <Button asChild variant="outline" size="sm" className="gap-1.5 border-slate-300">
             <Link href={returnTo ?? "/teacher/submissions"}>
-              <ArrowLeft className="size-4" /> Quay lại
+              <ArrowLeft className="size-4" /> {t("action.back")}
             </Link>
           </Button>
           <div>
             <h1 className="text-xl font-bold tracking-tight text-slate-900 dark:text-slate-100 sm:text-2xl">
-              Chấm bài & Xử lý khiếu nại #{id}
+              {t("teacher.teacherSubmissions.heading")}{id}
             </h1>
             <p className="text-xs text-muted-foreground">
-              Bài tập: {data.problem_code ?? data.problem_title} - {data.problem_title} · Lớp {data.course_code}
+              {t("teacher.teacherSubmissions.problem")} {data.problem_code ?? data.problem_title} - {data.problem_title} {t("teacher.teacherSubmissions.courseSep")} {data.course_code}
             </p>
           </div>
         </div>
 
         <div className="flex items-center gap-3">
-          {data.status === "internal_error" && <Button variant="outline" onClick={() => void regrade()} disabled={regrading}><RefreshCw className={`size-4 ${regrading ? "animate-spin" : ""}`} /> Chấm lại</Button>}
+          {data.status === "internal_error" && <Button variant="outline" onClick={() => void regrade()} disabled={regrading}><RefreshCw className={`size-4 ${regrading ? "animate-spin" : ""}`} /> {t("teacher.teacherSubmissions.regrade")}</Button>}
           <Button
             onClick={() => void saveSubmission()}
             className="h-10 bg-[#2f226b] gap-2 font-semibold text-white shadow-sm hover:bg-[#251b56]"
           >
-            <Save className="size-4" /> {saved ? "Đã lưu kết quả" : "Lưu điểm & Gửi phản hồi"}
+            <Save className="size-4" /> {saved ? t("teacher.teacherSubmissions.resultSaved") : t("teacher.teacherSubmissions.saveAndSend")}
           </Button>
         </div>
       </div>
@@ -158,13 +161,13 @@ export default function SubmissionDetailPage() {
               </span>
               <div>
                 <p className="font-semibold text-slate-900 dark:text-slate-100">{data.student_name}</p>
-                <p className="text-xs text-muted-foreground">MSSV: {data.student_code} · Lớp {data.class_id ?? "Chưa phân lớp"}</p>
+                <p className="text-xs text-muted-foreground">MSSV: {data.student_code} {t("teacher.teacherSubmissions.courseSep")} {data.class_id ?? t("teacher.teacherSubmissions.noCourse")}</p>
               </div>
             </div>
 
             <div className="flex flex-wrap items-center gap-3 text-xs">
               <span className="flex items-center gap-1 rounded-md bg-amber-50 px-2.5 py-1 font-medium text-amber-800 dark:bg-amber-500/20 dark:text-amber-300">
-                <Clock className="size-3.5" /> Nộp lúc {new Date(data.submitted_datetime).toLocaleString("vi-VN")}
+                <Clock className="size-3.5" /> {t("result.submittedAt")} {formatDateTime(data.submitted_datetime)}
               </span>
               <span className="rounded-md bg-red-100 px-2.5 py-1 font-semibold text-red-700 dark:bg-red-500/20 dark:text-red-300">
                 {statusLabel}: {data.passed_count}/{data.total_testcases} Test Passed
@@ -177,9 +180,9 @@ export default function SubmissionDetailPage() {
             <div className="flex items-center justify-between border-b border-slate-800 bg-slate-900/80 px-4 py-2.5">
               <div className="flex items-center gap-2">
                 <Code2 className="size-4 text-sky-400" />
-                <span className="font-mono text-xs text-slate-300">Bài nộp ({data.language})</span>
+                <span className="font-mono text-xs text-slate-300">{t("teacher.teacherSubmissions.submissionCode")}{data.language})</span>
               </div>
-              <span className="text-xs text-slate-400">{new Date(data.submitted_datetime).toLocaleString("vi-VN", { timeZone: "Asia/Ho_Chi_Minh" })}</span>
+              <span className="text-xs text-slate-400">{formatDateTime(data.submitted_datetime)}</span>
             </div>
             <pre className="max-h-[720px] min-h-[420px] overflow-auto whitespace-pre-wrap p-5 font-mono text-sm leading-6 text-slate-200">
               <code>{data.submitted_code}</code>
@@ -189,18 +192,18 @@ export default function SubmissionDetailPage() {
           {/* Test cases execution status */}
           <div className="rounded-xl border bg-card p-5 shadow-xs">
             <h3 className="mb-3 text-sm font-bold text-slate-900 dark:text-slate-100">
-              Kết quả chi tiết các Test Cases ({data.passed_count}/{data.total_testcases} Đúng)
+              {t("teacher.teacherSubmissions.testDetails")}{data.passed_count}/{data.total_testcases} {t("teacher.teacherSubmissions.passedSuffix")}
             </h3>
             {data.testcases.every((testcase) => !testcase.status) ? (
               <p className="text-xs text-muted-foreground">
-                Bài nộp này được chấm trước khi hệ thống lưu kết quả từng test, chỉ có tổng số test đạt.
+                {t("teacher.teacherSubmissions.legacyResult")}
               </p>
             ) : (
               <div className="grid gap-2 sm:grid-cols-2">
                 {data.testcases.map((testcase, index) => {
                   const verdict = testcaseVerdict(testcase.status);
                   return <div key={testcase.id} className={`flex items-center justify-between rounded-lg border px-3 py-2 text-xs ${verdict.tone === "pass" ? "bg-muted/30" : verdict.tone === "fail" ? "border-red-200 bg-red-50/50 dark:bg-red-500/10" : "bg-muted/50 text-muted-foreground"}`}>
-                    <span className="font-medium">Test #{index + 1}{testcase.is_sample && <span className="ml-1.5 text-[10px] text-muted-foreground">(mẫu)</span>}</span>
+                    <span className="font-medium">Test #{index + 1}{testcase.is_sample && <span className="ml-1.5 text-[10px] text-muted-foreground">{t("teacher.teacherSubmissions.sampleTag")}</span>}</span>
                     <span className={`flex items-center gap-1 font-semibold ${verdict.tone === "pass" ? "text-emerald-600 dark:text-emerald-400" : verdict.tone === "fail" ? "text-red-600 dark:text-red-400" : ""}`}>
                       {verdict.tone === "pass" ? <CheckCircle2 className="size-3.5" /> : verdict.tone === "fail" ? <XCircle className="size-3.5" /> : <CircleSlash className="size-3.5" />} {verdict.label}
                     </span>
@@ -215,7 +218,7 @@ export default function SubmissionDetailPage() {
         <div className="space-y-6">
           <div className="space-y-4 rounded-xl border bg-card p-5 shadow-xs">
             <h3 className="text-base font-bold text-slate-900 dark:text-slate-100">
-              Đánh giá & Chấm điểm
+              {t("teacher.teacherSubmissions.reviewHeading")}
             </h3>
 
             {saveError && (
@@ -225,14 +228,14 @@ export default function SubmissionDetailPage() {
             )}
 
             <div>
-              <p className="text-xs font-semibold text-slate-700 dark:text-slate-300">Trạng thái</p>
+              <p className="text-xs font-semibold text-slate-700 dark:text-slate-300">{t("student.classDetail.col.status")}</p>
               {/* Trạng thái do máy chấm quyết định, giáo viên không sửa được nên chỉ hiển thị */}
               <p className="mt-1 text-sm font-semibold text-slate-900 dark:text-slate-100">{statusLabel}</p>
             </div>
 
             <div>
               <label className="text-xs font-semibold text-slate-700 dark:text-slate-300">
-                Điểm số (Thang 10)
+                {t("teacher.teacherSubmissions.scoreLabel")}
               </label>
               <Input
                 type="number"
@@ -247,24 +250,24 @@ export default function SubmissionDetailPage() {
 
             <div>
               <label className="text-xs font-semibold text-slate-700 dark:text-slate-300">
-                Lý do & Đơn xin cứu xét của sinh viên
+                {t("teacher.teacherSubmissions.reasonHeading")}
               </label>
               <div className="mt-1 rounded-lg border bg-amber-50/70 p-3 text-xs text-amber-900 dark:bg-amber-500/10 dark:text-amber-200">
-                <p className="font-semibold">Lý do nộp trễ:</p>
-                <p className="mt-0.5">{data.feedback || "Sinh viên chưa gửi lý do hoặc phúc khảo."}</p>
+                <p className="font-semibold">{t("teacher.teacherSubmissions.lateReason")}</p>
+                <p className="mt-0.5">{data.feedback || t("teacher.teacherSubmissions.noReason")}</p>
               </div>
             </div>
 
             <div>
               <label className="text-xs font-semibold text-slate-700 dark:text-slate-300">
-                Nhận xét của giảng viên
+                {t("result.feedbackTitle")}
               </label>
               <Textarea
                 rows={4}
                 value={feedback}
                   onChange={(e) => setFeedback(e.target.value)}
                 className="mt-1 text-sm"
-                placeholder="Nhập nhận xét gửi cho sinh viên..."
+                placeholder={t("teacher.teacherSubmissions.commentPlaceholder")}
               />
             </div>
 
@@ -272,7 +275,7 @@ export default function SubmissionDetailPage() {
               onClick={() => void saveSubmission()}
               className="w-full h-11 bg-[#2f226b] font-semibold text-white shadow-sm hover:bg-[#251b56]"
             >
-              <Save className="size-4 mr-2" /> {saved ? "Đã lưu nhận xét" : "Lưu nhận xét"}
+              <Save className="size-4 mr-2" /> {saved ? t("teacher.teacherSubmissions.commentSaved") : t("teacher.teacherSubmissions.saveComment")}
             </Button>
           </div>
         </div>

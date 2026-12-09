@@ -6,14 +6,15 @@ import { z } from "zod";
 /** Sinh viên: @st.utc2.edu.vn — Giáo viên/Admin: @utc2.edu.vn */
 const UTC2_EMAIL_PATTERN = /^[a-zA-Z0-9._%+-]+@(st|ad|tc)\.utc2\.edu\.vn$/;
 
-export const EMAIL_DOMAIN_MESSAGE = "Vui lòng sử dụng Email trường .utc2.edu.vn";
+/** Message là key i18n: form hiển thị qua `translateMaybe`. */
+export const EMAIL_DOMAIN_MESSAGE = "validation.emailDomain";
 
 export const loginSchema = z.object({
   email: z
     .string()
-    .min(1, { message: "Vui lòng nhập Email UTC2" })
+    .min(1, { message: "validation.emailRequired" })
     .regex(UTC2_EMAIL_PATTERN, { message: EMAIL_DOMAIN_MESSAGE }),
-  password: z.string().min(1, { message: "Vui lòng nhập mật khẩu" }),
+  password: z.string().min(1, { message: "validation.passwordRequired" }),
   rememberMe: z.boolean().default(false),
 });
 
@@ -21,25 +22,25 @@ export const changePasswordSchema = z
   .object({
     currentPassword: z
       .string()
-      .min(1, { message: "Vui lòng nhập mật khẩu hiện tại" }),
+      .min(1, { message: "validation.currentPasswordRequired" }),
     newPassword: z
       .string()
-      .min(8, { message: "Mật khẩu mới phải có ít nhất 8 ký tự" })
-      .regex(/[A-Z]/, { message: "Cần ít nhất 1 chữ cái viết hoa" })
-      .regex(/[0-9]/, { message: "Cần ít nhất 1 chữ số" })
+      .min(8, { message: "validation.passwordMin" })
+      .regex(/[A-Z]/, { message: "validation.passwordUpper" })
+      .regex(/[0-9]/, { message: "validation.passwordDigit" })
       // Khớp backend: mọi ký tự không phải chữ, số hay khoảng trắng đều tính là ký tự đặc biệt
-      .regex(/[^\p{L}\p{N}\s]/u, { message: "Cần ít nhất 1 ký tự đặc biệt (ví dụ !@#$%^&*)" }),
+      .regex(/[^\p{L}\p{N}\s]/u, { message: "validation.passwordSpecial" }),
     confirmPassword: z
       .string()
-      .min(1, { message: "Vui lòng xác nhận mật khẩu mới" }),
+      .min(1, { message: "validation.confirmRequired" }),
     logoutOtherDevices: z.boolean(),
   })
   .refine((data) => data.newPassword !== data.currentPassword, {
-    message: "Mật khẩu mới không được trùng với mật khẩu hiện tại",
+    message: "validation.passwordSame",
     path: ["newPassword"],
   })
   .refine((data) => data.newPassword === data.confirmPassword, {
-    message: "Mật khẩu xác nhận không trùng khớp",
+    message: "validation.passwordMismatch",
     path: ["confirmPassword"],
   });
 

@@ -30,9 +30,9 @@ export function StudentRosterTable({ students, isLoading, error, onRetry }: Stud
       <Table>
         <TableHeader>
           <TableRow>
-            <TableHead className="w-16">STT</TableHead>
-            <TableHead className="whitespace-nowrap">MSSV</TableHead>
-            <TableHead className="min-w-32">Họ tên</TableHead>
+            <TableHead className="w-16">{t("table.index")}</TableHead>
+            <TableHead className="whitespace-nowrap">{t("table.studentId")}</TableHead>
+            <TableHead className="min-w-32">{t("table.fullName")}</TableHead>
             <TableHead className="min-w-40">{t("student.roster.col.email")}</TableHead>
           </TableRow>
         </TableHeader>

@@ -30,6 +30,7 @@ import {
   parseInputText,
   parseOutputText,
 } from "@/lib/helpers/testcases";
+import { useLocale } from "@/lib/i18n";
 type Filter = "all" | "sample" | "hidden";
 export function TestcaseManager({
   courseId,
@@ -42,6 +43,7 @@ export function TestcaseManager({
   problemId: string;
   hasSubmissions?: boolean;
 }) {
+  const { t } = useLocale();
   const args = useMemo(
     () => ({ courseId, lessonId, problemId }),
     [courseId, lessonId, problemId],
@@ -103,7 +105,7 @@ export function TestcaseManager({
       if (editing === null || editing === -1) await addTestcase(args, data);
       else await updateTestcase({ ...args, testcaseId: editing }, data);
       toast.success(
-        editing === -1 ? "Đã thêm testcase." : "Đã cập nhật testcase.",
+        editing === -1 ? t("teacher.testcaseManager.added") : t("teacher.testcaseManager.updated"),
       );
       reset();
       await load();
@@ -111,7 +113,7 @@ export function TestcaseManager({
       toast.error(
         requestError instanceof Error
           ? requestError.message
-          : "Testcase không hợp lệ hoặc không thể lưu.",
+          : t("teacher.testcaseManager.invalidOrSaveFailed"),
       );
     } finally {
       setSaving(false);
@@ -122,14 +124,14 @@ export function TestcaseManager({
     setSaving(true);
     try {
       await deleteTestcase({ ...args, testcaseId: pendingDelete.id });
-      toast.success("Đã xóa testcase.");
+      toast.success(t("teacher.testcaseManager.deleted"));
       setPendingDelete(null);
       await load();
     } catch (requestError) {
       toast.error(
         requestError instanceof Error
           ? requestError.message
-          : "Không thể xóa testcase.",
+          : t("teacher.testcaseManager.deleteFailed"),
       );
     } finally {
       setSaving(false);
@@ -149,12 +151,12 @@ export function TestcaseManager({
         result.errors.map((item) => `Testcase #${item.index}: ${item.message}`),
       );
       if (result.valid)
-        toast.success(`Payload hợp lệ: ${result.count} testcase.`);
+        toast.success(t("teacher.testcaseManager.payloadOk", { count: result.count }));
     } catch (requestError) {
       toast.error(
         requestError instanceof Error
           ? requestError.message
-          : "Không thể kiểm tra testcase.",
+          : t("teacher.testcaseManager.checkFailed"),
       );
     }
   }
@@ -171,14 +173,14 @@ export function TestcaseManager({
       toast.error(
         requestError instanceof Error
           ? requestError.message
-          : "Không thể tải testcase.",
+          : t("teacher.sessionProblemEditor.downloadFailed"),
       );
     }
   }
   if (loading)
     return (
       <div className="rounded-2xl border bg-card p-6 text-sm text-muted-foreground">
-        Đang tải danh sách testcase...
+        {t("teacher.testcaseManager.loading")}
       </div>
     );
   if (error) return <ErrorState error={error} onRetry={() => void load()} />;
@@ -189,8 +191,8 @@ export function TestcaseManager({
           <h2 className="text-lg font-bold text-[#2f226b]">Testcase</h2>
           <p className="text-sm text-muted-foreground">
             {items.length}/50 testcase ·{" "}
-            {items.filter((item) => item.is_sample).length} mẫu ·{" "}
-            {items.filter((item) => !item.is_sample).length} ẩn · giới hạn 10–50
+            {items.filter((item) => item.is_sample).length} {t("teacher.testcaseManager.samplesSep")}{" "}
+            {items.filter((item) => !item.is_sample).length} {t("teacher.testcaseManager.hiddenRange")}
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
@@ -199,7 +201,7 @@ export function TestcaseManager({
             size="sm"
             onClick={() => void validateAll()}
           >
-            <WandSparkles className="size-4" /> Kiểm tra
+            <WandSparkles className="size-4" /> {t("teacher.testcaseManager.check")}
           </Button>
           <Button variant="outline" size="sm" onClick={() => void exportFile()}>
             <Download className="size-4" /> JSON
@@ -213,14 +215,14 @@ export function TestcaseManager({
             }}
             className="bg-[#2f226b] text-white"
           >
-            <Plus className="size-4" /> Thêm testcase
+            <Plus className="size-4" /> {t("teacher.sessionProblemEditor.addTestcase")}
           </Button>
         </div>
       </div>
       {hasSubmissions && (
         <p className="rounded-lg bg-amber-50 p-3 text-xs text-amber-800 dark:bg-amber-500/15 dark:text-amber-200">
-          Bài đã có bài nộp: không thể thêm, sửa hoặc xóa testcase vì sẽ làm sai
-          lệch kết quả đã chấm.
+          {t("teacher.testcaseManager.locked1")}
+          {" "}{t("teacher.testcaseManager.locked2")}
         </p>
       )}
       <div className="flex gap-2">
@@ -231,34 +233,34 @@ export function TestcaseManager({
             variant={filter === value ? "default" : "outline"}
             onClick={() => setFilter(value)}
           >
-            {value === "all" ? "Tất cả" : value === "sample" ? "Mẫu" : "Ẩn"}
+            {value === "all" ? t("filter.all") : value === "sample" ? t("teacher.sessionProblemEditor.sample") : t("teacher.testcaseManager.hidden")}
           </Button>
         ))}
       </div>
       {editing !== null && (
         <div className="grid gap-3 rounded-xl border bg-indigo-50/60 p-4">
           <h3 className="font-semibold">
-            {editing === -1 ? "Thêm testcase" : `Sửa testcase #${editing}`}
+            {editing === -1 ? t("teacher.sessionProblemEditor.addTestcase") : t("teacher.testcaseManager.editTitle", { editing })}
           </h3>
           <div className="grid gap-3 md:grid-cols-2">
             <label className="text-sm font-medium">
-              Input giá trị
+              {t("teacher.testcaseManager.inputValue")}
               <Textarea
                 value={input}
                 onChange={(event) => setInput(event.target.value)}
                 rows={4}
                 className="mt-1 font-mono text-xs"
-                placeholder="Ví dụ: 1 2 hoặc hello"
+                placeholder={t("teacher.testcaseManager.inputPlaceholder")}
               />
             </label>
             <label className="text-sm font-medium">
-              Output giá trị
+              {t("teacher.testcaseManager.outputValue")}
               <Textarea
                 value={output}
                 onChange={(event) => setOutput(event.target.value)}
                 rows={4}
                 className="mt-1 font-mono text-xs"
-                placeholder="Ví dụ: 3 hoặc olleh"
+                placeholder={t("teacher.testcaseManager.outputPlaceholder")}
               />
             </label>
           </div>
@@ -268,15 +270,15 @@ export function TestcaseManager({
               checked={sample}
               onChange={(event) => setSample(event.target.checked)}
             />{" "}
-            Testcase mẫu
+            {t("student.assignment.section.samples")}
           </label>
           <div className="flex justify-end gap-2">
             <Button variant="outline" onClick={reset}>
-              Hủy
+              {t("action.cancel")}
             </Button>
             <Button disabled={saving} onClick={() => void save()}>
               {saving && <Loader2 className="size-4 animate-spin" />}
-              {saving ? "Đang lưu..." : "Lưu testcase"}
+              {saving ? t("action.saving") : t("teacher.testcaseManager.save")}
             </Button>
           </div>
         </div>
@@ -297,11 +299,11 @@ export function TestcaseManager({
                   Testcase #{index + 1}{" "}
                   {item.is_sample ? (
                     <span className="ml-2 rounded bg-emerald-100 px-2 py-0.5 text-xs text-emerald-700">
-                      Mẫu
+                      {t("teacher.sessionProblemEditor.sample")}
                     </span>
                   ) : (
                     <span className="ml-2 rounded bg-slate-100 px-2 py-0.5 text-xs text-slate-600">
-                      Ẩn
+                      {t("teacher.testcaseManager.hidden")}
                     </span>
                   )}
                 </p>
@@ -321,8 +323,8 @@ export function TestcaseManager({
                   disabled={hasSubmissions}
                   title={
                     hasSubmissions
-                      ? "Không thể sửa vì bài đã có bài nộp"
-                      : "Sửa testcase"
+                      ? t("teacher.testcaseManager.editLocked")
+                      : t("teacher.testcaseManager.edit")
                   }
                   onClick={() => {
                     setEditing(item.id);
@@ -330,7 +332,7 @@ export function TestcaseManager({
                     setOutput(displayOutput(item.expected_output));
                     setSample(item.is_sample);
                   }}
-                  aria-label="Sửa testcase"
+                  aria-label={t("teacher.testcaseManager.edit")}
                 >
                   ✎
                 </Button>
@@ -340,11 +342,11 @@ export function TestcaseManager({
                   disabled={hasSubmissions || items.length <= 10}
                   title={
                     hasSubmissions
-                      ? "Không thể xóa vì bài đã có bài nộp"
-                      : "Giữ tối thiểu 10 testcase"
+                      ? t("teacher.sessionProblemEditor.deleteLocked")
+                      : t("teacher.sessionProblemEditor.keepMin")
                   }
                   onClick={() => setPendingDelete(item)}
-                  aria-label="Xóa testcase"
+                  aria-label={t("teacher.testcaseManager.delete")}
                 >
                   <Trash2 className="size-4 text-red-600" />
                 </Button>
@@ -361,13 +363,13 @@ export function TestcaseManager({
       >
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>Xóa testcase?</AlertDialogTitle>
+            <AlertDialogTitle>{t("teacher.testcaseManager.deleteTitle")}</AlertDialogTitle>
             <AlertDialogDescription>
-              Testcase này sẽ bị xóa khỏi bài. Bạn có chắc muốn tiếp tục?
+              {t("teacher.testcaseManager.deleteDesc")}
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
-            <AlertDialogCancel disabled={saving}>Hủy</AlertDialogCancel>
+            <AlertDialogCancel disabled={saving}>{t("action.cancel")}</AlertDialogCancel>
             <AlertDialogAction
               disabled={saving}
               onClick={(event) => {
@@ -375,8 +377,8 @@ export function TestcaseManager({
                 void remove();
               }}
             >
-              {saving && <Loader2 className="size-4 animate-spin" />} Xác nhận
-              xóa
+              {saving && <Loader2 className="size-4 animate-spin" />} {t("teacher.testcaseManager.confirm")}
+              {" "}{t("teacher.testcaseManager.deleteWord")}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>

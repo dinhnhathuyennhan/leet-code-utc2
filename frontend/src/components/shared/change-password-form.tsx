@@ -21,6 +21,7 @@ import {
   type ChangePasswordFormValues,
 } from "@/lib/validations/validate-field-form";
 import { toast } from "sonner";
+import { translateMaybe, useLocale } from "@/lib/i18n";
 
 interface ChangePasswordFormProps {
   onSuccess?: () => void;
@@ -42,7 +43,7 @@ function FormMessage({ name }: { name: keyof ChangePasswordFormValues }) {
   const message = errors[name]?.message;
 
   return message ? (
-    <p className="text-xs font-medium text-red-500">{String(message)}</p>
+    <p className="text-xs font-medium text-red-500">{translateMaybe(String(message))}</p>
   ) : null;
 }
 
@@ -67,12 +68,13 @@ function PasswordChecklist({ newPassword, currentPassword, email, studentCode }:
     /[A-Z]/.test(newPassword) &&
     /[0-9]/.test(newPassword) &&
     /[^\p{L}\p{N}\s]/u.test(newPassword);
+  const { t } = useLocale();
 
   const rules = [
-    { label: "Khác mật khẩu hiện tại", valid: isDifferentFromCurrent },
-    { label: "Tối thiểu 8 ký tự", valid: isMinLength },
-    { label: "Chứa ít nhất 1 chữ hoa, 1 số và 1 ký tự đặc biệt (ví dụ !@#$%^&*)", valid: hasComplexChars },
-    { label: "Không chứa mã sinh viên hoặc email", valid: isNotPersonal },
+    { label: t("password.ruleDifferent"), valid: isDifferentFromCurrent },
+    { label: t("password.ruleMin"), valid: isMinLength },
+    { label: t("password.ruleComplex"), valid: hasComplexChars },
+    { label: t("password.rulePersonal"), valid: isNotPersonal },
   ];
 
   return (
@@ -97,6 +99,7 @@ function PasswordChecklist({ newPassword, currentPassword, email, studentCode }:
 // ----------------------------------------------------------------------
 export function ChangePasswordForm({ onSuccess }: ChangePasswordFormProps) {
   const { user, changePassword } = useAuth();
+  const { t } = useLocale();
   const [apiError, setApiError] = React.useState<string | null>(null);
 
   const form = useForm<ChangePasswordFormValues>({
@@ -124,23 +127,23 @@ export function ChangePasswordForm({ onSuccess }: ChangePasswordFormProps) {
         confirm_password: values.confirmPassword,
       });
 
-      toast.success("Đổi mật khẩu thành công!");
+      toast.success(t("password.changed"));
       onSuccess?.();
     } catch (error) {
       if (error instanceof ApiError) {
         if (error.status === 401) {
-          const msg = "Mật khẩu hiện tại không chính xác";
+          const msg = t("password.currentWrong");
           form.setError("currentPassword", { message: msg });
           toast.error(msg);
           return;
         }
-        const fallback = "Đã có lỗi xảy ra, vui lòng thử lại.";
+        const fallback = t("error.generic");
         const message = error.detail || fallback;
         setApiError(message);
         toast.error(message);
         return;
       }
-      const message = "Mất kết nối từ server, vui lòng thử lại.";
+      const message = t("error.network");
       setApiError(message);
       toast.error(message);
     }
@@ -172,17 +175,17 @@ export function ChangePasswordForm({ onSuccess }: ChangePasswordFormProps) {
             <div className="space-y-4">
               <div>
                 <span className="inline-block rounded-full bg-gradient-to-r from-[#1D83FF] to-[#351C7E] px-4 py-1.5 text-xs font-semibold text-white shadow-md">
-                  Học Code Dễ Dàng
+                  {t("auth.hero.badge")}
                 </span>
               </div>
               <h1 className="text-2xl font-medium tracking-tight text-white sm:text-4xl lg:text-[40px]">
-                Nền Tảng Thực Hành{" "}
+                {t("auth.hero.titleStart")}{" "}
                 <span className="bg-gradient-to-r from-blue-400 to-indigo-400 bg-clip-text text-transparent">
-                  Lập Trình
+                  {t("auth.hero.titleHighlight")}
                 </span>
               </h1>
               <p className="max-w-md text-xs sm:text-sm text-slate-300 leading-relaxed">
-                Môi trường kiểm thử tự động, chuẩn hóa thuật toán với độ chính xác tuyệt đối, hỗ trợ sinh viên CNTT vững bước kiến tạo tương lai.
+                {t("auth.hero.description")}
               </p>
             </div>
 
@@ -201,10 +204,10 @@ export function ChangePasswordForm({ onSuccess }: ChangePasswordFormProps) {
           <div className="flex flex-col gap-6 lg:gap-8 w-full rounded-[2rem] bg-white p-5 sm:p-8 lg:p-12 shadow-2xl">
             <header className="mb-0 text-center flex flex-col items-center justify-center gap-2 sm:gap-3">
               <h2 className="text-lg font-bold uppercase tracking-tight text-[#271756] sm:text-2xl mb-0">
-                THIẾT LẬP MẬT KHẨU MỚI
+                {t("password.setupTitle")}
               </h2>
               <p className="text-xs sm:text-sm text-slate-500">
-                Cập nhật mật khẩu cá nhân để bảo vệ tài khoản nộp bài
+                {t("password.setupDesc")}
               </p>
             </header>
 
@@ -231,7 +234,7 @@ export function ChangePasswordForm({ onSuccess }: ChangePasswordFormProps) {
                   render={({ field }) => (
                     <FormItem>
                       <FormLabel>
-                        Mật khẩu hiện tại <span className="text-red-500">*</span>
+                        {t("password.current")} <span className="text-red-500">*</span>
                       </FormLabel>
                       <PasswordInput
                         {...field}
@@ -258,7 +261,7 @@ export function ChangePasswordForm({ onSuccess }: ChangePasswordFormProps) {
                     render={({ field }) => (
                       <FormItem>
                         <FormLabel>
-                          Mật khẩu mới <span className="text-red-500">*</span>
+                          {t("password.new")} <span className="text-red-500">*</span>
                         </FormLabel>
                         <PasswordInput
                           {...field}
@@ -293,7 +296,7 @@ export function ChangePasswordForm({ onSuccess }: ChangePasswordFormProps) {
                   render={({ field }) => (
                     <FormItem>
                       <FormLabel>
-                        Xác nhận mật khẩu mới <span className="text-red-500">*</span>
+                        {t("password.confirm")} <span className="text-red-500">*</span>
                       </FormLabel>
                       <PasswordInput
                         {...field}
@@ -329,7 +332,7 @@ export function ChangePasswordForm({ onSuccess }: ChangePasswordFormProps) {
                         htmlFor="logoutOtherDevices"
                         className="cursor-pointer select-none text-xs sm:text-sm text-slate-600 leading-tight"
                       >
-                        Đăng xuất khỏi tất cả thiết bị khác sau khi hoàn tất
+                        {t("password.logoutOthers")}
                       </label>
                     </div>
                   )}
@@ -349,7 +352,7 @@ export function ChangePasswordForm({ onSuccess }: ChangePasswordFormProps) {
                   disabled={isSubmitting}
                   className="h-12 w-full rounded-xl bg-[linear-gradient(to_right,#1CB0FF_0%,#2F56D9_50%,#5F38B2_100%)] text-sm font-semibold shadow-lg shadow-blue-500/20 transition-all hover:opacity-95"
                 >
-                  Đổi mật khẩu
+                  {t("password.submit")}
                   {isSubmitting ? (
                     <Loader2 className="ml-2 size-4 animate-spin" />
                   ) : (

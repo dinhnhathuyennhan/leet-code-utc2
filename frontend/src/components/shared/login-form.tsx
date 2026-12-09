@@ -21,7 +21,7 @@ import { PasswordInput } from "./password-input";
 
 import { useAuth } from "@/context/auth-context";
 import { ApiError } from "@/lib/api/error";
-import { useLocale } from "@/lib/i18n";
+import { translate, translateMaybe, useLocale } from "@/lib/i18n";
 import { loginSchema, type LoginFormValues } from "@/lib/validations/validate-field-form";
 import { toast } from "sonner";
 
@@ -46,14 +46,14 @@ const WELCOME_DEBOUNCE_MS = 5_000;
  * Đặt ngoài component để ESLint `react-hooks/purity` không flag
  * `Date.now()` / `sessionStorage` (chỉ impure trong render, không phải callback).
  */
-function maybeShowWelcomeToast(userName: string, locale: "vi" | "en"): void {
+function maybeShowWelcomeToast(userName: string): void {
   if (typeof window === "undefined") return;
   const last = window.sessionStorage.getItem(WELCOME_STORAGE_KEY);
   const now = Date.now();
   if (last && now - Number(last) <= WELCOME_DEBOUNCE_MS) return;
   window.sessionStorage.setItem(WELCOME_STORAGE_KEY, String(now));
-  const name = userName || (locale === "en" ? "there" : "bạn");
-  toast.success(locale === "en" ? `Welcome back, ${name}!` : `Chào mừng ${name} quay lại!`);
+  const name = userName || translate("auth.login.welcomeFallback");
+  toast.success(translate("auth.login.welcome", { name }));
 }
 
 function FormItem({
@@ -81,14 +81,14 @@ function FormMessage({ name }: { name: string }) {
   const message = errors[name]?.message;
 
   return message ? (
-    <p className="text-xs font-normal text-red-500 mt-1">{String(message)}</p>
+    <p className="text-xs font-normal text-red-500 mt-1">{translateMaybe(String(message))}</p>
   ) : null;
 }
 
 export function LoginForm({ onSuccess, onSubmittingChange }: LoginFormProps) {
   const auth = useAuth();
   const { login } = auth;
-  const { t, locale } = useLocale();
+  const { t } = useLocale();
   const [connectionError, setConnectionError] = React.useState<string | null>(null);
   const [loginLocked, setLoginLocked] = React.useState(false);
   // Bị đá khỏi phiên vì tài khoản bị khoá (403 ACCOUNT_LOCKED), hoặc vừa đăng nhập đúng mật khẩu vào tài khoản bị khoá.
@@ -121,7 +121,7 @@ export function LoginForm({ onSuccess, onSubmittingChange }: LoginFormProps) {
 
       // Toast chỉ hiển thị 1 lần khi login thật sự (không hiện lại khi chuyển tab).
       // Lý do: form có thể bị remount do layout/state — chỉ fire nếu đây là login mới.
-      maybeShowWelcomeToast(user.full_name, locale);
+      maybeShowWelcomeToast(user.full_name);
       onSuccess?.(user);
     } catch (error) {
       if (error instanceof ApiError) {

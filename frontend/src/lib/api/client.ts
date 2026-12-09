@@ -1,6 +1,7 @@
 import { refreshAccessToken, setSessionExpiredHandler } from "@/lib/axios";
 import { ApiError, readErrorCode } from "@/lib/api/error";
 import type { AxiosError } from "axios";
+import { DICTIONARY, getLocaleSnapshot, translate, type TranslationKey } from "@/lib/i18n";
 
 export { setSessionExpiredHandler, refreshAccessToken };
 
@@ -8,7 +9,7 @@ export { setSessionExpiredHandler, refreshAccessToken };
 
 function extractErrorDetail(data: unknown, status: number): string {
   // Không đưa stack trace/chi tiết kỹ thuật của lỗi máy chủ lên UI.
-  if (status >= 500) return "Hệ thống đang gặp sự cố. Vui lòng thử lại sau.";
+  if (status >= 500) return translate("error.server");
   if (typeof data === "object" && data !== null) {
     const record = data as Record<string, unknown>;
 
@@ -58,12 +59,22 @@ function extractErrorDetail(data: unknown, status: number): string {
 
   // 7. Thông báo mặc định theo mã HTTP status khi Backend không gửi body lỗi
   if (status === 401) {
-    return "Email hoặc mật khẩu không chính xác.";
+    return translate("error.invalidCredentials");
   }
   if (status === 403) {
-    return "Bạn không có quyền thực hiện thao tác này.";
+    return translate("error.forbidden");
   }
-  return `Yêu cầu thất bại (mã lỗi ${status}).`;
+  return translate("error.requestFailed", { status });
+}
+
+/**
+ * Backend luôn trả message tiếng Việt. Khi giao diện đang ở tiếng Anh và có `error_code`
+ * đã khai báo (`apiError.<CODE>`), hiển thị bản dịch tiếng Anh; ngược lại giữ message gốc.
+ */
+function localizeErrorDetail(code: string | null, detail: string, status: number): string {
+  if (status >= 500 || !code || getLocaleSnapshot() !== "en") return detail;
+  const key = `apiError.${code}`;
+  return key in DICTIONARY ? translate(key as TranslationKey) : detail;
 }
 
 // ─── wrapAxiosError ───────────────────────────────────────────────────────────
@@ -79,15 +90,16 @@ export function wrapAxiosError(error: unknown): never {
   if (!axiosErr.response) {
     throw new ApiError({
       status: 0,
-      detail: "Mất kết nối, vui lòng thử lại.",
+      detail: translate("error.connectionLost"),
       isNetworkError: true,
     });
   }
 
   const { status, data } = axiosErr.response;
+  const code = readErrorCode(data);
   throw new ApiError({
     status,
-    detail: extractErrorDetail(data, status),
-    code: readErrorCode(data),
+    detail: localizeErrorDetail(code, extractErrorDetail(data, status), status),
+    code,
   });
 }

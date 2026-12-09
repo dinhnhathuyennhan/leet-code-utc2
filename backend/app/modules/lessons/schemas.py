@@ -4,6 +4,7 @@ from pydantic import BaseModel, Field, field_validator, model_validator
 
 from app.core.exceptions import EmptyFieldError, InvalidFormatError
 from app.modules.problems.schemas import ProblemTestcaseResponse
+from app.modules.tags.schemas import TagResponse
 
 
 class LessonCreateRequest(BaseModel):
@@ -96,6 +97,9 @@ class LessonExerciseResponse(BaseModel):
     order: int
     title: str
     function_name: str | None
+    signature: dict | None = None
+    tags: list[TagResponse] = Field(default_factory=list)
+    supported_languages: list[str] = Field(default_factory=list)
     report: str | None
     level: str
     description: str

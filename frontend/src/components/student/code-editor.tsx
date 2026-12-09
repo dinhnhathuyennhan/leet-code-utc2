@@ -1,35 +1,29 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Check, Copy, FileCode2, RotateCcw, TriangleAlert } from "lucide-react";
+import { Check, Copy, RotateCcw, TriangleAlert } from "lucide-react";
 
+import { CodeInput } from "@/components/shared/code-input";
 import { Button } from "@/components/ui/button";
-import {
-  LANGUAGE_OPTIONS,
-  starterCodeFor,
-  type LanguageOption,
-} from "@/lib/helpers/languages";
+import { LANGUAGE_OPTIONS, type LanguageOption } from "@/lib/helpers/languages";
 import { useLocale } from "@/lib/i18n";
-import { cn } from "@/lib/utils";
 
 interface CodeEditorProps {
   value: string;
   onChange: (value: string) => void;
-  /** Mã mẫu khởi tạo theo từng ngôn ngữ. */
+  /** Mã khởi tạo theo từng ngôn ngữ, backend sinh từ chữ ký hàm của đề. */
   starterCodes?: Record<string, string>;
-  /** Template fallback khi bài không có mã mẫu cho ngôn ngữ đang chọn. */
-  fallbackCode?: string;
   language: string;
   onLanguageChange: (language: string) => void;
   /** Khóa tắt nút "Nộp bài" khi đang chấm. */
   disabled?: boolean;
-  /** Ngôn ngữ phù hợp với grading mode của Problem. */
+  /** Ngôn ngữ chữ ký của đề biểu diễn được (vd kiểu `any` chỉ Python/JavaScript). */
   supportedLanguages?: readonly string[];
-  functionName?: string | null;
 }
 
 /**
- * Ô soạn code cho sinh viên: chọn ngôn ngữ, soạn code, copy và khôi phục mẫu.
+ * Ô soạn code cho sinh viên: chọn ngôn ngữ (combobox), soạn code có tô màu cú pháp,
+ * copy và khôi phục mẫu. Khung cao theo khung cha (trang bài tập đặt chiều cao cố định).
  *
  * Khi đổi ngôn ngữ, code của ngôn ngữ cũ KHÔNG dùng lại được cho ngôn ngữ mới:
  * mã mẫu của ngôn ngữ mới luôn được nạp lại, và nếu người dùng đã tự sửa code
@@ -40,12 +34,10 @@ export function CodeEditor({
   value,
   onChange,
   starterCodes,
-  fallbackCode = "",
   language,
   onLanguageChange,
   disabled = false,
   supportedLanguages,
-  functionName = null,
 }: CodeEditorProps) {
   const [copied, setCopied] = useState(false);
   /** Người dùng đã tự sửa code — dùng để cảnh báo khi đổi ngôn ngữ. */
@@ -61,7 +53,6 @@ export function CodeEditor({
         : LANGUAGE_OPTIONS,
     [supportedLanguages],
   );
-  const current = options.find((option) => option.value === language) ?? options[0] ?? LANGUAGE_OPTIONS[0];
 
   useEffect(() => {
     if (options.length && !options.some((option) => option.value === language)) {
@@ -70,13 +61,7 @@ export function CodeEditor({
   }, [language, onLanguageChange, options]);
 
   function starterForCurrentLanguage() {
-    const specific = starterCodes?.[language];
-    if (specific) return specific;
-    if (!functionName) return starterCodeFor(language, starterCodes, fallbackCode);
-    if (language === "python") return `def ${functionName}(*args):\n    # TODO: implement\n    pass\n`;
-    if (language === "javascript") return `function ${functionName}(...args) {\n  // TODO: implement\n  return null;\n}\n`;
-    if (language === "c" || language === "cpp") return "";
-    return starterCodeFor(language, starterCodes, fallbackCode);
+    return starterCodes?.[language] ?? "";
   }
 
   // Nạp mã mẫu của ngôn ngữ đang chọn khi người dùng chưa tự sửa code.
@@ -119,32 +104,22 @@ export function CodeEditor({
   }
 
   return (
-    <section className="flex min-h-[560px] flex-col overflow-hidden rounded-2xl border bg-slate-950">
+    <section className="flex h-full min-h-0 flex-col overflow-hidden rounded-2xl border bg-slate-950">
       {/* ── Thanh công cụ ─────────────────────────────────────────────── */}
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/10 px-3 py-2">
-        <div className="flex items-center gap-1 overflow-x-auto">
-          {options.map((option) => {
-            const active = option.value === language;
-            return (
-              <button
-                key={option.value}
-                type="button"
-                onClick={() => selectLanguage(option.value)}
-                disabled={disabled}
-                aria-pressed={active}
-                className={cn(
-                  "inline-flex shrink-0 items-center gap-1.5 rounded-md px-2.5 py-1.5 text-xs font-medium transition-colors",
-                  active
-                    ? "bg-white/15 text-white"
-                    : "text-slate-400 hover:bg-white/5 hover:text-slate-200",
-                )}
-              >
-                <span className={cn("size-2 rounded-full", option.tone)} />
-                {option.label}
-              </button>
-            );
-          })}
-        </div>
+        <select
+          value={language}
+          onChange={(event) => selectLanguage(event.target.value)}
+          disabled={disabled}
+          aria-label={t("editor.language")}
+          className="h-8 min-w-36 rounded-md border border-white/15 bg-slate-900 px-2 text-sm font-medium text-slate-100 outline-none focus-visible:ring-2 focus-visible:ring-sky-400 disabled:opacity-60"
+        >
+          {options.map((option) => (
+            <option key={option.value} value={option.value}>
+              {option.label}
+            </option>
+          ))}
+        </select>
 
         <div className="flex items-center gap-1">
           <Button
@@ -183,24 +158,19 @@ export function CodeEditor({
         </p>
       )}
 
-      {/* ── Tên file ──────────────────────────────────────────────────── */}
-      <div className="flex items-center gap-2 border-b border-white/10 bg-white/5 px-4 py-2 text-xs text-slate-300">
-        <FileCode2 className="size-3.5 text-sky-400" />
-        <span className="font-mono">Main.{current.extension}</span>
-      </div>
-
       {/* ── Ô soạn code ──────────────────────────────────────────────── */}
-      <textarea
-        value={value}
-        onChange={(event) => {
-          setTouched(true);
-          onChange(event.target.value);
-        }}
-        disabled={disabled}
-        spellCheck={false}
-        aria-label={t("editor.sourceLabel")}
-        className="min-h-0 flex-1 resize-none bg-slate-950 p-4 font-mono text-sm leading-6 text-slate-100 outline-none disabled:opacity-60"
-      />
+      <div className="min-h-0 flex-1">
+        <CodeInput
+          value={value}
+          onChange={(next) => {
+            setTouched(true);
+            onChange(next);
+          }}
+          language={language}
+          ariaLabel={t("editor.sourceLabel")}
+          disabled={disabled}
+        />
+      </div>
     </section>
   );
 }

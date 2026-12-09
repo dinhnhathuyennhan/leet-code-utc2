@@ -21,6 +21,14 @@ from app.models.entities import Problem
 pytest_plugins = ("tests.support.fixtures.problem_fixtures",)
 
 
+def _signature(function_name: str) -> dict:
+    return {
+        "function_name": function_name,
+        "params": [{"name": "a", "type": "int"}, {"name": "b", "type": "int"}],
+        "return_type": "int",
+    }
+
+
 def _problem_payload(
     *,
     title: str = "Sum Two Numbers",
@@ -31,15 +39,11 @@ def _problem_payload(
     return {
         "title": title,
         "report": report,
-        "function_name": function_name,
+        "signature": _signature(function_name),
         "description": description,
         "constraints": "-1000 <= a, b <= 1000",
         "level": "easy",
         "time_limit_seconds": 2,
-        "starter_codes": {
-            "python": f"class Solution:\n    def {function_name}(self, a, b): pass",
-            "javascript": f"function {function_name}(a, b) {{ return a + b; }}",
-        },
         "start_datetime": "2026-01-01T00:00:00+07:00",
         "end_datetime": "2099-12-31T23:59:00+07:00",
         "testcases": [
@@ -50,15 +54,11 @@ def _problem_payload(
 
 
 def _request(factory, *, title: str, description: str, **overrides):
-    function_name = overrides.get("function_name", "solve")
-    starter_codes = overrides.pop("starter_codes", {
-        "python": f"def {function_name}(*args): pass",
-        "javascript": f"function {function_name}(...args) {{ return 0; }}",
-    })
+    function_name = overrides.pop("function_name", "solve")
     return factory(
         title=title,
         description=description,
-        starter_codes=starter_codes,
+        signature=_signature(function_name),
         testcases=[
             {"input": [index, index + 1], "expected_output": 2 * index + 1, "is_sample": index < 3}
             for index in range(10)
@@ -73,28 +73,33 @@ def test_import_accepts_supported_json_shapes_and_preserves_report():
         parsed = parse_problem_import("problems.json", json.dumps(payload).encode())
         assert len(parsed) == 1
         assert parsed[0].report == "IMPORT-CODE"
+        assert parsed[0].signature == _signature("sumTwoNumbers")
+        assert parsed[0].tags == []
 
 
-@pytest.mark.parametrize(
-    ("language", "starter_code"),
-    [
-        ("c", "int main(void) { return 0; }"),
-        ("cpp", "int main() { return 0; }"),
-    ],
-)
-def test_import_reports_optional_harness_starter_that_cannot_be_built(
-    language: str, starter_code: str
-):
+@pytest.mark.parametrize("legacy_field", ["function_name", "starter_code", "starter_codes"])
+def test_import_rejects_legacy_starter_fields(legacy_field: str):
     payload = _problem_payload()
-    payload["starter_codes"][language] = starter_code
+    payload[legacy_field] = "sumTwoNumbers" if legacy_field == "function_name" else {"python": "x"}
 
     inspection = inspect_problem_import("problems.json", json.dumps(payload).encode())
 
     assert inspection.problems == []
     assert len(inspection.issues) == 1
     assert inspection.issues[0].index == 1
-    assert f"starter_codes.{language}" in inspection.issues[0].message
-    assert "không dùng được với harness" in inspection.issues[0].message
+    assert f"Field {legacy_field} không còn được hỗ trợ" in inspection.issues[0].message
+
+
+def test_import_reports_invalid_signature_with_field_position():
+    payload = _problem_payload()
+    payload["signature"]["params"][1]["type"] = "int[][][]"
+
+    inspection = inspect_problem_import("problems.json", json.dumps(payload).encode())
+
+    assert inspection.problems == []
+    assert inspection.issues[0].message.startswith(
+        'Problem #1: signature.params[1].type: kiểu "int[][][]" không được hỗ trợ'
+    )
 
 
 def test_preview_rejects_duplicate_normalized_problem_content(session):

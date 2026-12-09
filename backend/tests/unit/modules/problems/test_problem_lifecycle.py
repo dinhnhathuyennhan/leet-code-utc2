@@ -2,7 +2,7 @@
 
 Bổ sung cho test_problem_service.py, tập trung vào các hàm chưa có test trực tiếp:
 ``create_lesson_problem``, ``delete_bank_problem``, ``sync_problem_schedule``,
-``update_bank_problem`` (khoá function_name, kiểm tra starter code).
+``update_bank_problem`` (đổi tên hàm qua signature, chặn sửa tay starter code).
 """
 
 from datetime import date, datetime
@@ -126,18 +126,22 @@ class TestSyncProblemSchedule:
 
 
 class TestUpdateBankProblemGuards:
-    def test_function_name_cannot_change_after_creation(self, session, problem_bank_problem):
-        with pytest.raises(ConflictError):
-            problem_service.update_bank_problem(
-                session, problem_bank_problem.problem_id,
-                ProblemUpdateRequest(function_name="other_name"),
-            )
-        session.refresh(problem_bank_problem)
-        assert problem_bank_problem.function_name == "two_sum"
+    def test_function_name_is_changed_only_through_signature(self, session, problem_bank_problem):
+        with pytest.raises(InvalidFormatError, match="Field function_name không còn được hỗ trợ"):
+            ProblemUpdateRequest(function_name="other_name")
 
-    def test_starter_code_without_the_function_is_rejected(self, session, problem_bank_problem):
-        with pytest.raises(InvalidFormatError):
-            problem_service.update_bank_problem(
-                session, problem_bank_problem.problem_id,
-                ProblemUpdateRequest(starter_codes={"cpp": "int another_name() { return 0; }"}),
-            )
+        renamed = {**problem_bank_problem.signature, "function_name": "other_name"}
+        result = problem_service.update_bank_problem(
+            session, problem_bank_problem.problem_id, ProblemUpdateRequest(signature=renamed),
+        )
+        session.refresh(problem_bank_problem)
+        assert problem_bank_problem.function_name == "other_name"
+        assert result.signature["function_name"] == "other_name"
+        assert "def other_name(self" in result.starter_codes["python"]
+
+    def test_starter_code_cannot_be_edited_by_hand(self, session, problem_bank_problem):
+        with pytest.raises(InvalidFormatError, match="Field starter_codes không còn được hỗ trợ"):
+            ProblemUpdateRequest(starter_codes={"cpp": "int another_name() { return 0; }"})
+        # Starter luôn sinh từ chữ ký
+        detail = problem_service.get_bank_problem(session, problem_bank_problem.problem_id, None)
+        assert "vector<int> two_sum(vector<int>& nums, int target)" in detail.starter_codes["cpp"]

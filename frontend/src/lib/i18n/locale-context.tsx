@@ -35,7 +35,7 @@ const LocaleContext = createContext<LocaleContextValue | null>(null);
  * Provider ngôn ngữ.
  *
  * Dùng `useSyncExternalStore` để đọc locale:
- *  - Server render trả "vi" (getServerSnapshot) → HTML đầu tiên khớp client.
+ *  - Server render trả `DEFAULT_LOCALE` (getServerSnapshot) → HTML đầu tiên khớp client.
  *  - Client đọc localStorage (getSnapshot) → khôi phục ngôn ngữ đã chọn.
  *  - Đổi locale gọi `setStoredLocale` → store báo các subscriber re-render.
  */

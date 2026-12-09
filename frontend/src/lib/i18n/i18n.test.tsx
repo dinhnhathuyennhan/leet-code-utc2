@@ -7,7 +7,7 @@
  *  - Persist: locale được lưu vào localStorage và khôi phục sau reload.
  *  - <html lang> được đồng bộ.
  */
-import { describe, expect, it, beforeEach } from "vitest";
+import { describe, expect, it, beforeEach, vi } from "vitest";
 import { act, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
@@ -90,8 +90,20 @@ describe("i18n locale helpers", () => {
     expect(isLocale(null)).toBe(false);
   });
 
-  it("the default locale is vi", () => {
+  it("the test environment defaults to vi (vitest.setup.ts)", () => {
     expect(DEFAULT_LOCALE).toBe("vi");
+  });
+
+  it("the app defaults to English when NEXT_PUBLIC_DEFAULT_LOCALE is not set", async () => {
+    vi.stubEnv("NEXT_PUBLIC_DEFAULT_LOCALE", "");
+    vi.resetModules();
+    try {
+      const locale = await import("./locale");
+      expect(locale.DEFAULT_LOCALE).toBe("en");
+    } finally {
+      vi.unstubAllEnvs();
+      vi.resetModules();
+    }
   });
 });
 

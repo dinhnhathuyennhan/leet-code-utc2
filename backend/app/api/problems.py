@@ -6,7 +6,8 @@ from app.core.database import get_session
 from app.core.dependencies import Role, get_current_user, require_role
 from app.core.exceptions import InvalidFormatError
 from app.modules.problems.schemas import AdminTestcaseMutation, ProblemDetailResponse, ProblemUpdateRequest, ProblemCreateRequest, \
-    ProblemImportPreviewResponse, ProblemImportResponse, ProblemListResponse
+    ProblemImportPreviewResponse, ProblemImportResponse, ProblemListResponse, SignaturePreviewRequest, \
+    SignaturePreviewResponse
 from app.modules.problems import service as problem_service
 from app.modules.problems.importer import (
     MAX_PROBLEM_IMPORT_BYTES,
@@ -61,11 +62,19 @@ def preview_bank_problems_import_route(
     return problem_service.preview_bank_problem_import(session, inspection)
 
 
+@router.post("/problems/signature/preview", response_model=SignaturePreviewResponse)
+def preview_signature_route(
+    data: SignaturePreviewRequest,
+    current_user: User = Depends(require_role(Role.ADMIN, Role.TEACHER)),
+) -> SignaturePreviewResponse:
+    return problem_service.preview_signature(data)
+
+
 @router.get("/problems", response_model=ProblemListResponse)
 def list_problems_route(
     q: str | None = None,
     level: str | None = None,
-    grading_mode: str | None = None,
+    tag: list[str] | None = Query(default=None),
     course_id: str | None = None,
     bank_only: bool = False,
     has_testcases: bool = False,
@@ -76,11 +85,10 @@ def list_problems_route(
 ) -> ProblemListResponse:
     if level is not None and level not in ("easy", "medium", "hard"):
         raise InvalidFormatError("level chỉ được nhận một trong các giá trị: easy, medium, hard")
-    if grading_mode is not None and grading_mode not in ("harness", "stdin_stdout"):
-        raise InvalidFormatError("grading_mode chỉ được nhận harness hoặc stdin_stdout")
     return problem_service.list_problems(
-        session, current_user, q=q, level=level, grading_mode=grading_mode, course_id=course_id,
+        session, current_user, q=q, level=level, course_id=course_id,
         page=page, page_size=page_size, bank_only=bank_only, has_testcases=has_testcases,
+        tags=tag,
     )
 
 @router.get("/problems/{problem_id}", response_model=ProblemDetailResponse)

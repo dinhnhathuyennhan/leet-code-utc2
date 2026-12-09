@@ -16,8 +16,10 @@ import { CourseGradesTable } from "@/components/teacher/course-grades-table";
 import { SessionEditorDialog } from "@/components/teacher/session-editor-dialog";
 import { CourseEditDialog } from "@/components/teacher/course-edit-dialog";
 import { SessionList } from "@/components/teacher/session-list";
+import { useLocale } from "@/lib/i18n";
 
 export default function TeacherCourseDetailPage() {
+  const { t } = useLocale();
   const { id } = useParams<{ id: string }>();
   const pathname = usePathname();
   const router = useRouter();
@@ -35,7 +37,7 @@ export default function TeacherCourseDetailPage() {
 
   if (error || !course) {
     if (error instanceof ApiError && error.status === 404) {
-      return <NotFoundState description="Lớp học phần không tồn tại hoặc đã được thay đổi." />;
+      return <NotFoundState description={t("teacher.teacherCourses.notFound")} />;
     }
     if (error instanceof ApiError && error.status === 403) return <ForbiddenState />;
     return <ErrorState error={error} onRetry={() => void refetch()} />;
@@ -43,7 +45,7 @@ export default function TeacherCourseDetailPage() {
 
   return (
     <div className="space-y-6">
-      <CourseHeaderCard course={{ ...course, updated_at: course.updated_at || (dataUpdatedAt ? new Date(dataUpdatedAt).toISOString() : null) }} onCreateSession={() => setEditorOpen(true)} onEditCourse={() => setCourseEditorOpen(true)} onDeleteCourse={async () => { await deleteCourse(course.code); toast.success("Đã xoá lớp học phần."); router.push("/teacher/courses"); }} />
+      <CourseHeaderCard course={{ ...course, updated_at: course.updated_at || (dataUpdatedAt ? new Date(dataUpdatedAt).toISOString() : null) }} onCreateSession={() => setEditorOpen(true)} onEditCourse={() => setCourseEditorOpen(true)} onDeleteCourse={async () => { await deleteCourse(course.code); toast.success(t("teacher.teacherCourses.deleted")); router.push("/teacher/courses"); }} />
       <CourseDetailTabs
         value={tab}
         onValueChange={(next) => { setTab(next); router.replace(`${pathname}?tab=${next}`, { scroll: false }); }}

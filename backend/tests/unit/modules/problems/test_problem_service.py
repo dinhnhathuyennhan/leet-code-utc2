@@ -24,15 +24,26 @@ from app.models.entities import Problem, Submission, Testcase as CaseModel
 pytest_plugins = ("tests.support.fixtures.problem_fixtures",)
 
 
+ALL_LANGUAGES = ["python", "javascript", "c", "cpp", "java"]
+
+
 def _valid_testcase_updates(start: int = 0) -> list[ProblemTestcaseUpdate]:
+    """Testcase khớp chữ ký two_sum(nums: int[], target: int) -> int[] của ``make_problem``."""
     return [
         ProblemTestcaseUpdate(
-            input=[start + index, start + index + 1],
-            expected_output=(2 * (start + index)) + 1,
+            input=[[start + index, start + index + 1], (2 * (start + index)) + 1],
+            expected_output=[0, 1],
             is_sample=index < 3,
         )
         for index in range(10)
     ]
+
+
+COUNT_SIGNATURE = {
+    "function_name": "countDigits",
+    "params": [{"name": "n", "type": "long"}],
+    "return_type": "int",
+}
 
 
 class TestCreateBankProblem:
@@ -57,6 +68,30 @@ class TestCreateBankProblem:
         assert testcases[0].input == "[0,1]"
         assert testcases[0].expected_output == "1"
         assert result.testcases[0].input == [0, 1]
+        assert saved.function_name == "solve"
+        assert saved.signature["function_name"] == "solve"
+        assert result.supported_languages == ALL_LANGUAGES
+        assert "def solve(self, a: int, b: int) -> int:" in result.starter_code
+
+    def test_create_bank_problem_saves_tags_in_sort_order(
+        self, session, problem_create_request_factory
+    ):
+        result = problem_service.create_bank_problem(
+            session, problem_create_request_factory(tags=["math", "array"])
+        )
+
+        assert [tag.slug for tag in result.tags] == ["array", "math"]
+        assert result.tags[0].name_vi == "Mảng"
+
+    def test_create_bank_problem_rejects_unknown_tag_without_writing(
+        self, session, problem_create_request_factory
+    ):
+        with pytest.raises(InvalidFormatError, match="Tag không tồn tại: nope"):
+            problem_service.create_bank_problem(
+                session, problem_create_request_factory(tags=["array", "nope"])
+            )
+        session.rollback()
+        assert session.exec(select(Problem)).all() == []
 
 
 class TestListProblems:
@@ -131,24 +166,47 @@ class TestListProblems:
         ready = problem_factory(None, title="Ready", report="BT-001", total_number_testcase=10)
         problem_factory(None, title="Empty", report="BT-002", total_number_testcase=0)
         problem_factory(problem_lesson, title="Attached", report="BT-003", total_number_testcase=10)
-        stdin = problem_factory(
-            None, title="Stdin", report="IO-001", function_name=None, total_number_testcase=10,
+        legacy = problem_factory(
+            None, title="Legacy", report="BT-004", signature=None, total_number_testcase=10,
         )
 
         result = problem_service.list_problems(
             session, problem_teacher, q="bt-", level=None, course_id=None,
             page=1, page_size=20, bank_only=True, has_testcases=True,
         )
-        assert result.total == 1
-        assert [item.id for item in result.items] == [ready.problem_id]
-        assert result.items[0].grading_mode == "harness"
+        assert result.total == 2
+        assert [item.id for item in result.items] == [legacy.problem_id, ready.problem_id]
+        assert result.items[1].supported_languages == ALL_LANGUAGES
+        # Đề cũ chưa có chữ ký vẫn hiện trong danh sách nhưng không chấm được ngôn ngữ nào
+        assert result.items[0].supported_languages == []
 
-        io = problem_service.list_problems(
-            session, problem_teacher, q=None, level=None, grading_mode="stdin_stdout",
-            course_id=None, page=1, page_size=20, bank_only=True,
+    def test_list_problems_filters_by_any_of_the_tags_and_returns_tags(
+        self, session, problem_admin, problem_factory,
+    ):
+        from app.models import Tag
+        from app.modules.tags import service as tag_service
+
+        tags = {tag.slug: tag for tag in session.exec(select(Tag)).all()}
+        arrays = problem_factory(None, title="Arrays")
+        strings = problem_factory(None, title="Strings")
+        problem_factory(None, title="No tag")
+        tag_service.set_problem_tags(session, arrays.problem_id, [tags["array"], tags["math"]])
+        tag_service.set_problem_tags(session, strings.problem_id, [tags["string"]])
+        session.flush()
+
+        result = problem_service.list_problems(
+            session, problem_admin, q=None, level=None, course_id=None,
+            page=1, page_size=20, tags=["array", "string"],
         )
-        assert [item.id for item in io.items] == [stdin.problem_id]
-        assert io.items[0].grading_mode == "stdin_stdout"
+        assert result.total == 2
+        assert [item.id for item in result.items] == [strings.problem_id, arrays.problem_id]
+        assert [tag.slug for tag in result.items[1].tags] == ["array", "math"]
+
+        with pytest.raises(InvalidFormatError, match="Tag không tồn tại: nope"):
+            problem_service.list_problems(
+                session, problem_admin, q=None, level=None, course_id=None,
+                page=1, page_size=20, tags=["nope"],
+            )
 
 
 class TestBankProblemDetail:
@@ -181,49 +239,60 @@ class TestAdminProblemTestcasesAndPreview:
     def test_source_case_crud_preserves_format_and_count(
         self, session, problem_bank_problem, problem_admin, problem_testcase_factory,
     ):
-        for problem in (problem_bank_problem,):
-            problem.function_name = None
-            session.add(problem)
-            session.flush()
-            first = problem_testcase_factory(
-                problem, input_type="stdin", expected_output_type="stdout",
-                input_value="1 2\n", expected_output="3\n",
-            )
-            added = problem_service.add_admin_testcase(
-                session, problem.problem_id,
-                AdminTestcaseMutation(input="2 3\n", expected_output="5\n", input_type="stdin", expected_output_type="stdout"),
-                problem_admin,
-            )
-            assert added.total_number_testcase == 2
-            legacy = next(case for case in added.testcases if case.id != first.testcase_id)
-            assert legacy.input == "2 3\n" and legacy.expected_output == "5\n"
+        problem = problem_bank_problem
+        first = problem_testcase_factory(problem)
+        added = problem_service.add_admin_testcase(
+            session, problem.problem_id,
+            AdminTestcaseMutation(input=[[1, 4], 5], expected_output=[0, 1]),
+            problem_admin,
+        )
+        assert added.total_number_testcase == 2
+        new_case = next(case for case in added.testcases if case.id != first.testcase_id)
+        assert new_case.input == [[1, 4], 5] and new_case.input_type == "json_args"
 
-            updated = problem_service.update_admin_testcase(
-                session, problem.problem_id, legacy.id,
-                AdminTestcaseMutation(input="3 4\n", expected_output="7\n", is_sample=True, input_type="stdin", expected_output_type="stdout"),
-                problem_admin,
+        updated = problem_service.update_admin_testcase(
+            session, problem.problem_id, new_case.id,
+            AdminTestcaseMutation(input=[[3, 4], 7], expected_output=[0, 1], is_sample=True),
+            problem_admin,
+        )
+        changed = next(case for case in updated.testcases if case.id == new_case.id)
+        assert changed.is_sample and changed.input == [[3, 4], 7]
+
+        problem_service.delete_admin_testcase(session, problem.problem_id, first.testcase_id)
+        assert problem_service.get_bank_problem(session, problem.problem_id, problem_admin).total_number_testcase == 1
+        with pytest.raises(ConflictError):
+            problem_service.delete_admin_testcase(session, problem.problem_id, new_case.id)
+
+    def test_bank_testcase_must_be_json_matching_signature(
+        self, session, problem_bank_problem, problem_admin,
+    ):
+        from pydantic import ValidationError
+
+        with pytest.raises(ValidationError):
+            AdminTestcaseMutation(
+                input="1\n", expected_output="2\n", input_type="stdin", expected_output_type="stdout",
             )
-            assert next(case for case in updated.testcases if case.id == legacy.id).is_sample
-            assert next(case for case in updated.testcases if case.id == legacy.id).input == "3 4\n"
-
-            problem_service.delete_admin_testcase(session, problem.problem_id, first.testcase_id)
-            assert problem_service.get_bank_problem(session, problem.problem_id, problem_admin).total_number_testcase == 1
-            with pytest.raises(ConflictError):
-                problem_service.delete_admin_testcase(session, problem.problem_id, legacy.id)
-
-    def test_function_problem_accepts_json_only(self, session, problem_bank_problem, problem_admin):
-        with pytest.raises(InvalidFormatError):
+        with pytest.raises(InvalidFormatError, match="Testcase, tham số nums: cần int\\[\\], nhận 1"):
             problem_service.add_admin_testcase(
                 session, problem_bank_problem.problem_id,
-                AdminTestcaseMutation(input="1\n", expected_output="2\n", input_type="stdin", expected_output_type="stdout"),
-                problem_admin,
+                AdminTestcaseMutation(input=[1, 2], expected_output=[0]), problem_admin,
             )
         detail = problem_service.add_admin_testcase(
             session, problem_bank_problem.problem_id,
-            AdminTestcaseMutation(input=[1], expected_output=2), problem_admin,
+            AdminTestcaseMutation(input=[[1, 2], 3], expected_output=[0, 1]), problem_admin,
         )
-        assert detail.testcases[0].input == [1]
+        assert detail.testcases[0].input == [[1, 2], 3]
         assert detail.testcases[0].input_type == "json_args"
+
+    def test_legacy_bank_problem_testcases_need_reimport(
+        self, session, problem_factory, problem_admin,
+    ):
+        legacy = problem_factory(None, signature=None)
+        with pytest.raises(ConflictError, match="import lại"):
+            problem_service.add_admin_testcase(
+                session, legacy.problem_id,
+                AdminTestcaseMutation(input=[[1, 2], 3], expected_output=[0, 1]), problem_admin,
+            )
 
     def test_case_changes_reject_existing_submission(
         self, session, problem_bank_problem, problem_admin, problem_student,
@@ -260,7 +329,7 @@ class TestAdminProblemTestcasesAndPreview:
         problem_testcase_factory(problem_record, input_value="[3,4]", expected_output="7", is_sample=False)
         seen = {}
 
-        def fake_judge(problem, data, testcases, timeout):
+        def fake_judge(problem, data, testcases, timeout, **kwargs):
             seen["ids"] = [case.testcase_id for case in testcases]
             return [
                 (Judge0Result(str(index), 3, str(index), None, None, None, 0.1, None), "accepted", index)
@@ -268,6 +337,7 @@ class TestAdminProblemTestcasesAndPreview:
             ]
 
         monkeypatch.setattr(judge_service, "_run_judge", fake_judge)
+        monkeypatch.setattr(judge_service.config, "JUDGE_BATCH_TESTCASES", False)
         response = judge_service.run_admin_preview(
             session, problem_record.problem_id, CodeRequest(language="python", code="def two_sum(): pass"), problem_admin,
         )
@@ -288,6 +358,11 @@ class TestCopyProblemsToLesson:
         problem_bank_problem,
         problem_testcase_factory,
     ):
+        from app.models import Tag
+        from app.modules.tags import service as tag_service
+
+        array_tag = session.exec(select(Tag).where(Tag.slug == "array")).one()
+        tag_service.set_problem_tags(session, problem_bank_problem.problem_id, [array_tag])
         problem_testcase_factory(problem_record)
         problem_testcase_factory(problem_bank_problem, is_sample=True)
 
@@ -302,11 +377,16 @@ class TestCopyProblemsToLesson:
         assert copied[1].problem_id != problem_bank_problem.problem_id
         assert copied[1].lesson_id == problem_lesson.lesson_id
         assert copied[1].report == problem_bank_problem.report
+        assert copied[1].signature == problem_bank_problem.signature
+        assert copied[1].function_name == "two_sum"
         assert copied[1].total_number_testcase == 1
         clone_case = session.exec(
             select(CaseModel).where(CaseModel.problem_id == copied[1].problem_id)
         ).one()
         assert clone_case.is_sample
+        assert [tag.slug for tag in tag_service.tags_by_problem(session, [copied[1].problem_id])[
+            copied[1].problem_id
+        ]] == ["array"]
 
     def test_copy_problems_rejects_unknown_id_missing_testcases_and_foreign_lesson(
         self,
@@ -427,7 +507,7 @@ class TestGetProblemDetail:
 
 
 class TestUpdateProblem:
-    def test_update_problem_supports_nullable_metadata_and_legacy_python_template(
+    def test_update_problem_supports_nullable_metadata(
         self, session, problem_teacher, problem_course, problem_lesson, problem_record
     ):
         result = problem_service.update_problem(
@@ -435,9 +515,7 @@ class TestUpdateProblem:
             problem_course.course_id,
             problem_lesson.lesson_id,
             problem_record.problem_id,
-            ProblemUpdateRequest(
-                hint=None, complexity=None, report=None, starter_code="legacy template"
-            ),
+            ProblemUpdateRequest(hint=None, complexity=None, report=None),
             problem_teacher,
         )
         session.refresh(problem_record)
@@ -446,10 +524,16 @@ class TestUpdateProblem:
             and problem_record.complexity is None
             and problem_record.report is None
         )
-        assert problem_record.starter_codes["python"] == "legacy template"
-        assert result.starter_code == "legacy template"
+        assert result.starter_code.startswith(
+            "class Solution:\n    def two_sum(self, nums: List[int], target: int) -> List[int]:"
+        )
 
-    def test_update_problem_replaces_testcases_and_keeps_starter_codes_in_sync(
+    @pytest.mark.parametrize("legacy_field", ["function_name", "starter_code", "starter_codes"])
+    def test_update_request_rejects_legacy_starter_fields(self, legacy_field):
+        with pytest.raises(InvalidFormatError, match=f"Field {legacy_field} không còn được hỗ trợ"):
+            ProblemUpdateRequest(**{legacy_field: "x"})
+
+    def test_update_problem_replaces_signature_and_testcases_together(
         self,
         session,
         problem_teacher,
@@ -460,39 +544,137 @@ class TestUpdateProblem:
     ):
         problem_testcase_factory(problem_record)
         replacement_testcases = [
-            ProblemTestcaseUpdate(
-                input=[5] if index == 0 else [index + 5],
-                expected_output=5 if index == 0 else index + 5,
-                is_sample=index < 3,
-            )
+            ProblemTestcaseUpdate(input=[10 ** index], expected_output=index + 1, is_sample=index < 3)
             for index in range(10)
         ]
-        new_codes = {
-            "python": "def two_sum(): pass",
-            "c": "int two_sum(void) { return 0; }",
-            "cpp": "int two_sum() { return 0; }",
-            "javascript": "function two_sum() { return []; }",
+        result = problem_service.update_problem(
+            session,
+            problem_course.course_id,
+            problem_lesson.lesson_id,
+            problem_record.problem_id,
+            ProblemUpdateRequest(signature=COUNT_SIGNATURE, testcases=replacement_testcases),
+            problem_teacher,
+        )
+        session.refresh(problem_record)
+        cases = session.exec(
+            select(CaseModel)
+            .where(CaseModel.problem_id == problem_record.problem_id)
+            .order_by(CaseModel.testcase_id)
+        ).all()
+        assert problem_record.signature == COUNT_SIGNATURE
+        assert problem_record.function_name == "countDigits"
+        assert problem_record.total_number_testcase == 10
+        assert len(cases) == 10 and cases[0].input == "[1]"
+        assert result.testcases[0].expected_output == 1
+        assert "public int countDigits(long n)" in result.starter_codes["java"]
+
+    def test_signature_change_without_testcases_checks_stored_testcases(
+        self,
+        session,
+        problem_teacher,
+        problem_course,
+        problem_lesson,
+        problem_record,
+        problem_testcase_factory,
+    ):
+        problem_testcase_factory(problem_record)  # [[2,7,11,15],9] -> [0,1]
+        with pytest.raises(InvalidFormatError, match="Testcase #1: input cần 1 đối số"):
+            problem_service.update_problem(
+                session,
+                problem_course.course_id,
+                problem_lesson.lesson_id,
+                problem_record.problem_id,
+                ProblemUpdateRequest(signature=COUNT_SIGNATURE),
+                problem_teacher,
+            )
+        session.refresh(problem_record)
+        assert problem_record.function_name == "two_sum"
+
+        # Đổi tên tham số (kiểu giữ nguyên): testcase đang lưu vẫn hợp lệ
+        renamed = {
+            "function_name": "pairSum",
+            "params": [{"name": "values", "type": "int[]"}, {"name": "goal", "type": "int"}],
+            "return_type": "int[]",
         }
         result = problem_service.update_problem(
             session,
             problem_course.course_id,
             problem_lesson.lesson_id,
             problem_record.problem_id,
-            ProblemUpdateRequest(
-                starter_codes=new_codes,
-                testcases=replacement_testcases,
-            ),
+            ProblemUpdateRequest(signature=renamed),
             problem_teacher,
         )
-        session.refresh(problem_record)
-        cases = session.exec(
-            select(CaseModel).where(CaseModel.problem_id == problem_record.problem_id)
-        ).all()
-        assert problem_record.starter_codes == new_codes
-        assert problem_record.start_format_code == new_codes["python"]
-        assert problem_record.total_number_testcase == 10
-        assert len(cases) == 10 and cases[0].input == "[5]"
-        assert result.testcases[0].expected_output == 5
+        assert result.function_name == "pairSum"
+        assert len(result.testcases) == 1
+
+    def test_update_problem_tags_replace_clear_or_keep(
+        self, session, problem_teacher, problem_course, problem_lesson, problem_record
+    ):
+        def update(**fields):
+            return problem_service.update_problem(
+                session, problem_course.course_id, problem_lesson.lesson_id,
+                problem_record.problem_id, ProblemUpdateRequest(**fields), problem_teacher,
+            )
+
+        assert [tag.slug for tag in update(tags=["greedy", "array"]).tags] == ["array", "greedy"]
+        assert [tag.slug for tag in update(description="Mô tả mới").tags] == ["array", "greedy"]
+        assert update(tags=[]).tags == []
+        with pytest.raises(InvalidFormatError, match="Tag không tồn tại: nope"):
+            update(tags=["nope"])
+        with pytest.raises(InvalidFormatError, match="tối đa 5 tag"):
+            ProblemUpdateRequest(tags=["array", "string", "math", "greedy", "stack", "queue"])
+        with pytest.raises(InvalidFormatError, match="bị trùng"):
+            ProblemUpdateRequest(tags=["array", "array"])
+
+    def test_legacy_problem_testcase_update_needs_reimport(
+        self, session, problem_teacher, problem_course, problem_lesson, problem_factory
+    ):
+        legacy = problem_factory(problem_lesson, signature=None)
+        with pytest.raises(ConflictError, match="import lại"):
+            problem_service.update_problem(
+                session, problem_course.course_id, problem_lesson.lesson_id, legacy.problem_id,
+                ProblemUpdateRequest(testcases=_valid_testcase_updates()), problem_teacher,
+            )
+        # Nội dung đề (không ảnh hưởng chấm) vẫn sửa được
+        result = problem_service.update_problem(
+            session, problem_course.course_id, problem_lesson.lesson_id, legacy.problem_id,
+            ProblemUpdateRequest(title="Tên mới"), problem_teacher,
+        )
+        assert result.title == "Tên mới"
+        assert result.signature is None and result.supported_languages == []
+        assert result.starter_codes == {} and result.starter_code == ""
+
+    def test_legacy_problem_is_converted_by_signature_with_testcases(
+        self, session, problem_teacher, problem_course, problem_lesson, problem_factory,
+        problem_testcase_factory,
+    ):
+        legacy = problem_factory(problem_lesson, signature=None, function_name=None)
+        # Testcase stdin/stdout của đề cũ: text thô, không phải JSON
+        stdin_case = problem_testcase_factory(legacy)
+        stdin_case.input, stdin_case.expected_output = "1 2", "3"
+        session.add(stdin_case)
+        session.commit()
+        ids = (session, problem_course.course_id, problem_lesson.lesson_id, legacy.problem_id)
+        signature = {
+            "function_name": "two_sum",
+            "params": [{"name": "nums", "type": "int[]"}, {"name": "target", "type": "int"}],
+            "return_type": "int[]",
+        }
+
+        # Testcase stdin/stdout cũ không khớp chữ ký nào: phải gửi bộ testcase JSON mới
+        with pytest.raises(ConflictError, match="cần gửi kèm testcases JSON"):
+            problem_service.update_problem(
+                *ids, ProblemUpdateRequest(signature=signature), problem_teacher,
+            )
+
+        result = problem_service.update_problem(
+            *ids, ProblemUpdateRequest(signature=signature, testcases=_valid_testcase_updates()),
+            problem_teacher,
+        )
+        assert result.signature == signature and result.function_name == "two_sum"
+        assert result.supported_languages == ["python", "javascript", "c", "cpp", "java"]
+        assert {t.input_type for t in result.testcases} == {"json_args"}
+        assert len(result.testcases) == 10
 
     def test_update_problem_rejects_grading_metadata_changes_after_submission_without_mutating_problem(
         self,
@@ -505,30 +687,29 @@ class TestUpdateProblem:
         problem_submission_factory,
     ):
         problem_submission_factory(problem_record, problem_student)
-        original_starter_codes = problem_record.starter_codes.copy()
-        updated_starter_codes = {
-            "python": "def two_sum(*args): pass",
-            "c": "int two_sum(void) { return 0; }",
-            "cpp": "int two_sum() { return 0; }",
-            "javascript": "function two_sum() { return []; }",
-        }
+        original_signature = dict(problem_record.signature)
 
-        with pytest.raises(ConflictError, match="ảnh hưởng đến chấm"):
-            problem_service.update_problem(
-                session,
-                problem_course.course_id,
-                problem_lesson.lesson_id,
-                problem_record.problem_id,
-                ProblemUpdateRequest(
-                    time_limit_seconds=3,
-                    starter_codes=updated_starter_codes,
-                ),
-                problem_teacher,
-            )
+        for fields in ({"time_limit_seconds": 3}, {"signature": COUNT_SIGNATURE}):
+            with pytest.raises(ConflictError, match="ảnh hưởng đến chấm"):
+                problem_service.update_problem(
+                    session,
+                    problem_course.course_id,
+                    problem_lesson.lesson_id,
+                    problem_record.problem_id,
+                    ProblemUpdateRequest(**fields),
+                    problem_teacher,
+                )
         session.refresh(problem_record)
         assert problem_record.time_limit_seconds == 2
         assert problem_record.function_name == "two_sum"
-        assert problem_record.starter_codes == original_starter_codes
+        assert problem_record.signature == original_signature
+
+        # Tag không ảnh hưởng chấm: sửa được dù đã có bài nộp
+        result = problem_service.update_problem(
+            session, problem_course.course_id, problem_lesson.lesson_id,
+            problem_record.problem_id, ProblemUpdateRequest(tags=["array"]), problem_teacher,
+        )
+        assert [tag.slug for tag in result.tags] == ["array"]
 
     def test_update_bank_problem_rejects_invalid_schedule_before_saving_new_values(
         self, session, problem_bank_problem
@@ -629,8 +810,8 @@ class TestReplaceTestcases:
             problem_record.problem_id,
             [
                 {
-                    "input": [index + 3],
-                    "expected_output": (index + 3) * 3,
+                    "input": [[index, index + 3], (2 * index) + 3],
+                    "expected_output": [0, 1],
                     "is_sample": index < 3,
                     "input_type": "json_args",
                     "expected_output_type": "json",
@@ -661,8 +842,8 @@ class TestReplaceTestcases:
                 problem_record.problem_id,
                 [
                     {
-                        "input": [index],
-                        "expected_output": index,
+                        "input": [[index, 1], index + 1],
+                        "expected_output": [0, 1],
                         "is_sample": index < 3,
                         "input_type": "json_args",
                         "expected_output_type": "json",
@@ -737,8 +918,8 @@ class TestUpdateProblemWithSubmissions:
         for index in range(10):
             problem_testcase_factory(
                 problem_record,
-                input_value=f"[{index},{index + 1}]",
-                expected_output=str((2 * index) + 1),
+                input_value=f"[[{index},{index + 1}],{(2 * index) + 1}]",
+                expected_output="[0,1]",
                 is_sample=index < 3,
             )
         problem_submission_factory(problem_record, problem_student)
@@ -755,9 +936,8 @@ class TestUpdateProblemWithSubmissions:
             graded_problem.problem_id,
             ProblemUpdateRequest(
                 description="Mô tả đã sửa",
-                function_name=graded_problem.function_name,
+                signature=dict(graded_problem.signature),
                 time_limit_seconds=graded_problem.time_limit_seconds,
-                starter_codes=dict(graded_problem.starter_codes),
                 testcases=_valid_testcase_updates(),
             ),
             problem_teacher,
@@ -806,7 +986,7 @@ class TestUpdateProblemWithSubmissions:
                 ProblemUpdateRequest(
                     testcases=[
                         *_valid_testcase_updates(),
-                        ProblemTestcaseUpdate(input=[50, 51], expected_output=101),
+                        ProblemTestcaseUpdate(input=[[50, 51], 101], expected_output=[0, 1]),
                     ]
                 ),
                 problem_teacher,

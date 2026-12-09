@@ -6,6 +6,10 @@ Tiêu chí:
 - mỗi verdict (accepted / wrong_answer / compile_error / runtime_error /
   time_limit_exceeded) phải được chuẩn hoá đúng
 - base64 encode/decode phải khớp byte-for-byte với giá trị gốc
+- bộ đề ``tools/signature_suite.py`` chấm theo chữ ký hàm đúng ở mọi ngôn ngữ
+
+Phần SAMPLES gửi chương trình đọc stdin THẲNG lên Judge0 (không qua driver) chỉ để kiểm
+tra Judge0 và việc chuẩn hoá verdict của client; backend không còn chấm theo stdin/stdout.
 """
 
 import os
@@ -21,7 +25,17 @@ _REPO_ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__f
 load_dotenv(os.path.join(_REPO_ROOT, ".env"))
 
 from app.core import config  # noqa: E402
-from app.modules.submissions.judge0.harness import text_outputs_match  # noqa: E402
+import json  # noqa: E402
+import time  # noqa: E402
+
+from app.modules.submissions.judge0.signature.result import (  # noqa: E402
+    extract_result,
+    json_outputs_match,
+    new_result_marker,
+)
+from app.modules.submissions.judge0.signature import parse_signature, supported_languages  # noqa: E402
+from app.modules.submissions.judge0.signature.drivers import build_source, cases_stdin  # noqa: E402
+from tools.signature_suite import PROBLEMS  # noqa: E402
 from app.modules.submissions.judge0.judge0_client import (  # noqa: E402
     Judge0Client,
     Judge0Error,
@@ -138,6 +152,11 @@ SAMPLES = [
 ]
 
 
+def text_outputs_match(expected: str, actual: str | None) -> bool:
+    """So stdout của các mẫu stdin (bỏ khoảng trắng hai đầu)."""
+    return (actual or "").strip() == expected.strip()
+
+
 def _judge(client: Judge0Client, source: str, language: str, stdin: str, expected: str):
     """Chạy một testcase và trả về (status_chuẩn_hoá, stdout, result_thô).
 
@@ -162,6 +181,99 @@ def _is_syntax_error(result) -> bool:
     """
     stderr = result.stderr or ""
     return "SyntaxError" in stderr or "IndentationError" in stderr
+
+
+def _check_signature_suite(client: Judge0Client) -> tuple[int, int]:
+    """Chạy bộ đề ``tools/signature_suite.py`` bằng driver chấm theo chữ ký trên Judge0 thật.
+
+    Mỗi (đề, ngôn ngữ) gửi một batch gồm mọi testcase của đề; PASS khi mọi testcase
+    Accepted và kết quả khớp theo ``json_outputs_match`` (giống ``_judge_case`` của backend).
+    """
+    passed = failed = 0
+    elapsed: dict[str, list[float]] = {}
+    for problem in PROBLEMS:
+        signature = parse_signature(problem.signature)
+        for language in supported_languages(signature):
+            name = f"sig/{problem.name}/{language}"
+            if language not in config.LANGUAGES:
+                print(f"SKIP {name:40} ngôn ngữ không được cấu hình")
+                continue
+            marker = new_result_marker()
+            source = build_source(signature, language, problem.solutions[language], marker)
+            # Mỗi testcase một lần chạy (như khi backend chạy lại riêng từng testcase); chạy
+            # chung nhiều testcase được kiểm tra bằng ``python -m tools.bench_grading``.
+            stdins = [
+                cases_stdin([json.dumps(args, ensure_ascii=False, separators=(",", ":"))])
+                for args, _ in problem.cases
+            ]
+            started = time.monotonic()
+            try:
+                tokens = client.create_batch(source, language, stdins, 2)
+                results = client.wait_for_results(tokens, 120)
+            except Exception as error:
+                print(f"FAIL {name:40} {type(error).__name__}: {error}")
+                failed += 1
+                continue
+            elapsed.setdefault(language, []).append(time.monotonic() - started)
+            problems = []
+            for (args, expected), result in zip(problem.cases, results, strict=True):
+                if result.status_id != 3:
+                    problems.append(
+                        f"{args!r}: {result.system_status} stderr={(result.stderr or '')[:200]!r} "
+                        f"compile={(result.compile_output or '')[:300]!r}"
+                    )
+                    continue
+                actual = extract_result(result.stdout, marker)
+                if not json_outputs_match(json.dumps(expected), actual):
+                    problems.append(f"{args!r}: expected {expected!r}, got {actual!r}")
+            cpu = max((r.time or 0) for r in results)
+            memory = max((r.memory or 0) for r in results)
+            if problems:
+                print(f"FAIL {name:40} " + " | ".join(problems))
+                failed += 1
+            else:
+                print(f"PASS {name:40} tests={len(results)} max_time={cpu}s max_mem={memory}KB")
+                passed += 1
+    for language, values in elapsed.items():
+        print(f"     {language:10} thời gian trung bình mỗi batch (gồm chờ hàng đợi): {sum(values) / len(values):.2f}s")
+    return passed, failed
+
+
+def _check_signature_compile_errors(client: Judge0Client) -> tuple[int, int]:
+    """Lỗi biên dịch trong code sinh viên phải ra compile_error, đúng tên file/dòng."""
+    signature = parse_signature(PROBLEMS[0].signature)
+    broken = {
+        "python": ("class Solution:\n    def twoSum(self, nums, target)\n        return []\n", "line 2"),
+        "c": (
+            "int* twoSum(int* nums, int numsSize, int target, int* returnSize) {\n    int x = ;\n}\n",
+            "solution.c:2",
+        ),
+        "cpp": (
+            "class Solution {\npublic:\n    vector<int> twoSum(vector<int>& nums, int target) {\n"
+            "        return nope;\n    }\n};\n",
+            "solution.cpp:4",
+        ),
+        "java": (
+            "class Solution {\n    public int[] twoSum(int[] nums, int target) {\n        return nope;\n    }\n}\n",
+            "Main.java:3",
+        ),
+    }
+    passed = failed = 0
+    for language, (code, location) in broken.items():
+        name = f"sig/compile_error/{language}"
+        try:
+            tokens = client.create_batch(build_source(signature, language, code, new_result_marker()), language, ["[[[1],1]]"], 2)
+            [result] = client.wait_for_results(tokens, 60)
+        except Exception as error:
+            print(f"FAIL {name:40} {type(error).__name__}: {error}")
+            failed += 1
+            continue
+        output = (result.compile_output or "") + (result.stderr or "")
+        ok = result.system_status == "compile_error" and location in output
+        print(f"{'PASS' if ok else 'FAIL'} {name:40} status={result.system_status} output={output[:160]!r}")
+        passed += ok
+        failed += not ok
+    return passed, failed
 
 
 def main() -> int:
@@ -261,6 +373,12 @@ def main() -> int:
         except Exception as error:
             print(f"FAIL {'multi-testcase aggregation':32} {error}")
             failed += 1
+
+        # --- Chấm theo chữ ký hàm: bộ đề phủ mọi kiểu, đủ 5 ngôn ngữ ---
+        print("-" * 74)
+        for ok, bad in (_check_signature_suite(client), _check_signature_compile_errors(client)):
+            passed += ok
+            failed += bad
 
         # --- Code rỗng phải bị từ chối ---
         print("-" * 74)

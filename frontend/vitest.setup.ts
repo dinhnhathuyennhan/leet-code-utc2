@@ -1,9 +1,35 @@
 // vitest.setup.ts
 // QUAN TRỌNG: set env TRƯỚC khi import bất cứ module nào dùng process.env
 process.env.NEXT_PUBLIC_API_URL = "http://localhost:8000";
+// App mặc định tiếng Anh; test giữ tiếng Việt (đa số test tìm phần tử theo chữ tiếng Việt).
+process.env.NEXT_PUBLIC_DEFAULT_LOCALE = "vi";
 
 import "@testing-library/jest-dom/vitest";
-import { afterAll, afterEach, beforeAll } from "vitest";
+import { createElement } from "react";
+import { afterAll, afterEach, beforeAll, vi } from "vitest";
+
+// CodeMirror dùng contenteditable, jsdom không mô phỏng được việc gõ phím vào đó:
+// trong test thay ô soạn code bằng <textarea> cùng props (value, onChange, aria-label).
+vi.mock("@/components/shared/code-input", () => ({
+  CodeInput: ({
+    value,
+    onChange,
+    ariaLabel,
+    disabled,
+  }: {
+    value: string;
+    onChange: (value: string) => void;
+    ariaLabel: string;
+    disabled?: boolean;
+  }) =>
+    createElement("textarea", {
+      value,
+      disabled,
+      "aria-label": ariaLabel,
+      spellCheck: false,
+      onChange: (event: { target: { value: string } }) => onChange(event.target.value),
+    }),
+}));
 import { cleanup } from "@testing-library/react";
 import { server } from "./src/test/mocks/server";
 

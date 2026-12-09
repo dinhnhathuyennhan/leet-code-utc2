@@ -42,6 +42,8 @@ def problem():
 
 @pytest.fixture(autouse=True)
 def _chunk_of_ten(monkeypatch):
+    # Kiểm tra cách chạy riêng từng testcase (chạy chung có test riêng ở test_batched_judging.py)
+    monkeypatch.setattr(config, "JUDGE_BATCH_TESTCASES", False)
     monkeypatch.setattr(config, "GRADING_CHUNK_SIZE", 10)
 
 

@@ -104,13 +104,13 @@ class Problem(SQLModel, table=True):
         default=None, foreign_key="lesson.lesson_id", index=True
     )
     title: str = Field(max_length=255)
-    # Method runner sẽ gọi; NULL biểu thị Problem chấm theo stdin/stdout.
+    # Luôn bằng signature.function_name (service ghi), giữ để chống trùng đề và cho response.
     function_name: str | None = Field(default=None, max_length=100)
+    # Chữ ký hàm chung {"function_name", "params": [{"name", "type"}], "return_type"}; starter
+    # code và driver của từng ngôn ngữ sinh từ đây (docs/api-design-problem.md).
+    signature: dict = Field(sa_type=JSON)
     description: str
     time_limit_seconds: int
-    start_format_code: str  # template Python cũ, giữ để tương thích API/dữ liệu legacy
-    # Mẫu code theo ngôn ngữ, ví dụ {"python": "...", "java": "..."}.
-    starter_codes: dict[str, str] = Field(default_factory=dict, sa_type=JSON)
     constraints: str
     level: str
     hint: str | None = None
@@ -125,15 +125,35 @@ class Problem(SQLModel, table=True):
     submissions: list["Submission"] = Relationship(back_populates="problem")
 
 
+# ==================== TAG ====================
+class Tag(SQLModel, table=True):
+    """Chủ đề của bài tập (danh sách cố định, nạp bằng migration)."""
+
+    tag_id: int | None = Field(default=None, primary_key=True)
+    # Dùng trong API và file import, vd "array", "linked-list"
+    slug: str = Field(max_length=50, sa_column_kwargs={"unique": True})
+    name_vi: str = Field(max_length=100)
+    name_en: str = Field(max_length=100)
+    sort_order: int
+
+
+class ProblemTag(SQLModel, table=True):
+    __tablename__ = "problem_tag"
+
+    problem_id: int = Field(
+        foreign_key="problem.problem_id", primary_key=True, ondelete="CASCADE"
+    )
+    tag_id: int = Field(foreign_key="tag.tag_id", primary_key=True, index=True)
+
+
 # ==================== TESTCASE ====================
 class Testcase(SQLModel, table=True):
     testcase_id: int | None = Field(default=None, primary_key=True)
     problem_id: int = Field(foreign_key="problem.problem_id", index=True)
     input: str
     expected_output: str
+    # input: mảng đối số JSON; expected_output: giá trị JSON (testcase_format.py)
     is_sample: bool = Field(default=False)
-    input_type: str
-    expected_output_type: str
 
     problem: Problem | None = Relationship(back_populates="testcases")
 
@@ -161,8 +181,9 @@ class Submission(SQLModel, table=True):
     passed_count: int = Field(default=0)
     submitted_datetime: datetime = Field(sa_type=UTCDateTime)
     judge_tokens: list[str] | None = Field(default=None, sa_type=JSON)
-    # Dấu mốc kết quả của harness đã nhúng vào source lúc tạo judge_tokens; cần để chấm
-    # tiếp token cũ sau khi backend khởi động lại. NULL: bài gửi trước khi có cột này.
+    # Dấu mốc kết quả của driver đã nhúng vào source lúc tạo judge_tokens; cần để chấm
+    # tiếp token cũ sau khi backend khởi động lại. NULL: chưa gửi Judge0 (hoặc token cũ
+    # trước khi có cột này, khi đó chấm lại từ đầu).
     result_marker: str | None = Field(default=None, max_length=64)
     # Kết quả từng testcase: [{"testcase_id", "status", "time"}]; NULL với bài chấm trước
     # khi có cột này (khi đó chỉ biết tổng passed_count).

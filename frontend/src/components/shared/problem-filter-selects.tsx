@@ -1,13 +1,13 @@
 "use client";
 
-import { Braces, Gauge, Layers, Terminal } from "lucide-react";
+import { Gauge, Tags } from "lucide-react";
 
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import type { ProblemGradingMode } from "@/lib/api/endpoints/problems";
+import { useTags } from "@/lib/hooks/use-problems";
+import { useLocale, type TranslationKey } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 
 export type ProblemLevelFilter = "" | "easy" | "medium" | "hard";
-export type ProblemGradingModeFilter = "" | ProblemGradingMode;
 
 /** base-ui Select không nhận value rỗng: dùng giá trị đại diện cho "Tất cả". */
 const ALL = "__all__";
@@ -17,42 +17,39 @@ const TRIGGER =
 const CONTENT = "min-w-[200px] rounded-xl p-1.5 shadow-lg";
 const ITEM = "rounded-lg py-2 pr-8 pl-2.5";
 
-const LEVEL_OPTIONS: Array<{ value: Exclude<ProblemLevelFilter, "">; label: string }> = [
-  { value: "easy", label: "Dễ" },
-  { value: "medium", label: "Trung bình" },
-  { value: "hard", label: "Khó" },
-];
-
-const GRADING_OPTIONS: Array<{ value: ProblemGradingMode; label: string; hint: string; icon: typeof Braces }> = [
-  { value: "harness", label: "Function-call", hint: "harness", icon: Braces },
-  { value: "stdin_stdout", label: "stdin/stdout", hint: "đọc/ghi chuẩn", icon: Terminal },
+const LEVEL_OPTIONS: Array<{ value: Exclude<ProblemLevelFilter, "">; labelKey: TranslationKey }> = [
+  { value: "easy", labelKey: "level.easy" },
+  { value: "medium", labelKey: "level.medium" },
+  { value: "hard", labelKey: "level.hard" },
 ];
 
 export function ProblemLevelSelect({
   value,
   onChange,
   className,
-  allLabel = "Tất cả mức độ",
+  allLabel,
 }: {
   value: ProblemLevelFilter;
   onChange: (value: ProblemLevelFilter) => void;
   className?: string;
   allLabel?: string;
 }) {
+  const { t } = useLocale();
   const current = LEVEL_OPTIONS.find((option) => option.value === value);
+  const allText = allLabel ?? t("level.allLevels");
   return (
     <Select value={value || ALL} onValueChange={(next) => onChange(next === ALL || !next ? "" : (next as ProblemLevelFilter))}>
-      <SelectTrigger aria-label="Lọc mức độ" className={cn(TRIGGER, className)}>
+      <SelectTrigger aria-label={t("filter.levelAria")} className={cn(TRIGGER, className)}>
         <SelectValue>
           <Gauge className={cn("size-4", current ? "text-indigo-600" : "text-muted-foreground")} />
-          {current?.label ?? allLabel}
+          {current ? t(current.labelKey) : allText}
         </SelectValue>
       </SelectTrigger>
       <SelectContent className={CONTENT}>
-        <SelectItem value={ALL} className={ITEM}>{allLabel}</SelectItem>
+        <SelectItem value={ALL} className={ITEM}>{allText}</SelectItem>
         {LEVEL_OPTIONS.map((option) => (
           <SelectItem key={option.value} value={option.value} className={ITEM}>
-            {option.label}
+            {t(option.labelKey)}
           </SelectItem>
         ))}
       </SelectContent>
@@ -60,32 +57,32 @@ export function ProblemLevelSelect({
   );
 }
 
-export function ProblemGradingModeSelect({
+/** Lọc theo một tag (backend nhận nhiều `?tag=`, UI chọn một cho gọn). */
+export function ProblemTagSelect({
   value,
   onChange,
   className,
 }: {
-  value: ProblemGradingModeFilter;
-  onChange: (value: ProblemGradingModeFilter) => void;
+  value: string;
+  onChange: (value: string) => void;
   className?: string;
 }) {
-  const current = GRADING_OPTIONS.find((option) => option.value === value);
-  const CurrentIcon = current?.icon ?? Layers;
+  const { t, locale } = useLocale();
+  const tags = useTags();
+  const current = tags.data?.find((tag) => tag.slug === value);
   return (
-    <Select value={value || ALL} onValueChange={(next) => onChange(next === ALL || !next ? "" : (next as ProblemGradingMode))}>
-      <SelectTrigger aria-label="Lọc cách chấm" className={cn(TRIGGER, className)}>
+    <Select value={value || ALL} onValueChange={(next) => onChange(next === ALL || !next ? "" : String(next))}>
+      <SelectTrigger aria-label={t("filter.tagAria")} className={cn(TRIGGER, className)}>
         <SelectValue>
-          <CurrentIcon className={cn("size-4", current ? "text-indigo-600" : "text-muted-foreground")} />
-          {current?.label ?? "Tất cả cách chấm"}
+          <Tags className={cn("size-4", current ? "text-indigo-600" : "text-muted-foreground")} />
+          {current ? (locale === "en" ? current.name_en : current.name_vi) : t("filter.allTags")}
         </SelectValue>
       </SelectTrigger>
       <SelectContent className={CONTENT}>
-        <SelectItem value={ALL} className={ITEM}><Layers className="size-4 text-muted-foreground" />Tất cả cách chấm</SelectItem>
-        {GRADING_OPTIONS.map((option) => (
-          <SelectItem key={option.value} value={option.value} className={ITEM}>
-            <option.icon className="size-4 text-indigo-600" />
-            {option.label}
-            <span className="text-xs text-muted-foreground">{option.hint}</span>
+        <SelectItem value={ALL} className={ITEM}>{t("filter.allTags")}</SelectItem>
+        {(tags.data ?? []).map((tag) => (
+          <SelectItem key={tag.slug} value={tag.slug} className={ITEM}>
+            {locale === "en" ? tag.name_en : tag.name_vi}
           </SelectItem>
         ))}
       </SelectContent>

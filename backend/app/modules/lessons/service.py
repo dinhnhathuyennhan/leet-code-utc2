@@ -14,6 +14,8 @@ from app.modules.courses.view import build_course_response
 from app.modules.problems.service import copy_problems_to_lesson, refresh_assignment_count, sync_problem_schedule
 from app.models import Enrollment, Lesson, Problem, Testcase, User, Course
 from app.modules.testcases.testcase_format import testcase_to_api_values
+from app.modules.submissions.judge0.signature.problem import problem_languages, problem_starter_codes
+from app.modules.tags.service import tags_by_problem
 
 
 def create_lesson(session: Session, course_id: str, data: LessonCreateRequest, current_user: User) -> CourseResponse:
@@ -205,6 +207,8 @@ def get_lesson_detail(session: Session, course_id: str, lesson_id: int, current_
 
     avg_score = round(sum(scores) / len(scores), 1) if scores else 0
     first = problems[0] if problems else None
+    tags_of = tags_by_problem(session, problem_ids)
+    starters_of = {p.problem_id: problem_starter_codes(p) for p in problems}
 
     return LessonDetailResponse(
         id=lesson.lesson_id, order=lesson.lesson_number, title=lesson.lesson_name,
@@ -227,11 +231,14 @@ def get_lesson_detail(session: Session, course_id: str, lesson_id: int, current_
             {
                 "id": p.problem_id, "order": index + 1, "title": p.title, "report": p.report,
                 "function_name": p.function_name,
+                "signature": p.signature,
+                "tags": tags_of[p.problem_id],
+                "supported_languages": problem_languages(p),
                 "level": p.level, "description": p.description, "constraints": p.constraints,
                 "hint": p.hint, "complexity": p.complexity, "time_limit_seconds": p.time_limit_seconds,
                 "total_number_testcase": p.total_number_testcase,
-                "starter_code": p.starter_codes.get("python") or p.start_format_code,
-                "starter_codes": p.starter_codes or {"python": p.start_format_code},
+                "starter_code": starters_of[p.problem_id].get("python", ""),
+                "starter_codes": starters_of[p.problem_id],
                 "start_datetime": p.start_datetime,
                 "end_datetime": p.end_datetime,
                 "testcases": [

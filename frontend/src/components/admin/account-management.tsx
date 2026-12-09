@@ -45,15 +45,16 @@ import {
 import type { AccountResponse, Role } from "@/lib/api/types";
 import { accountsQueryKey } from "@/lib/query-client";
 import { useAuth } from "@/context/auth-context";
+import { translate, useLocale, type TranslationKey } from "@/lib/i18n";
 
 const PAGE_SIZE = 20;
 const ACCOUNT_EMAIL_PATTERN = /^[a-zA-Z0-9._%+-]+@st\.utc2\.edu\.vn$/i;
-const ACCOUNT_EMAIL_MESSAGE = "Email phải có đuôi @st.utc2.edu.vn.";
+const ACCOUNT_EMAIL_MESSAGE: TranslationKey = "admin.accountManagement.emailDomain";
 
 type RoleFilter = "all" | "student" | "teacher";
 
 function roleLabel(roleId: Role): string {
-  return roleId === 2 ? "Giảng viên" : roleId === 3 ? "Sinh viên" : "Admin";
+  return roleId === 2 ? translate("layout.teacher") : roleId === 3 ? translate("layout.student") : "Admin";
 }
 
 function errorMessage(error: unknown, fallback: string): string {
@@ -63,10 +64,10 @@ function errorMessage(error: unknown, fallback: string): string {
 async function copyPassword(password: string) {
   try {
     await navigator.clipboard.writeText(password);
-    toast.success("Đã sao chép mật khẩu tạm");
+    toast.success(translate("admin.accountManagement.copied"));
   } catch {
     toast.error(
-      "Không thể sao chép tự động. Vui lòng chọn và sao chép mật khẩu thủ công.",
+      translate("admin.accountManagement.copyFailed"),
     );
   }
 }
@@ -78,6 +79,7 @@ function AccountModal({
   onClose: () => void;
   onCreated: () => void;
 }) {
+  const { t } = useLocale();
   const [roleId, setRoleId] = useState<2 | 3>(3);
   const [form, setForm] = useState({
     student_code: "",
@@ -108,15 +110,15 @@ function AccountModal({
     };
 
     if (!payload.full_name) {
-      toast.error("Họ tên không được để trống.");
+      toast.error(t("admin.accountManagement.nameRequired"));
       return;
     }
     if (roleId === 3 && !/^[0-9]{10}$/.test(payload.student_code)) {
-      toast.error("Mã sinh viên phải gồm đúng 10 chữ số.");
+      toast.error(t("account.studentCodeInvalid"));
       return;
     }
     if (!ACCOUNT_EMAIL_PATTERN.test(payload.email)) {
-      setEmailError(ACCOUNT_EMAIL_MESSAGE);
+      setEmailError(t(ACCOUNT_EMAIL_MESSAGE));
       return;
     }
 
@@ -135,9 +137,9 @@ function AccountModal({
         roleId === 3 ? payload.student_code : account.email;
       setCreated({ account, temporaryPassword });
       onCreated();
-      toast.success(`Đã cấp tài khoản ${roleLabel(roleId).toLowerCase()}`);
+      toast.success(t("admin.accountManagement.created", { p0: roleLabel(roleId).toLowerCase() }));
     } catch (error) {
-      toast.error(errorMessage(error, "Không thể tạo tài khoản."));
+      toast.error(errorMessage(error, t("admin.accountManagement.createFailed")));
     } finally {
       setIsSubmitting(false);
     }
@@ -147,17 +149,17 @@ function AccountModal({
     <div
       role="dialog"
       aria-modal="true"
-      aria-label="Cấp phát tài khoản"
+      aria-label={t("admin.accountManagement.provision")}
       className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-slate-950/45 p-4 backdrop-blur-sm"
     >
       <div className="my-auto w-full max-w-xl rounded-2xl bg-white p-6 shadow-2xl dark:bg-slate-900">
         <div className="mb-5 flex items-start justify-between gap-4">
           <div>
             <p className="text-lg font-bold text-slate-900 dark:text-white">
-              Cấp phát tài khoản
+              {t("admin.accountManagement.provision")}
             </p>
             <p className="text-sm text-slate-500">
-              Sinh viên dùng MSSV; giảng viên dùng email làm mật khẩu tạm.
+              {t("admin.accountManagement.tempRule")}
             </p>
           </div>
           <Button
@@ -165,7 +167,7 @@ function AccountModal({
             size="icon"
             onClick={onClose}
             disabled={isSubmitting}
-            aria-label="Đóng"
+            aria-label={t("action.close")}
           >
             <X className="size-5" />
           </Button>
@@ -174,13 +176,13 @@ function AccountModal({
         {created ? (
           <div>
             <p className="text-sm text-slate-600 dark:text-slate-300">
-              Đã tạo tài khoản cho {created.account.full_name} (
-              {created.account.student_code || created.account.email}). Hãy lưu
-              mật khẩu tạm trước khi đóng cửa sổ.
+              {t("admin.accountManagement.createdFor")} {created.account.full_name} (
+              {created.account.student_code || created.account.email}{t("admin.accountManagement.saveThe")}
+              {" "}{t("admin.accountManagement.beforeClose")}
             </p>
             <div className="mt-4 rounded-xl border border-amber-200 bg-amber-50 p-4">
               <p className="text-xs font-semibold uppercase tracking-wide text-amber-800">
-                Mật khẩu tạm, chỉ hiển thị lần này
+                {t("admin.accountManagement.tempOnce")}
               </p>
               <div className="mt-3 flex items-center gap-2">
                 <code className="min-w-0 flex-1 select-all overflow-x-auto rounded-lg bg-white px-3 py-2 text-lg font-bold text-slate-900">
@@ -191,22 +193,22 @@ function AccountModal({
                   variant="outline"
                   size="icon"
                   onClick={() => void copyPassword(created.temporaryPassword)}
-                  aria-label="Sao chép mật khẩu tạm"
+                  aria-label={t("admin.accountManagement.copyTemp")}
                 >
                   <Copy className="size-4" />
                 </Button>
               </div>
             </div>
             <div className="mt-6 flex justify-end">
-              <Button onClick={onClose}>Đóng</Button>
+              <Button onClick={onClose}>{t("action.close")}</Button>
             </div>
           </div>
         ) : (
           <>
             <div className="mb-5 grid grid-cols-2 gap-2 rounded-xl bg-slate-100 p-1 dark:bg-slate-800">
               {[
-                { id: 3 as const, label: "Sinh viên" },
-                { id: 2 as const, label: "Giảng viên" },
+                { id: 3 as const, label: t("layout.student") },
+                { id: 2 as const, label: t("layout.teacher") },
               ].map((item) => (
                 <button
                   key={item.id}
@@ -226,7 +228,7 @@ function AccountModal({
               {roleId === 3 && (
                 <div className="grid gap-1.5">
                   <Label htmlFor="account-student-code">
-                    Mã sinh viên (MSSV)
+                    {t("account.studentCode")}
                   </Label>
                   <Input
                     id="account-student-code"
@@ -237,14 +239,14 @@ function AccountModal({
                     inputMode="numeric"
                     pattern="[0-9]{10}"
                     maxLength={10}
-                    title="Mã sinh viên phải gồm đúng 10 chữ số."
+                    title={t("account.studentCodeInvalid")}
                     disabled={isSubmitting}
                     required
                   />
                 </div>
               )}
               <div className="grid gap-1.5">
-                <Label htmlFor="account-name">Họ và tên</Label>
+                <Label htmlFor="account-name">{t("student.roster.col.name")}</Label>
                 <Input
                   id="account-name"
                   value={form.full_name}
@@ -260,11 +262,11 @@ function AccountModal({
                   type="email"
                   value={form.email}
                   onChange={(event) => update("email", event.target.value)}
-                  onInvalid={() => setEmailError(ACCOUNT_EMAIL_MESSAGE)}
+                  onInvalid={() => setEmailError(t(ACCOUNT_EMAIL_MESSAGE))}
                   pattern={
                     "[a-zA-Z0-9._%+\\-]+@[sS][tT][.][uU][tT][cC]2[.][eE][dD][uU][.][vV][nN]"
                   }
-                  title={ACCOUNT_EMAIL_MESSAGE}
+                  title={t(ACCOUNT_EMAIL_MESSAGE)}
                   placeholder="ten@st.utc2.edu.vn"
                   aria-invalid={Boolean(emailError)}
                   aria-describedby={
@@ -285,7 +287,7 @@ function AccountModal({
               </div>
               {roleId === 3 && (
                 <div className="grid gap-1.5 sm:col-span-2">
-                  <Label htmlFor="account-class">Mã lớp hành chính</Label>
+                  <Label htmlFor="account-class">{t("account.classCode")}</Label>
                   <Input
                     id="account-class"
                     placeholder="VD: CQ.64.CNTT"
@@ -303,7 +305,7 @@ function AccountModal({
                   onClick={onClose}
                   disabled={isSubmitting}
                 >
-                  Hủy
+                  {t("action.cancel")}
                 </Button>
                 <Button
                   type="submit"
@@ -311,7 +313,7 @@ function AccountModal({
                   className="bg-[#352078] hover:bg-[#29175f]"
                 >
                   <Plus className="size-4" />
-                  {isSubmitting ? "Đang tạo..." : "Cấp phát tài khoản"}
+                  {isSubmitting ? t("teacher.courseCreateDialog.creating") : t("admin.accountManagement.provision")}
                 </Button>
               </div>
             </form>
@@ -331,6 +333,7 @@ function ResetPasswordModal({
   onClose: () => void;
   onReset: () => void;
 }) {
+  const { t } = useLocale();
   const [password, setPassword] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
@@ -341,9 +344,9 @@ function ResetPasswordModal({
       const result = await resetUserPassword(account.user_id);
       setPassword(result.temporary_password);
       onReset();
-      toast.success("Đặt lại mật khẩu thành công");
+      toast.success(t("admin.accountManagement.resetOk"));
     } catch (error) {
-      toast.error(errorMessage(error, "Không thể đặt lại mật khẩu."));
+      toast.error(errorMessage(error, t("admin.accountManagement.resetFailed")));
     } finally {
       setIsSubmitting(false);
     }
@@ -353,13 +356,13 @@ function ResetPasswordModal({
     <div
       role="dialog"
       aria-modal="true"
-      aria-label="Đặt lại mật khẩu"
+      aria-label={t("admin.accountManagement.reset")}
       className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-slate-950/45 p-4 backdrop-blur-sm"
     >
       <div className="my-auto w-full max-w-lg rounded-2xl bg-white p-6 shadow-2xl dark:bg-slate-900">
         <div className="flex items-start justify-between gap-4">
           <div>
-            <p className="text-lg font-bold">Đặt lại mật khẩu</p>
+            <p className="text-lg font-bold">{t("admin.accountManagement.reset")}</p>
             <p className="text-sm text-slate-500">
               {account.full_name}
               {account.student_code ? ` · ${account.student_code}` : ""} ·{" "}
@@ -371,7 +374,7 @@ function ResetPasswordModal({
             size="icon"
             onClick={onClose}
             disabled={isSubmitting}
-            aria-label="Đóng"
+            aria-label={t("action.close")}
           >
             <X className="size-5" />
           </Button>
@@ -379,7 +382,7 @@ function ResetPasswordModal({
         {password ? (
           <div className="mt-5 rounded-xl border border-amber-200 bg-amber-50 p-4">
             <p className="text-xs font-semibold uppercase tracking-wide text-amber-800">
-              Mật khẩu tạm, chỉ hiển thị lần này
+              {t("admin.accountManagement.tempOnce")}
             </p>
             <div className="mt-3 flex items-center gap-2">
               <code className="min-w-0 flex-1 select-all overflow-x-auto rounded-lg bg-white px-3 py-2 text-lg font-bold text-slate-900">
@@ -390,7 +393,7 @@ function ResetPasswordModal({
                 variant="outline"
                 size="icon"
                 onClick={() => void copyPassword(password)}
-                aria-label="Sao chép mật khẩu tạm"
+                aria-label={t("admin.accountManagement.copyTemp")}
               >
                 <Copy className="size-4" />
               </Button>
@@ -398,13 +401,13 @@ function ResetPasswordModal({
           </div>
         ) : (
           <p className="mt-5 rounded-xl bg-slate-50 p-4 text-sm text-slate-600 dark:bg-slate-800 dark:text-slate-300">
-            Tất cả phiên đăng nhập cũ của tài khoản này sẽ bị vô hiệu hóa. Kiểm
-            tra đúng mã và email trước khi xác nhận.
+            {t("admin.accountManagement.resetWarn1")}
+            {" "}{t("admin.accountManagement.resetWarn2")}
           </p>
         )}
         <div className="mt-6 flex justify-end gap-2">
           <Button variant="outline" onClick={onClose} disabled={isSubmitting}>
-            {password ? "Đóng" : "Hủy"}
+            {password ? t("action.close") : t("action.cancel")}
           </Button>
           {!password && (
             <Button
@@ -413,7 +416,7 @@ function ResetPasswordModal({
               className="bg-[#352078] hover:bg-[#29175f]"
             >
               <KeyRound className="size-4" />
-              {isSubmitting ? "Đang xử lý..." : "Xác nhận đặt lại"}
+              {isSubmitting ? t("action.processing") : t("admin.accountManagement.confirmReset")}
             </Button>
           )}
         </div>
@@ -423,6 +426,7 @@ function ResetPasswordModal({
 }
 
 export function AccountManagement() {
+  const { t } = useLocale();
   const queryClient = useQueryClient();
   const [query, setQuery] = useState("");
   const [roleFilter, setRoleFilter] = useState<RoleFilter>("all");
@@ -498,25 +502,25 @@ export function AccountManagement() {
       <div className="flex flex-col justify-between gap-4 lg:flex-row lg:items-end">
         <div>
           <p className="text-sm font-medium text-indigo-700">
-            Quản trị hệ thống
+            {t("layout.admin")}
           </p>
           <h1 className="mt-1 text-3xl font-bold tracking-tight text-slate-900 dark:text-white">
-            Quản lý tài khoản người dùng
+            {t("admin.accountManagement.title")}
           </h1>
           <p className="mt-1 max-w-2xl text-sm text-slate-500">
-            Cấp phát tài khoản, nhập danh sách hàng loạt và quản lý mật khẩu
-            tạm.
+            {t("admin.accountManagement.desc1")}
+            {" "}{t("admin.accountManagement.desc2")}
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
           <Button variant="outline" onClick={() => setAccountModalOpen(true)}>
             <Plus className="size-4" />
-            Cấp tài khoản
+            {t("admin.accountManagement.provisionShort")}
           </Button>
           <Button asChild className="bg-[#352078] hover:bg-[#29175f]">
             <Link href="/admin/accounts/import">
               <Upload className="size-4" />
-              Nhập danh sách từ Excel
+              {t("admin.accountManagement.importExcel")}
             </Link>
           </Button>
         </div>
@@ -524,19 +528,19 @@ export function AccountManagement() {
 
       <div className="grid gap-4 md:grid-cols-3">
         <StatCard
-          label="Tổng số tài khoản"
+          label={t("admin.accountManagement.total")}
           value={totalQuery.data}
           icon={<Users className="size-5" />}
           tone="indigo"
         />
         <StatCard
-          label="Sinh viên"
+          label={t("layout.student")}
           value={studentCountQuery.data}
           icon={<Users className="size-5" />}
           tone="blue"
         />
         <StatCard
-          label="Giảng viên"
+          label={t("layout.teacher")}
           value={teacherCountQuery.data}
           icon={<KeyRound className="size-5" />}
           tone="amber"
@@ -546,7 +550,7 @@ export function AccountManagement() {
         teacherCountQuery.isError ||
         studentCountQuery.isError) && (
         <p role="alert" className="text-sm text-rose-700">
-          Một số số liệu tài khoản không tải được.{" "}
+          {t("admin.accountManagement.statsFailed")}{" "}
           <button
             type="button"
             className="underline"
@@ -556,7 +560,7 @@ export function AccountManagement() {
               })
             }
           >
-            Thử lại
+            {t("action.retry")}
           </button>
         </p>
       )}
@@ -568,9 +572,9 @@ export function AccountManagement() {
             <Input
               value={query}
               onChange={(event) => setQuery(event.target.value)}
-              placeholder="Tìm trong trang hiện tại theo mã, họ tên hoặc email"
+              placeholder={t("admin.accountManagement.searchPlaceholder")}
               className="pl-9"
-              aria-label="Tìm tài khoản trong trang hiện tại"
+              aria-label={t("admin.accountManagement.searchAria")}
             />
           </div>
           <select
@@ -579,20 +583,20 @@ export function AccountManagement() {
               changeRoleFilter(event.target.value as RoleFilter)
             }
             className="h-9 rounded-lg border bg-white px-3 text-sm text-slate-700 dark:bg-slate-900"
-            aria-label="Lọc tài khoản theo vai trò"
+            aria-label={t("admin.accountManagement.roleFilter")}
           >
-            <option value="all">Tất cả vai trò</option>
-            <option value="student">Sinh viên</option>
-            <option value="teacher">Giảng viên</option>
+            <option value="all">{t("admin.accountManagement.allRoles")}</option>
+            <option value="student">{t("layout.student")}</option>
+            <option value="teacher">{t("layout.teacher")}</option>
           </select>
           <Button
             variant="outline"
             size="sm"
             disabled
-            title="Chức năng xuất danh sách chưa được hỗ trợ"
+            title={t("admin.accountManagement.exportUnsupported")}
           >
             <Download className="size-4" />
-            Xuất danh sách
+            {t("teacher.courseStudentsTable.export")}
           </Button>
         </div>
         <div className="overflow-x-auto">
@@ -600,14 +604,14 @@ export function AccountManagement() {
             <TableHeader>
               <TableRow className="bg-[#352078] hover:bg-[#352078]">
                 <TableHead className="text-white">STT</TableHead>
-                <TableHead className="text-white">Họ và tên</TableHead>
+                <TableHead className="text-white">{t("student.roster.col.name")}</TableHead>
                 <TableHead className="text-white">Email UTC2</TableHead>
-                <TableHead className="text-white">Vai trò</TableHead>
-                <TableHead className="text-white">Trạng thái</TableHead>
-                <TableHead className="text-white">Lớp</TableHead>
+                <TableHead className="text-white">{t("admin.accountManagement.role")}</TableHead>
+                <TableHead className="text-white">{t("student.classDetail.col.status")}</TableHead>
+                <TableHead className="text-white">{t("admin.accountManagement.class")}</TableHead>
                 <TableHead className="text-white">MSSV</TableHead>
                 <TableHead className="text-right text-white">
-                  Thao tác
+                  {t("teacher.pendingSubmissionsTable.actions")}
                 </TableHead>
               </TableRow>
             </TableHeader>
@@ -619,7 +623,7 @@ export function AccountManagement() {
                     className="py-8 text-center text-slate-500"
                   >
                     <Loader2 className="mr-2 inline size-4 animate-spin" />
-                    Đang tải danh sách tài khoản...
+                    {t("admin.accountManagement.loading")}
                   </TableCell>
                 </TableRow>
               ) : accountsQuery.isError ? (
@@ -630,14 +634,14 @@ export function AccountManagement() {
                   >
                     {errorMessage(
                       accountsQuery.error,
-                      "Không tải được danh sách tài khoản.",
+                      t("admin.accountManagement.loadFailed"),
                     )}{" "}
                     <button
                       type="button"
                       className="underline"
                       onClick={() => void accountsQuery.refetch()}
                     >
-                      Thử lại
+                      {t("action.retry")}
                     </button>
                   </TableCell>
                 </TableRow>
@@ -648,8 +652,8 @@ export function AccountManagement() {
                     className="py-8 text-center text-slate-500"
                   >
                     {!accounts?.length
-                      ? "Chưa có tài khoản nào."
-                      : "Không có tài khoản khớp trong trang này."}
+                      ? t("admin.accountManagement.empty")
+                      : t("admin.accountManagement.emptyPage")}
                   </TableCell>
                 </TableRow>
               ) : (
@@ -690,10 +694,10 @@ export function AccountManagement() {
                             variant="outline"
                             size="sm"
                             onClick={() => setEditAccount(account)}
-                            aria-label={`Sửa tài khoản ${account.full_name}`}
+                            aria-label={t("teacher.courseStudentsTable.editAccount", { full_name: account.full_name })}
                           >
                             <Pencil className="size-3.5" />
-                            Sửa
+                            {t("action.edit")}
                           </Button>
                         )}
                         {adminCanManage(account, currentUserId) && (
@@ -708,7 +712,7 @@ export function AccountManagement() {
                           onClick={() => setResetAccount(account)}
                         >
                           <KeyRound className="size-3.5" />
-                          Đặt lại MK
+                          {t("admin.accountManagement.resetShort")}
                         </Button>
                       </div>
                     </TableCell>
@@ -720,9 +724,9 @@ export function AccountManagement() {
         </div>
         <div className="flex flex-wrap items-center justify-between gap-3 border-t px-4 py-3 text-sm text-slate-500">
           <span>
-            Hiển thị {filteredAccounts.length} tài khoản trong trang {page};
-            tổng {accountsQuery.data?.total ?? "—"}.
-            {query.trim() && " Tìm kiếm chỉ áp dụng cho trang hiện tại."}
+            {t("teacher.pendingSubmissionsPanel.showing")} {filteredAccounts.length} {t("admin.accountManagement.onPage")} {page};
+            {t("admin.accountManagement.totalWord")} {accountsQuery.data?.total ?? "—"}.
+            {query.trim() && t("admin.accountManagement.searchNote")}
           </span>
           <div className="flex items-center gap-2">
             <Button
@@ -734,7 +738,7 @@ export function AccountManagement() {
                 setQuery("");
               }}
             >
-              Trước
+              {t("teacher.problemSubmissionsPanel.prev")}
             </Button>
             <span>
               Trang {page} /{" "}
@@ -798,6 +802,7 @@ function StatCard({
   icon: React.ReactNode;
   tone: "indigo" | "blue" | "amber";
 }) {
+  const { t } = useLocale();
   const styles = {
     indigo: "bg-indigo-50 text-indigo-700",
     blue: "bg-blue-50 text-blue-700",
@@ -820,7 +825,7 @@ function StatCard({
           {icon}
         </span>
       </div>
-      <p className="mt-3 text-xs text-slate-500">Dữ liệu từ hệ thống</p>
+      <p className="mt-3 text-xs text-slate-500">{t("admin.accountManagement.systemData")}</p>
     </div>
   );
 }

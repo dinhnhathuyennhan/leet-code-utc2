@@ -48,7 +48,9 @@
   --radius-4xl: calc(var(--radius) * 2.6);
 }
 
-:root {
+/* `.light-surface`: vùng thiết kế nền sáng cố định (login, đổi mật khẩu) — luôn dùng bảng màu sáng kể cả khi theme tối. */
+:root,
+.light-surface {
   --background: oklch(1 0 0);
   --foreground: oklch(0.145 0 0);
   --card: oklch(1 0 0);
@@ -81,6 +83,11 @@
   --sidebar-accent-foreground: oklch(0.205 0 0);
   --sidebar-border: oklch(0.922 0 0);
   --sidebar-ring: oklch(0.708 0 0);
+}
+
+.light-surface {
+  color-scheme: light;
+  color: var(--foreground);
 }
 
 .dark {

@@ -156,12 +156,19 @@ class Judge0Client:
         language: str,
         stdins: list[str],
         time_limit_seconds: float,
+        limits: list[tuple[float, float]] | None = None,
     ) -> list[str]:
+        """Gửi mỗi stdin thành một lần chạy. ``limits`` (CPU, wall) riêng cho từng lần chạy;
+        không truyền thì tính từ ``time_limit_seconds`` (``compute_limits``)."""
+        default = compute_limits(time_limit_seconds, language)
+        all_limits = limits or [default] * len(stdins)
         size = config.JUDGE0_BATCH_SIZE
         tokens: list[str] = []
         for start in range(0, len(stdins), size):
-            chunk = stdins[start : start + size]
-            tokens += self._create_chunk(source_code, language, chunk, time_limit_seconds)
+            tokens += self._create_chunk(
+                source_code, language, stdins[start : start + size],
+                all_limits[start : start + size],
+            )
         return tokens
 
     def _create_chunk(
@@ -169,10 +176,9 @@ class Judge0Client:
         source_code: str,
         language: str,
         stdins: list[str],
-        time_limit_seconds: float,
+        limits: list[tuple[float, float]],
     ) -> list[str]:
         language_config = config.LANGUAGES[language]
-        cpu, wall = compute_limits(time_limit_seconds, language)
         extra = {}
         if language_config.memory_limit_kb:
             extra["memory_limit"] = language_config.memory_limit_kb
@@ -188,7 +194,7 @@ class Judge0Client:
                     "wall_time_limit": wall,
                     **extra,
                 }
-                for stdin in stdins
+                for stdin, (cpu, wall) in zip(stdins, limits, strict=True)
             ]
         }
         response = self._send(

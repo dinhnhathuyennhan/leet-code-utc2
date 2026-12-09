@@ -5,6 +5,10 @@
  * Mỗi entry có `{ vi, en }` → dùng chung cho cả 2 ngôn ngữ, đảm bảo không
  * sót key (type `Dict` bắt buộc đủ key cho cả hai locale).
  */
+import { adminMessages } from "./messages/admin";
+import { teacherMessages } from "./messages/teacher";
+import { uiMessages } from "./messages/ui";
+
 export interface TranslationEntry {
   vi: string;
   en: string;
@@ -166,6 +170,10 @@ export const student = {
   "student.assignment.section.hint": { vi: "Gợi ý", en: "Hint" },
   "student.assignment.section.samples": { vi: "Testcase mẫu", en: "Sample test cases" },
   "student.assignment.noSamples": { vi: "Bài chưa có testcase mẫu.", en: "This problem has no sample test cases." },
+  "student.assignment.legacyProblem": {
+    vi: "Bài tập này chưa được cập nhật sang định dạng chấm mới nên chưa chạy hoặc nộp được. Hãy báo giảng viên.",
+    en: "This problem has not been migrated to the new grading format yet, so it cannot be run or submitted. Please contact your lecturer.",
+  },
   "level.easy": { vi: "Dễ", en: "Easy" },
   "level.medium": { vi: "Trung bình", en: "Medium" },
   "level.hard": { vi: "Khó", en: "Hard" },
@@ -174,8 +182,8 @@ export const student = {
   "student.assignment.actualOutput": { vi: "Thực tế", en: "Actual" },
   "student.assignment.submit": { vi: "Nộp bài", en: "Submit" },
   "student.assignment.submitting": { vi: "Đang chấm...", en: "Grading..." },
-  "student.assignment.checkAnswer": { vi: "Kiểm tra đáp án", en: "Check answer" },
-  "student.assignment.checking": { vi: "Đang kiểm tra...", en: "Checking..." },
+  "student.assignment.checkAnswer": { vi: "Chạy thử", en: "Run" },
+  "student.assignment.checking": { vi: "Đang chạy...", en: "Running..." },
   "student.assignment.checkTitle": { vi: "Kết quả kiểm tra", en: "Check result" },
   "student.assignment.checkDesc": {
     vi: "Chạy code với các testcase mẫu của bài. Thao tác này không tạo bài nộp và không ảnh hưởng điểm.",
@@ -198,7 +206,7 @@ export const student = {
   // ── Editor ──────────────────────────────────────────────────────────
   "editor.reset": { vi: "Khôi phục mẫu", en: "Reset template" },
   "editor.sourceLabel": { vi: "Mã nguồn bài nộp", en: "Submission source code" },
-  "editor.fileName": { vi: "Main", en: "Main" },
+  "editor.language": { vi: "Ngôn ngữ lập trình", en: "Programming language" },
   "editor.languageSwitched": {
     vi: "Đã đổi sang {language}: mã nguồn cũ đã được thay bằng mẫu của ngôn ngữ mới. Hãy viết lại lời giải cho đúng ngôn ngữ này.",
     en: "Switched to {language}: your previous source was replaced with the new language template. Rewrite your solution for this language.",
@@ -322,6 +330,9 @@ export const DICTIONARY = {
   ...student,
   ...auth,
   ...teacher,
+  ...uiMessages,
+  ...teacherMessages,
+  ...adminMessages,
 };
 
 /** Key hợp lệ của dictionary. */

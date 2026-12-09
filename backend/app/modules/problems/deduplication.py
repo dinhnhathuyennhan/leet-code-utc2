@@ -28,11 +28,16 @@ def problem_content_identity(problem: Any) -> str:
             for field in ("title", "description", "constraints", "function_name")
         }
 
+    function_name = problem.get("function_name")
+    signature = problem.get("signature")
+    if not function_name and isinstance(signature, Mapping):
+        # Request import chỉ có signature; Problem đã lưu có cả hai cột (luôn bằng nhau).
+        function_name = signature.get("function_name")
     identity = {
         "title": _normalized_text(problem.get("title")),
         "description": _normalized_text(problem.get("description")),
         "constraints": _normalized_text(problem.get("constraints")),
-        "function_name": _normalized_text(problem.get("function_name")),
+        "function_name": _normalized_text(function_name),
     }
     return json.dumps(identity, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
 

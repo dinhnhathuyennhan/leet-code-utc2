@@ -50,6 +50,7 @@ import { downloadCsv } from "@/lib/helpers/download";
 import { useClassStudents, useClasses } from "@/lib/hooks/use-courses";
 import type { CourseStudent } from "@/lib/types/course";
 import { Role } from "@/lib/api/types";
+import { useLocale } from "@/lib/i18n";
 
 /** Dòng ghi danh → tài khoản đích cho thao tác sửa/khoá (`student_id` là UUID `user_id`). */
 function toManagedAccount(student: CourseStudent): ManagedAccount {
@@ -73,6 +74,7 @@ export function CourseStudentsTable({
   courseId: string;
   onChanged?: () => void;
 }) {
+  const { t } = useLocale();
   const queryClient = useQueryClient();
   const [open, setOpen] = useState(false);
   const [mode, setMode] = useState<"class" | "individual">("class");
@@ -124,13 +126,13 @@ export function CourseStudentsTable({
       const skippedCount = results.length - addedCount;
       await refresh();
       toast.success(
-        `Đã thêm ${addedCount} sinh viên; bỏ qua ${skippedCount} sinh viên đã có hoặc gặp lỗi.`,
+        t("teacher.courseStudentsTable.importPartial", { addedCount, skippedCount }),
       );
       if (result.errors.length)
-        toast.warning(`Có ${result.errors.length} dòng không hợp lệ.`);
+        toast.warning(t("teacher.courseStudentsTable.invalidRows", { length: result.errors.length }));
     } catch (error) {
       toast.error(
-        error instanceof Error ? error.message : "Không thể import sinh viên.",
+        error instanceof Error ? error.message : t("teacher.courseStudentsTable.importFailed"),
       );
     } finally {
       setImporting(false);
@@ -147,16 +149,16 @@ export function CourseStudentsTable({
     try {
       if (mode === "class") {
         const result = await addClassToCourse(courseId, classId);
-        toast.success(`Đã thêm ${result.added_count} sinh viên.`);
+        toast.success(t("teacher.courseStudentsTable.addedCount", { added_count: result.added_count }));
       } else {
         await addStudentToCourse(courseId, null, studentCode.trim());
-        toast.success("Đã thêm sinh viên.");
+        toast.success(t("teacher.courseStudentsTable.added"));
       }
       await refresh();
       setOpen(false);
     } catch (error) {
       toast.error(
-        error instanceof Error ? error.message : "Không thể thêm sinh viên.",
+        error instanceof Error ? error.message : t("teacher.courseStudentsTable.addFailed"),
       );
     } finally {
       addingRef.current = false;
@@ -172,10 +174,10 @@ export function CourseStudentsTable({
     try {
       await deleteStudentFromCourse(courseId, pendingDelete.student_id);
       await refresh();
-      toast.success("Đã xóa sinh viên.");
+      toast.success(t("teacher.courseStudentsTable.removed"));
     } catch (error) {
       toast.error(
-        error instanceof Error ? error.message : "Không thể xóa sinh viên.",
+        error instanceof Error ? error.message : t("teacher.courseStudentsTable.removeFailed"),
       );
     } finally {
       setDeleting(false);
@@ -191,7 +193,7 @@ export function CourseStudentsTable({
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             className="h-9 pl-9"
-            placeholder="Tìm MSSV, họ tên, email..."
+            placeholder={t("teacher.courseStudentsTable.searchPlaceholder")}
           />
         </div>
         <div className="flex flex-wrap gap-2">
@@ -214,13 +216,13 @@ export function CourseStudentsTable({
             }
           >
             <FileSpreadsheet className="size-4" />{" "}
-            {importing ? "Đang import..." : "Import sinh viên"}
+            {importing ? t("teacher.courseStudentsTable.importing") : t("teacher.courseStudentsTable.import")}
           </Button>
           <Button
             variant="outline"
             onClick={() =>
               downloadCsv(`sinh-vien-${courseId}.csv`, [
-                ["MSSV", "Họ tên", "Email", "Tiến độ (%)"],
+                ["MSSV", t("table.fullName"), "Email", t("teacher.courseStudentsTable.progressPct")],
                 ...students.map((s) => [
                   s.student_code ?? "",
                   s.full_name,
@@ -230,21 +232,21 @@ export function CourseStudentsTable({
               ])
             }
           >
-            <Download className="size-4" /> Xuất danh sách
+            <Download className="size-4" /> {t("teacher.courseStudentsTable.export")}
           </Button>
           <Dialog open={open} onOpenChange={setOpen}>
             <DialogTrigger
               render={
                 <Button className="bg-[#34227a] text-white">
-                  <UserPlus className="size-4" /> Thêm sinh viên
+                  <UserPlus className="size-4" /> {t("teacher.courseStudentsTable.add")}
                 </Button>
               }
             />
             <DialogContent>
               <DialogHeader>
-                <DialogTitle>Thêm sinh viên vào lớp</DialogTitle>
+                <DialogTitle>{t("teacher.courseStudentsTable.addTitle")}</DialogTitle>
                 <DialogDescription>
-                  Chọn lớp hành chính hoặc nhập MSSV.
+                  {t("teacher.courseStudentsTable.addDesc")}
                 </DialogDescription>
               </DialogHeader>
               <div className="space-y-4">
@@ -253,13 +255,13 @@ export function CourseStudentsTable({
                     variant={mode === "class" ? "default" : "outline"}
                     onClick={() => setMode("class")}
                   >
-                    Theo lớp
+                    {t("teacher.courseStudentsTable.byClass")}
                   </Button>
                   <Button
                     variant={mode === "individual" ? "default" : "outline"}
                     onClick={() => setMode("individual")}
                   >
-                    Nhập MSSV
+                    {t("teacher.courseStudentsTable.byId")}
                   </Button>
                 </div>
                 {mode === "class" ? (
@@ -269,7 +271,7 @@ export function CourseStudentsTable({
                       onChange={(e) => setClassId(e.target.value)}
                       className="h-10 w-full rounded-md border px-3"
                     >
-                      <option value="">Chọn lớp hành chính</option>
+                      <option value="">{t("teacher.courseStudentsTable.pickClass")}</option>
                       {(classes.data ?? []).map((item) => (
                         <option key={item.class_id} value={item.class_id}>
                           {item.class_id} — {item.department}
@@ -278,17 +280,17 @@ export function CourseStudentsTable({
                     </select>
                     {classes.error && (
                       <p className="text-sm text-red-600">
-                        Không tải được danh sách lớp.
+                        {t("teacher.courseStudentsTable.classesFailed")}
                       </p>
                     )}
                     {classId && classStudents.error && (
                       <p className="text-sm text-red-600">
-                        Không tải được danh sách sinh viên của lớp.
+                        {t("teacher.courseStudentsTable.classStudentsFailed")}
                       </p>
                     )}
                     <div className="max-h-56 overflow-auto rounded border p-2">
                       {classStudents.isPending
-                        ? "Đang tải..."
+                        ? t("teacher.courseStudentsTable.loading")
                         : candidates.map((s) => (
                             <div
                               key={s.user_id}
@@ -296,7 +298,7 @@ export function CourseStudentsTable({
                             >
                               <strong>{s.full_name}</strong>
                               <span className="ml-2 text-muted-foreground">
-                                {s.student_code ?? "Không có MSSV"} · {s.email}
+                                {s.student_code ?? t("teacher.courseStudentsTable.noId")} · {s.email}
                               </span>
                             </div>
                           ))}
@@ -304,7 +306,7 @@ export function CourseStudentsTable({
                         !classStudents.isPending &&
                         !candidates.length && (
                           <p className="p-3 text-sm text-muted-foreground">
-                            Không có sinh viên mới.
+                            {t("teacher.courseStudentsTable.noNew")}
                           </p>
                         )}
                     </div>
@@ -315,8 +317,8 @@ export function CourseStudentsTable({
                     onChange={(e) => setStudentCode(e.target.value.replace(/\D/g, ""))}
                     inputMode="numeric"
                     maxLength={10}
-                    placeholder="MSSV (10 chữ số)"
-                    aria-label="MSSV sinh viên"
+                    placeholder={t("teacher.courseStudentsTable.idPlaceholder")}
+                    aria-label={t("teacher.courseStudentsTable.idAria")}
                   />
                 )}
               </div>
@@ -331,7 +333,7 @@ export function CourseStudentsTable({
                   ) : (
                     <Plus className="size-4" />
                   )}{" "}
-                  {adding ? "Đang thêm..." : "Thêm"}
+                  {adding ? t("teacher.sessionEditPage.adding") : t("teacher.courseStudentsTable.addShort")}
                 </Button>
               </div>
             </DialogContent>
@@ -344,9 +346,9 @@ export function CourseStudentsTable({
             <tr>
               <th className="px-4 py-3">STT</th>
               <th className="px-4 py-3">MSSV</th>
-              <th className="px-4 py-3">HỌ TÊN</th>
-              <th className="px-4 py-3">TIẾN ĐỘ</th>
-              <th className="px-4 py-3 text-right">THAO TÁC</th>
+              <th className="px-4 py-3">{t("teacher.courseStudentsTable.nameCol")}</th>
+              <th className="px-4 py-3">{t("teacher.courseStudentsTable.progressCol")}</th>
+              <th className="px-4 py-3 text-right">{t("teacher.courseStudentsTable.actionsCol")}</th>
             </tr>
           </thead>
           <tbody>
@@ -382,8 +384,8 @@ export function CourseStudentsTable({
                       variant="ghost"
                       size="icon-sm"
                       onClick={() => setEditTarget(toManagedAccount(student))}
-                      aria-label={`Sửa tài khoản ${student.full_name}`}
-                      title="Sửa thông tin"
+                      aria-label={t("teacher.courseStudentsTable.editAccount", { full_name: student.full_name })}
+                      title={t("teacher.courseStudentsTable.editInfo")}
                     >
                       <Pencil className="size-4" />
                     </Button>
@@ -396,8 +398,8 @@ export function CourseStudentsTable({
                       variant="ghost"
                       size="icon-sm"
                       onClick={() => void remove(student)}
-                      aria-label={`Xoá ${student.full_name} khỏi lớp`}
-                      title="Xoá khỏi lớp"
+                      aria-label={t("teacher.courseStudentsTable.removeAria", { full_name: student.full_name })}
+                      title={t("teacher.courseStudentsTable.removeFromCourse")}
                     >
                       <Trash2 className="size-4" />
                     </Button>
@@ -426,16 +428,16 @@ export function CourseStudentsTable({
       >
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>Xác nhận xóa sinh viên</AlertDialogTitle>
+            <AlertDialogTitle>{t("teacher.courseStudentsTable.removeTitle")}</AlertDialogTitle>
             <AlertDialogDescription>
-              Bạn có chắc muốn xóa sinh viên{" "}
+              {t("teacher.courseStudentsTable.removeConfirm1")}{" "}
               <strong>{pendingDelete?.full_name}</strong> (
-              {pendingDelete?.student_code ?? "không có MSSV"}) khỏi lớp này
-              không? Thao tác này không thể hoàn tác.
+              {pendingDelete?.student_code ?? t("teacher.courseStudentsTable.noIdShort")}{t("teacher.courseStudentsTable.removeConfirm2")}
+              {t("teacher.courseStudentsTable.removeConfirm3")}
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
-            <AlertDialogCancel disabled={deleting}>Hủy</AlertDialogCancel>
+            <AlertDialogCancel disabled={deleting}>{t("action.cancel")}</AlertDialogCancel>
             <AlertDialogAction
               disabled={deleting}
               onClick={(event) => {
@@ -444,7 +446,7 @@ export function CourseStudentsTable({
               }}
             >
               {deleting && <Loader2 className="size-4 animate-spin" />}{" "}
-              {deleting ? "Đang xóa..." : "Xác nhận xóa"}
+              {deleting ? t("teacher.courseStudentsTable.removing") : t("teacher.courseStudentsTable.confirmRemove")}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>

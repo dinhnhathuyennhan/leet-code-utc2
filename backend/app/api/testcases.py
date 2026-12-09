@@ -59,10 +59,13 @@ def download_testcases_route(
 
 @router.post(BASE + "/preview", response_model=TestcasePreviewResponse)
 def preview_testcases_route(
-    data: TestcasePreviewRequest,
+    course_id: str, lesson_id: int, problem_id: int, data: TestcasePreviewRequest,
+    session: Session = Depends(get_session),
     current_user: User = Depends(require_role(Role.ADMIN, Role.TEACHER)),
 ) -> TestcasePreviewResponse:
-    return testcase_service.preview_testcases(data)
+    return testcase_service.preview_testcases(
+        session, course_id, lesson_id, problem_id, data, current_user
+    )
 
 
 @router.patch(BASE + "/batch", response_model=ProblemDetailResponse)

@@ -7,6 +7,7 @@ import { useRouter } from "next/navigation";
 import { useEffect } from "react";
 
 import { useAuth } from "@/context/auth-context";
+import { useLocale } from "@/lib/i18n";
 
 export type ShellRole = "admin" | "teacher" | "student";
 
@@ -18,6 +19,7 @@ export interface ShellUser {
 export function useShellUser(role: ShellRole) {
   const router = useRouter();
   const auth = useAuth();
+  const { t } = useLocale();
 
   useEffect(() => {
     if (auth.status === "unauthenticated") {
@@ -31,7 +33,7 @@ export function useShellUser(role: ShellRole) {
   const user: ShellUser = auth.status === "authenticated"
     ? {
         fullName: auth.user.full_name || auth.user.email,
-        subtitle: role === "admin" ? "Quản trị hệ thống" : role === "teacher" ? "Giảng viên" : "Sinh viên",
+        subtitle: role === "admin" ? t("layout.admin") : role === "teacher" ? t("layout.teacher") : t("layout.student"),
       }
     : { fullName: "", subtitle: "" };
 

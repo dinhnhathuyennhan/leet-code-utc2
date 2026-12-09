@@ -5,7 +5,7 @@
  * - Locale được lưu ở localStorage (key `utc2:locale`) và đồng bộ với
  *   `document.documentElement.lang` để hỗ trợ SEO + screen reader.
  * - Store dùng mẫu `useSyncExternalStore`:
- *   1. Server render luôn trả "vi" (không lệch với client → không hydration mismatch).
+ *   1. Server render luôn trả `DEFAULT_LOCALE` (không lệch với client → không hydration mismatch).
  *   2. Sau hydration, client đọc localStorage và re-render → chuyển ngôn ngữ
  *      ngay lập tức mà không cần reload trang.
  */
@@ -13,7 +13,12 @@
 export type Locale = "vi" | "en";
 
 export const LOCALES: readonly Locale[] = ["vi", "en"];
-export const DEFAULT_LOCALE: Locale = "vi";
+/**
+ * Ngôn ngữ mặc định khi người dùng chưa chọn: tiếng Anh. Ghi đè bằng biến
+ * `NEXT_PUBLIC_DEFAULT_LOCALE` (Next.js nhúng lúc build); unit test đặt "vi" trong
+ * `vitest.setup.ts` vì phần lớn test tìm phần tử theo chữ tiếng Việt.
+ */
+export const DEFAULT_LOCALE: Locale = process.env.NEXT_PUBLIC_DEFAULT_LOCALE === "vi" ? "vi" : "en";
 export const LOCALE_STORAGE_KEY = "utc2:locale";
 
 /** Nhãn hiển thị trên toggle (luôn dùng mã ngôn ngữ, không dịch). */
@@ -56,7 +61,7 @@ export function applyDocumentLang(locale: Locale): void {
 /* ── Store dùng chung (module-level) ─────────────────────────────────────
  * Dùng store thay vì useState + effect để:
  *  - Không vi phạm rule `react-hooks/set-state-in-effect`.
- *  - Đọc localStorage an toàn qua getServerSnapshot (SSR trả "vi").
+ *  - Đọc localStorage an toàn qua getServerSnapshot (SSR trả `DEFAULT_LOCALE`).
  *  - Nhiều component cùng nghe 1 nguồn sự thật.
  * ------------------------------------------------------------------------ */
 

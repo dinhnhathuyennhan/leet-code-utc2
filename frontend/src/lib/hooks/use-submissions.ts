@@ -11,6 +11,7 @@ import {
 } from "@/lib/api/endpoints/submissions";
 import type { RunCodeResponse } from "@/lib/api/endpoints/submissions";
 import { getCourseById, getProblemDetail } from "@/lib/api/endpoints/courses";
+import { translate } from "@/lib/i18n";
 import type {
   SubmitCodePayload,
   SubmissionResult,
@@ -140,7 +141,7 @@ export function useProblemDetail({ course, lessonId, problemId }: ProblemDetailQ
     queryKey: ["courses", "problem-detail", course ?? "", lessonId ?? "", problemId ?? ""],
     queryFn: async () => {
       if (!course || lessonId === undefined || problemId === undefined) {
-        throw new Error("Thiếu tham số bài tập");
+        throw new Error(translate("error.missingAssignmentParams"));
       }
       return getProblemDetail(course, lessonId, problemId);
     },

@@ -14,6 +14,7 @@ from datetime import timedelta
 import pytest
 from sqlmodel import Session, select
 
+from app.core import config
 from app.core.exceptions import ConflictError, ForbiddenError, NotFoundError
 from app.core.utils.datetime_utils import now_utc
 from app.models.entities import Submission
@@ -112,13 +113,33 @@ class TestSubmit:
         with pytest.raises(ConflictError):
             judge_service.submit(session, *_ids(open_problem), PY_CODE, submission_student)
 
-    def test_language_without_starter_is_rejected_for_function_problem(
+    def test_language_the_signature_cannot_express_is_rejected(
         self, session, open_problem, submission_student
     ):
-        java = CodeRequest(language="java", code="class Main {}")
+        # Kiểu any chỉ có Python/JavaScript: Java không chấm được đề này
+        open_problem.signature = {
+            "function_name": "two_sum",
+            "params": [{"name": "data", "type": "any"}],
+            "return_type": "int",
+        }
+        session.add(open_problem)
+        session.commit()
+        java = CodeRequest(language="java", code="class Solution {}")
 
         with pytest.raises(judge_service.UnsupportedLanguageError):
             judge_service.submit(session, *_ids(open_problem), java, submission_student)
+        assert session.exec(select(Submission)).all() == []
+
+    def test_legacy_problem_without_signature_needs_reimport(
+        self, session, open_problem, submission_student
+    ):
+        open_problem.signature = None
+        session.add(open_problem)
+        session.commit()
+
+        with pytest.raises(ConflictError, match="Bài tập cần được import lại theo định dạng mới"):
+            judge_service.submit(session, *_ids(open_problem), PY_CODE, submission_student)
+        assert session.exec(select(Submission)).all() == []
 
     def test_second_submission_while_grading_is_rejected(
         self, session, open_problem, submission_student
@@ -150,6 +171,7 @@ def fake_judge(monkeypatch):
         return [(_accepted(), "accepted", [0, 1]) for _ in testcases]
 
     monkeypatch.setattr(judge_service, "_run_judge", run_judge)
+    monkeypatch.setattr(config, "JUDGE_BATCH_TESTCASES", False)
     return calls
 
 

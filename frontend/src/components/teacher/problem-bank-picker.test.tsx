@@ -12,11 +12,12 @@ import { ProblemBankPicker } from "./problem-bank-picker";
 import { server } from "@/test/mocks/server";
 import { renderWithProviders } from "@/test/utils/render";
 import type { ProblemListItem } from "@/lib/api/endpoints/problems";
+import { ALL_LANGUAGES, mockTags } from "@/test/fixtures/problems";
 
 const PROBLEMS_URL = "http://localhost:8000/problems";
 
 function item(id: number, overrides: Partial<ProblemListItem> = {}): ProblemListItem {
-  return { id, code: `BT-${id}`, title: `Bank ${id}`, level: "easy", lesson_id: null, total_number_testcase: 10, grading_mode: "harness", ...overrides };
+  return { id, code: `BT-${id}`, title: `Bank ${id}`, level: "easy", lesson_id: null, total_number_testcase: 10, tags: [], supported_languages: ALL_LANGUAGES, ...overrides };
 }
 
 function mockProblems(requests: URLSearchParams[], courseItems: ProblemListItem[] = [item(50, { title: "Course Sum", code: "C-01", lesson_id: 1 })]) {
@@ -28,7 +29,7 @@ function mockProblems(requests: URLSearchParams[], courseItems: ProblemListItem[
       if (params.get("course_id")) {
         return HttpResponse.json({ items: courseItems, total: courseItems.length, page, page_size: 20 });
       }
-      const items = page === 1 ? [item(2), item(1)] : [item(3, { title: "Bank page two", grading_mode: "stdin_stdout", level: "hard" })];
+      const items = page === 1 ? [item(2), item(1)] : [item(3, { title: "Bank page two", tags: [mockTags[1]], supported_languages: ["python", "javascript"], level: "hard" })];
       return HttpResponse.json({ items, total: 3, page, page_size: 2 });
     }),
   );
@@ -57,12 +58,12 @@ describe("ProblemBankPicker", () => {
 
     await userEvent.click(screen.getByRole("button", { name: "Xem thêm" }));
     expect(await screen.findByText("Bank page two")).toBeInTheDocument();
-    expect(screen.getByText("stdin/stdout", { selector: "span.rounded" })).toBeInTheDocument();
+    expect(screen.getByText("Chuỗi", { selector: "span.rounded" })).toBeInTheDocument();
     expect(requests.some((params) => params.get("bank_only") === "true" && params.get("page") === "2")).toBe(true);
     expect(screen.queryByRole("button", { name: "Xem thêm" })).not.toBeInTheDocument();
   });
 
-  it("sends search, level and grading mode filters to the API", async () => {
+  it("sends search, level and tag filters to the API", async () => {
     const requests: URLSearchParams[] = [];
     mockProblems(requests);
     renderWithProviders(<ProblemBankPicker courseId="CS101" enabled selected={[]} onToggle={vi.fn()} />);
@@ -70,13 +71,13 @@ describe("ProblemBankPicker", () => {
 
     await userEvent.type(screen.getByLabelText("Tìm bài tập"), "BT-1");
     await choose("Lọc mức độ", "Khó");
-    await choose("Lọc cách chấm", "stdin/stdout");
+    await choose("Lọc theo tag", "Mảng");
 
     await waitFor(() => {
       const last = requests.filter((params) => params.get("bank_only") === "true").at(-1);
       expect(last?.get("q")).toBe("BT-1");
       expect(last?.get("level")).toBe("hard");
-      expect(last?.get("grading_mode")).toBe("stdin_stdout");
+      expect(last?.getAll("tag")).toEqual(["array"]);
     });
     const courseRequest = requests.filter((params) => params.get("course_id") === "CS101").at(-1);
     expect(courseRequest?.get("q")).toBe("BT-1");
@@ -97,11 +98,12 @@ describe("ProblemBankPicker", () => {
     expect(onToggle).toHaveBeenCalledWith({ id: 99, title: "Đã chọn trước", code: null });
   });
 
-  it("disables problems without testcases or rejected by disabledReason", async () => {
+  it("disables problems without testcases, legacy problems or rejected by disabledReason", async () => {
     const requests: URLSearchParams[] = [];
     mockProblems(requests, [
       item(60, { title: "No tests", lesson_id: 1, total_number_testcase: 0 }),
       item(61, { title: "Current lesson", lesson_id: 7 }),
+      item(62, { title: "Legacy", lesson_id: 1, supported_languages: [] }),
     ]);
     const onToggle = vi.fn();
     renderWithProviders(
@@ -118,6 +120,8 @@ describe("ProblemBankPicker", () => {
     expect(screen.getByText("Đang dùng trong buổi này", { exact: false })).toBeInTheDocument();
     expect(screen.getByText("No tests").closest("button")).toBeDisabled();
     expect(screen.getByText("Current lesson").closest("button")).toBeDisabled();
+    expect(screen.getByText("Đề cũ, cần import lại", { exact: false })).toBeInTheDocument();
+    expect(screen.getByText("Legacy").closest("button")).toBeDisabled();
     expect(screen.getByText("Bank 2").closest("button")).toBeEnabled();
   });
 

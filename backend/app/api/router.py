@@ -8,6 +8,7 @@ from app.api import (
     lessons,
     problems,
     submissions,
+    tags,
     testcases,
     users,
     ai_review,
@@ -25,6 +26,7 @@ api_router.include_router(problems.router)
 api_router.include_router(submissions.router)
 api_router.include_router(classrooms.router)
 api_router.include_router(testcases.router)
+api_router.include_router(tags.router)
 api_router.include_router(ai_review.router)
 api_router.include_router(ai_review.admin_router)
 api_router.include_router(judge0.router)

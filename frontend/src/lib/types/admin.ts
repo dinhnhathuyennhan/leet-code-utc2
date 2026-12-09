@@ -1,4 +1,5 @@
 import type { CourseApiRecord } from "@/lib/types/course";
+import type { ProblemSignature, ProblemTag } from "@/lib/types/problem";
 
 export interface AdminClass {
   class_id: string;
@@ -23,14 +24,21 @@ export interface AdminTestcase {
   input: unknown;
   expected_output: unknown;
   is_sample: boolean;
-  input_type: "json_args" | "stdin";
-  expected_output_type: "json" | "stdout";
+  /** Luôn là JSON: mảng đối số + giá trị kết quả (chế độ stdin/stdout đã bỏ). */
+  input_type: "json_args";
+  expected_output_type: "json";
   /** Chỉ có trong chi tiết bài nộp: kết quả chấm thật của test này. */
   status?: string | null;
   time?: number | null;
 }
 
-export type AdminTestcasePayload = Omit<AdminTestcase, "id" | "status" | "time">;
+export interface AdminTestcasePayload {
+  input: unknown[];
+  expected_output: unknown;
+  is_sample: boolean;
+  input_type: "json_args";
+  expected_output_type: "json";
+}
 
 export interface AdminPreviewResult {
   status: string;
@@ -73,7 +81,11 @@ export interface AdminProblem {
   course_id: string | null;
   code: string | null;
   title: string;
+  /** `null` với đề cũ tạo trước khi chuyển sang chữ ký: không Run/Submit được cho tới khi import lại. */
+  signature: ProblemSignature | null;
+  /** Luôn bằng `signature.function_name`. */
   function_name: string | null;
+  tags: ProblemTag[];
   description: string;
   constraints: string;
   level: string;
@@ -83,7 +95,9 @@ export interface AdminProblem {
   total_number_testcase: number;
   start_datetime: string;
   end_datetime: string;
+  /** Sinh từ chữ ký (Python); chỉ đọc. */
   starter_code: string;
+  /** Sinh từ chữ ký cho từng ngôn ngữ hỗ trợ; chỉ đọc. */
   starter_codes: Record<string, string>;
   testcases: AdminTestcase[];
   supported_languages: string[];
@@ -96,6 +110,8 @@ export interface AdminProblemItem {
   level: string;
   lesson_id: number | null;
   total_number_testcase: number;
+  tags: ProblemTag[];
+  supported_languages: string[];
 }
 
 export interface AdminProblemList {
@@ -108,14 +124,14 @@ export interface AdminProblemList {
 export interface AdminProblemPayload {
   title: string;
   report: string | null;
-  function_name?: string | null;
+  signature: ProblemSignature;
+  tags: string[];
   description: string;
   constraints: string;
   level: "easy" | "medium" | "hard";
   time_limit_seconds: number;
   start_datetime: string;
   end_datetime: string;
-  starter_codes: Record<string, string>;
   hint: string | null;
   complexity: string | null;
   testcases: Array<{ input: unknown; expected_output: unknown; is_sample: boolean }>;

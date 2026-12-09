@@ -98,14 +98,14 @@ export const ADMIN_NAV: NavItem[] = [
     href: "/admin/courses",
     icon: GraduationCap,
   },
-  { label: "Lớp hành chính", href: "/admin/classes", icon: BookOpen },
+  { label: "Lớp hành chính", labelKey: "nav.adminClasses", href: "/admin/classes", icon: BookOpen },
   {
     label: "Quản lý tài khoản",
     labelKey: "nav.accounts",
     href: "/admin/accounts",
     icon: Users,
   },
-  { label: "Ngân hàng đề", href: "/admin/problem-bank", icon: BookOpenCheck },
+  { label: "Ngân hàng đề", labelKey: "nav.problemBank", href: "/admin/problem-bank", icon: BookOpenCheck },
   {
     label: "Cấu hình",
     labelKey: "nav.settings",

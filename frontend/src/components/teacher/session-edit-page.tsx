@@ -9,7 +9,6 @@ import {
   FlaskConical,
   Plus,
   Save,
-  Trash2,
   X,
 } from "lucide-react";
 import { toast } from "sonner";
@@ -18,556 +17,19 @@ import { useQueryClient } from "@tanstack/react-query";
 
 import {
   attachProblemsToLesson,
-  createLessonProblem,
   getSessionDetail,
   updateLesson,
 } from "@/lib/api/endpoints/courses";
 import type { ProblemListItem } from "@/lib/api/endpoints/problems";
 import { courseKeys } from "@/lib/hooks/use-courses";
-import { formatDate, fromDateInput, toDateInput } from "@/lib/helpers/datetime";
+import { toDateInput } from "@/lib/helpers/datetime";
 import type { SessionDetailData, SessionExercise } from "@/lib/types/course";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Textarea } from "@/components/ui/textarea";
 import { SessionProblemEditor } from "./session-problem-editor";
 import { ProblemBankPicker, type PickedProblem } from "./problem-bank-picker";
 import { NewProblemModal as CompleteNewProblemModal } from "./new-problem-modal";
-
-const MIN_MANUAL_TESTCASES = 10;
-const MAX_MANUAL_TESTCASES = 50;
-
-type ManualTestcaseDraft = {
-  input: string;
-  expectedOutput: string;
-  isSample: boolean;
-};
-
-function initialManualTestcases(): ManualTestcaseDraft[] {
-  return Array.from({ length: MIN_MANUAL_TESTCASES }, (_, index) => ({
-    input: "",
-    expectedOutput: "",
-    isSample: index < 3,
-  }));
-}
-
-// Modal tạo bài tập mới thủ công
-// Kept temporarily for compatibility with the older editor flow; the active flow uses CompleteNewProblemModal.
-// eslint-disable-next-line @typescript-eslint/no-unused-vars
-function NewProblemModal({
-  courseId,
-  sessionId,
-  startDate,
-  endDate,
-  onCreated,
-  onClose,
-  existingTitles,
-}: {
-  courseId: string;
-  sessionId: string;
-  startDate: string;
-  endDate: string;
-  onCreated: (exercise: SessionExercise) => void;
-  onClose: () => void;
-  existingTitles: string[];
-}) {
-  const [title, setTitle] = useState("");
-  const [functionName, setFunctionName] = useState("solution");
-  const [description, setDescription] = useState("");
-  const [constraints, setConstraints] = useState("");
-  const [level, setLevel] = useState<"easy" | "medium" | "hard">("easy");
-  const [timeLimit, setTimeLimit] = useState(1);
-  const [starterCode, setStarterCode] = useState("");
-  const [javascriptStarterCode, setJavascriptStarterCode] = useState("");
-  const [testcases, setTestcases] = useState(initialManualTestcases);
-  const [hint, setHint] = useState("");
-  const [saving, setSaving] = useState(false);
-  const [errors, setErrors] = useState<Record<string, string | undefined>>({});
-
-  function errorFor(field: string) {
-    return errors[field] ? (
-      <p className="mt-1 text-xs font-normal text-red-600">{errors[field]}</p>
-    ) : null;
-  }
-
-  async function handleCreate() {
-    const nextErrors: Record<string, string> = {};
-    if (!title.trim()) nextErrors.title = "Tên bài tập không được để trống.";
-    if (
-      existingTitles.some(
-        (item) =>
-          item.trim().toLocaleLowerCase() === title.trim().toLocaleLowerCase(),
-      )
-    )
-      nextErrors.title = "Buổi học đã có bài trùng nội dung này.";
-    if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(functionName.trim()))
-      nextErrors.functionName = "Tên hàm phải là identifier ASCII hợp lệ.";
-    if (!description.trim())
-      nextErrors.description = "Mô tả bài không được để trống.";
-    if (!constraints.trim())
-      nextErrors.constraints = "Ràng buộc không được để trống.";
-    if (!starterCode.trim()) nextErrors.starterCode = "Cần mã khởi tạo Python.";
-    else if (!starterCode.includes(functionName.trim()))
-      nextErrors.starterCode = `Mã khởi tạo Python cần chứa tên hàm ${functionName.trim()}.`;
-    if (!javascriptStarterCode.trim())
-      nextErrors.javascriptStarterCode = "Cần mã khởi tạo JavaScript.";
-    else if (!javascriptStarterCode.includes(functionName.trim()))
-      nextErrors.javascriptStarterCode = `Mã khởi tạo JavaScript cần chứa tên hàm ${functionName.trim()}.`;
-    if (!Number.isInteger(timeLimit) || timeLimit < 1)
-      nextErrors.timeLimit = "Giới hạn thời gian phải từ 1 giây.";
-    if (startDate > endDate) {
-      nextErrors.schedule =
-        "Ngày kết thúc phải sau hoặc bằng ngày bắt đầu của buổi học.";
-    }
-    if (
-      testcases.length < MIN_MANUAL_TESTCASES ||
-      testcases.length > MAX_MANUAL_TESTCASES
-    ) {
-      nextErrors.testcases = `Cần từ ${MIN_MANUAL_TESTCASES} đến ${MAX_MANUAL_TESTCASES} testcase.`;
-    }
-    const sampleCount = testcases.filter(
-      (testcase) => testcase.isSample,
-    ).length;
-    const hiddenCount = testcases.length - sampleCount;
-    if (sampleCount < 3) nextErrors.testcases = "Cần ít nhất 3 testcase mẫu.";
-    if (hiddenCount < 5) nextErrors.testcases = "Cần ít nhất 5 testcase ẩn.";
-    let parsedTestcases: Array<{
-      input: unknown[];
-      expected_output: unknown;
-      is_sample: boolean;
-    }> = [];
-    try {
-      parsedTestcases = testcases.map((testcase, index) => {
-        const input: unknown = JSON.parse(testcase.input);
-        const expectedOutput: unknown = JSON.parse(testcase.expectedOutput);
-        if (!Array.isArray(input))
-          throw new Error(`Testcase #${index + 1}: input phải là mảng JSON.`);
-        return {
-          input,
-          expected_output: expectedOutput,
-          is_sample: testcase.isSample,
-        };
-      });
-    } catch (error) {
-      nextErrors.testcases =
-        error instanceof Error
-          ? error.message
-          : "Có testcase JSON không hợp lệ.";
-    }
-    setErrors(nextErrors);
-    if (Object.keys(nextErrors).length) return;
-    setSaving(true);
-    try {
-      const payload = {
-        title: title.trim(),
-        description,
-        constraints,
-        level,
-        time_limit_seconds: timeLimit,
-        hint: hint || null,
-        testcases: parsedTestcases,
-      };
-      const created = await createLessonProblem(courseId, sessionId, {
-        ...payload,
-        function_name: functionName.trim(),
-        starter_codes: {
-          python: starterCode,
-          javascript: javascriptStarterCode,
-        },
-        start_datetime: fromDateInput(startDate, "00:00:00"),
-        end_datetime: fromDateInput(endDate, "23:59:59"),
-      });
-      const refreshed = await getSessionDetail(courseId, sessionId);
-      const attached = refreshed.exercises.find(
-        (item) => item.id === created.id,
-      );
-      if (!attached)
-        throw new Error("Không tìm thấy bài tập vừa thêm vào buổi học.");
-      const exercise: SessionExercise = { ...attached, order: 1 };
-      onCreated(exercise);
-      toast.success("Đã tạo bài tập mới.");
-      onClose();
-    } catch (error) {
-      toast.error(
-        error instanceof Error ? error.message : "Không thể tạo bài tập.",
-      );
-    } finally {
-      setSaving(false);
-    }
-  }
-
-  return (
-    <div
-      style={{
-        position: "fixed",
-        inset: 0,
-        zIndex: 50,
-        background: "rgba(0,0,0,0.45)",
-        display: "flex",
-        alignItems: "center",
-        justifyContent: "center",
-        padding: "1rem",
-      }}
-    >
-      <div
-        style={{
-          background: "#fff",
-          borderRadius: "1rem",
-          width: "min(96vw,680px)",
-          maxHeight: "calc(100dvh - 2rem)",
-          overflowY: "auto",
-          display: "flex",
-          flexDirection: "column",
-        }}
-      >
-        <div
-          style={{
-            borderBottom: "1px solid #e2e8f0",
-            padding: "1.25rem 1.5rem",
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "space-between",
-          }}
-        >
-          <h2 style={{ fontWeight: 700, fontSize: "1.1rem", color: "#2f226b" }}>
-            Thêm bài tập thủ công
-          </h2>
-          <button
-            type="button"
-            onClick={onClose}
-            style={{
-              cursor: "pointer",
-              background: "none",
-              border: "none",
-              color: "#64748b",
-            }}
-          >
-            <X className="size-5" />
-          </button>
-        </div>
-        <div
-          style={{
-            padding: "1.25rem 1.5rem",
-            display: "flex",
-            flexDirection: "column",
-            gap: "0.875rem",
-          }}
-        >
-          <label
-            style={{ display: "block", fontSize: "0.75rem", fontWeight: 600 }}
-          >
-            Tên bài tập <span style={{ color: "red" }}>*</span>
-            <Input
-              aria-invalid={Boolean(errors.title)}
-              value={title}
-              onChange={(e) => {
-                setTitle(e.target.value);
-                setErrors((current) => ({ ...current, title: undefined }));
-              }}
-              placeholder="Ví dụ: Tính tổng dãy số"
-              style={{ marginTop: "0.25rem", background: "#eef2ff" }}
-            />
-            {errorFor("title")}
-          </label>
-          <label
-            style={{ display: "block", fontSize: "0.75rem", fontWeight: 600 }}
-          >
-            Tên hàm
-            <Input
-              aria-invalid={Boolean(errors.functionName)}
-              value={functionName}
-              onChange={(e) => setFunctionName(e.target.value)}
-              placeholder="solution"
-              style={{ marginTop: "0.25rem", background: "#eef2ff" }}
-            />
-            {errorFor("functionName")}
-          </label>
-          <div
-            style={{
-              display: "grid",
-              gridTemplateColumns: "1fr 1fr 1fr",
-              gap: "0.75rem",
-            }}
-          >
-            <label style={{ fontSize: "0.75rem", fontWeight: 600 }}>
-              Mức độ
-              <select
-                value={level}
-                onChange={(e) =>
-                  setLevel(e.target.value as "easy" | "medium" | "hard")
-                }
-                style={{
-                  marginTop: "0.25rem",
-                  height: "2.25rem",
-                  width: "100%",
-                  borderRadius: "0.5rem",
-                  border: "1px solid #e2e8f0",
-                  background: "#eef2ff",
-                  padding: "0 0.5rem",
-                  fontSize: "0.875rem",
-                }}
-              >
-                <option value="easy">Dễ</option>
-                <option value="medium">Trung bình</option>
-                <option value="hard">Khó</option>
-              </select>
-            </label>
-            <label style={{ fontSize: "0.75rem", fontWeight: 600 }}>
-              Giới hạn thời gian (s)
-              <Input
-                aria-invalid={Boolean(errors.timeLimit)}
-                type="number"
-                value={timeLimit}
-                onChange={(e) => setTimeLimit(Number(e.target.value))}
-                style={{ marginTop: "0.25rem", background: "#eef2ff" }}
-              />
-              {errorFor("timeLimit")}
-            </label>
-            <div style={{ fontSize: "0.75rem", fontWeight: 600 }}>
-              <span>Điểm tối đa</span>
-              <div
-                style={{
-                  height: "2.25rem",
-                  background: "#eef2ff",
-                  borderRadius: "0.5rem",
-                  display: "flex",
-                  alignItems: "center",
-                  padding: "0 0.75rem",
-                  marginTop: "0.25rem",
-                  color: "#64748b",
-                  fontSize: "0.875rem",
-                }}
-              >
-                Theo testcase
-              </div>
-            </div>
-          </div>
-          <label
-            style={{ display: "block", fontSize: "0.75rem", fontWeight: 600 }}
-          >
-            Mô tả bài
-            <Textarea
-              aria-invalid={Boolean(errors.description)}
-              value={description}
-              onChange={(e) => setDescription(e.target.value)}
-              rows={4}
-              style={{ marginTop: "0.25rem", background: "#eef2ff" }}
-              placeholder="Trình bày đề bài..."
-            />
-            {errorFor("description")}
-          </label>
-          <section className="space-y-3 rounded-lg border p-3">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div>
-                <h3 className="text-sm font-semibold">Testcase JSON</h3>
-                <p className="text-xs text-muted-foreground">
-                  10–50 testcase · tối thiểu 3 mẫu và 5 ẩn
-                </p>
-              </div>
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                disabled={testcases.length >= MAX_MANUAL_TESTCASES}
-                onClick={() =>
-                  setTestcases((current) => [
-                    ...current,
-                    { input: "", expectedOutput: "", isSample: false },
-                  ])
-                }
-              >
-                <Plus className="size-4" /> Thêm testcase
-              </Button>
-            </div>
-            <p className="text-xs text-muted-foreground">
-              {testcases.filter((testcase) => testcase.isSample).length}/3 mẫu ·{" "}
-              {testcases.filter((testcase) => !testcase.isSample).length}/5
-              hidden · {testcases.length}/{MAX_MANUAL_TESTCASES}
-            </p>
-            {testcases.map((testcase, index) => (
-              <div key={index} className="space-y-2 rounded-md bg-muted/40 p-3">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <span className="text-xs font-semibold">
-                    Test #{index + 1}
-                  </span>
-                  <div className="flex items-center gap-3">
-                    <label className="flex items-center gap-1 text-xs">
-                      <input
-                        type="checkbox"
-                        checked={testcase.isSample}
-                        onChange={(event) =>
-                          setTestcases((current) =>
-                            current.map((item, itemIndex) =>
-                              itemIndex === index
-                                ? { ...item, isSample: event.target.checked }
-                                : item,
-                            ),
-                          )
-                        }
-                      />{" "}
-                      Mẫu
-                    </label>
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="icon"
-                      aria-label={`Xóa testcase ${index + 1}`}
-                      disabled={testcases.length <= MIN_MANUAL_TESTCASES}
-                      onClick={() =>
-                        setTestcases((current) =>
-                          current.filter((_, itemIndex) => itemIndex !== index),
-                        )
-                      }
-                    >
-                      <Trash2 className="size-4" />
-                    </Button>
-                  </div>
-                </div>
-                <div className="grid gap-2 sm:grid-cols-2">
-                  <label className="text-xs font-medium">
-                    Input (mảng JSON)
-                    <Textarea
-                      rows={2}
-                      value={testcase.input}
-                      onChange={(event) =>
-                        setTestcases((current) =>
-                          current.map((item, itemIndex) =>
-                            itemIndex === index
-                              ? { ...item, input: event.target.value }
-                              : item,
-                          ),
-                        )
-                      }
-                      placeholder="[1, 2]"
-                      className="mt-1 font-mono text-xs"
-                    />
-                  </label>
-                  <label className="text-xs font-medium">
-                    Output JSON
-                    <Textarea
-                      rows={2}
-                      value={testcase.expectedOutput}
-                      onChange={(event) =>
-                        setTestcases((current) =>
-                          current.map((item, itemIndex) =>
-                            itemIndex === index
-                              ? { ...item, expectedOutput: event.target.value }
-                              : item,
-                          ),
-                        )
-                      }
-                      placeholder="3"
-                      className="mt-1 font-mono text-xs"
-                    />
-                  </label>
-                </div>
-              </div>
-            ))}
-            {errorFor("testcases")}
-          </section>
-          <label
-            style={{ display: "block", fontSize: "0.75rem", fontWeight: 600 }}
-          >
-            Ràng buộc
-            <Textarea
-              aria-invalid={Boolean(errors.constraints)}
-              value={constraints}
-              onChange={(e) => setConstraints(e.target.value)}
-              rows={2}
-              style={{ marginTop: "0.25rem", background: "#eef2ff" }}
-              placeholder="VD: 1 ≤ n ≤ 10^5"
-            />
-            {errorFor("constraints")}
-          </label>
-          <div className="rounded-lg bg-indigo-50 px-3 py-2 text-xs">
-            <span className="font-semibold">Lịch theo buổi học: </span>
-            {formatDate(startDate)} – {formatDate(endDate)}
-            {errorFor("schedule")}
-          </div>
-          <label
-            style={{ display: "block", fontSize: "0.75rem", fontWeight: 600 }}
-          >
-            Gợi ý thuật toán (tuỳ chọn)
-            <Textarea
-              value={hint}
-              onChange={(e) => setHint(e.target.value)}
-              rows={2}
-              style={{ marginTop: "0.25rem", background: "#eef2ff" }}
-              placeholder="Gợi ý cách tiếp cận..."
-            />
-          </label>
-          <label
-            style={{ display: "block", fontSize: "0.75rem", fontWeight: 600 }}
-          >
-            Mã nguồn khởi tạo Python *
-            <textarea
-              aria-invalid={Boolean(errors.starterCode)}
-              value={starterCode}
-              onChange={(e) => setStarterCode(e.target.value)}
-              rows={4}
-              style={{
-                marginTop: "0.25rem",
-                width: "100%",
-                borderRadius: "0.5rem",
-                border: "1px solid #e2e8f0",
-                background: "#0f172a",
-                color: "#e2e8f0",
-                padding: "0.75rem",
-                fontFamily: "monospace",
-                fontSize: "0.75rem",
-              }}
-              placeholder="def solution():\n    pass"
-            />
-            {errorFor("starterCode")}
-          </label>
-          <label
-            style={{ display: "block", fontSize: "0.75rem", fontWeight: 600 }}
-          >
-            Mã nguồn khởi tạo JavaScript *
-            <textarea
-              aria-invalid={Boolean(errors.javascriptStarterCode)}
-              value={javascriptStarterCode}
-              onChange={(e) => setJavascriptStarterCode(e.target.value)}
-              rows={4}
-              style={{
-                marginTop: "0.25rem",
-                width: "100%",
-                borderRadius: "0.5rem",
-                border: "1px solid #e2e8f0",
-                background: "#0f172a",
-                color: "#e2e8f0",
-                padding: "0.75rem",
-                fontFamily: "monospace",
-                fontSize: "0.75rem",
-              }}
-              placeholder="function solution(...args) { return null; }"
-            />
-            {errorFor("javascriptStarterCode")}
-          </label>
-        </div>
-        <div
-          style={{
-            borderTop: "1px solid #e2e8f0",
-            padding: "1rem 1.5rem",
-            display: "flex",
-            justifyContent: "flex-end",
-            gap: "0.5rem",
-          }}
-        >
-          <Button variant="outline" onClick={onClose}>
-            Huỷ bỏ
-          </Button>
-          <Button
-            onClick={() => void handleCreate()}
-            disabled={saving}
-            style={{ background: "#2f226b", color: "#fff" }}
-          >
-            <Plus className="size-4" /> {saving ? "Đang tạo..." : "Tạo bài tập"}
-          </Button>
-        </div>
-      </div>
-    </div>
-  );
-}
+import { useLocale } from "@/lib/i18n";
 
 export function SessionEditPage({
   courseId,
@@ -580,6 +42,7 @@ export function SessionEditPage({
   data: SessionDetailData;
   onSaved?: () => Promise<void> | void;
 }) {
+  const { t } = useLocale();
   const router = useRouter();
   const queryClient = useQueryClient();
   // F4: Dùng toDateInput để lấy ngày theo giờ VN từ ISO string có offset
@@ -608,13 +71,13 @@ export function SessionEditPage({
 
   async function saveSession() {
     const nextErrors: typeof dateErrors = {};
-    if (!startDate) nextErrors.start = "Vui lòng chọn thời gian mở.";
-    if (!endDate) nextErrors.end = "Vui lòng chọn hạn nộp.";
+    if (!startDate) nextErrors.start = t("teacher.sessionEditorDialog.openRequired");
+    if (!endDate) nextErrors.end = t("teacher.sessionEditorDialog.dueRequired");
     if (startDate && endDate && startDate > endDate)
-      nextErrors.end = "Hạn nộp phải sau hoặc bằng thời gian mở.";
+      nextErrors.end = t("teacher.sessionEditorDialog.dueAfterOpen");
     setDateErrors(nextErrors);
     if (!title.trim() || Object.keys(nextErrors).length) {
-      if (!title.trim()) toast.error("Tên buổi học không được để trống.");
+      if (!title.trim()) toast.error(t("teacher.sessionEditorDialog.titleRequired"));
       return;
     }
     if (
@@ -622,7 +85,7 @@ export function SessionEditPage({
       startDate !== toDateInput(data.start_date)
     ) {
       toast.error(
-        "Buổi học đã có bài nộp, không thể thay đổi thời gian bắt đầu.",
+        t("teacher.sessionEditPage.startLocked"),
       );
       return;
     }
@@ -640,12 +103,12 @@ export function SessionEditPage({
       void queryClient.invalidateQueries({
         queryKey: courseKeys.detail(courseId),
       });
-      toast.success("Đã lưu thay đổi buổi học.");
+      toast.success(t("teacher.sessionEditPage.saved"));
       await onSaved?.();
       router.push(`/teacher/courses/${courseId}/sessions/${sessionId}`);
     } catch (error) {
       const message =
-        error instanceof Error ? error.message : "Không thể lưu buổi học.";
+        error instanceof Error ? error.message : t("teacher.sessionEditorDialog.saveFailed");
       if (/start|bắt đầu|mở/i.test(message)) setDateErrors({ start: message });
       else if (/end|hạn|kết thúc|nộp/i.test(message))
         setDateErrors({ end: message });
@@ -692,12 +155,12 @@ export function SessionEditPage({
       setExercises(refreshed.exercises);
       setSelectedId(refreshed.exercises.at(-1)?.id ?? null);
       setBankPickerOpen(false);
-      toast.success("Đã sao chép bài vào buổi học.");
+      toast.success(t("teacher.sessionEditPage.copied"));
     } catch (error) {
       toast.error(
         error instanceof Error
           ? error.message
-          : "Không thể thêm bài vào buổi học.",
+          : t("teacher.sessionEditPage.addFailed"),
       );
     } finally {
       setBankSaving(false);
@@ -721,10 +184,10 @@ export function SessionEditPage({
       <header className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="text-xl font-bold text-slate-900">
-            Buổi {data.order}: {title} trong {data.course_name}
+            {t("student.classDetail.sessionNo")} {data.order}: {title} trong {data.course_name}
           </h1>
           <p className="text-xs text-muted-foreground">
-            Mở - đóng: {startDate} → {endDate} · Sĩ số nộp:{" "}
+            {t("teacher.session.openClose")} {startDate} → {endDate} {t("teacher.sessionEditPage.submittedCount")}{" "}
             <strong>
               {data.submitted_students}/{data.total_students} SV
             </strong>
@@ -732,7 +195,7 @@ export function SessionEditPage({
         </div>
         <div className="flex gap-2">
           <Button variant="outline" onClick={() => router.back()}>
-            <X className="size-4" /> Hủy bỏ
+            <X className="size-4" /> {t("teacher.sessionEditPage.cancel")}
           </Button>
           <Button
             onClick={() => void saveSession()}
@@ -740,7 +203,7 @@ export function SessionEditPage({
             className="bg-[#2f226b] text-white"
           >
             <Save className="size-4" />{" "}
-            {saving ? "Đang lưu..." : "Lưu buổi học"}
+            {saving ? t("action.saving") : t("teacher.sessionEditPage.save")}
           </Button>
         </div>
       </header>
@@ -748,35 +211,35 @@ export function SessionEditPage({
       <div className="grid gap-4 md:grid-cols-4">
         <InfoCard
           icon={<FileCode2 />}
-          label="BÀI TẬP SẴN SÀNG"
-          value={`${exercises.length} bài`}
-          hint="Không tính assignment"
+          label={t("teacher.sessionEditPage.readyProblems")}
+          value={t("teacher.sessionEditPage.problemCount", { length: exercises.length })}
+          hint={t("teacher.sessionEditPage.excludesAssignment")}
         />
         <InfoCard
           icon={<FlaskConical />}
-          label="TỔNG TEST CASES"
+          label={t("teacher.sessionEditPage.totalTestcases")}
           value={`${exercises.reduce((sum, item) => sum + item.total_number_testcase, 0)} test cases`}
-          hint="Theo các bài đã chọn"
+          hint={t("teacher.sessionEditPage.bySelected")}
         />
         <InfoCard
           icon={<Clock3 />}
-          label="ĐIỂM TỔNG BUỔI HỌC"
+          label={t("teacher.sessionEditPage.totalScore")}
           value="Theo testcase"
-          hint="Mỗi bài thang 10, tính theo tỉ lệ testcase đạt"
+          hint={t("teacher.sessionEditPage.scoreRule")}
         />
         <InfoCard
           icon={<Check />}
-          label="SỐ NGƯỜI ĐÃ NỘP"
-          value={`${data.submitted_students} người thực hiện`}
+          label={t("teacher.sessionEditPage.submittersHeading")}
+          value={t("teacher.sessionEditPage.submitters", { submitted_students: data.submitted_students })}
           hint={`${startDate} → ${endDate}`}
         />
       </div>
 
       <div className="grid gap-5 xl:grid-cols-[270px_minmax(0,1fr)]">
         <aside className="h-fit space-y-4 rounded-xl border bg-card p-4 shadow-sm">
-          <h2 className="font-bold text-[#2f226b]">CẤU HÌNH BUỔI HỌC</h2>
+          <h2 className="font-bold text-[#2f226b]">{t("teacher.sessionEditPage.configHeading")}</h2>
           <label className="block space-y-1 text-xs font-semibold">
-            Tên buổi học
+            {t("teacher.sessionEditPage.sessionName")}
             <Input
               value={title}
               onChange={(event) => setTitle(event.target.value)}
@@ -785,7 +248,7 @@ export function SessionEditPage({
           </label>
           <div className="grid grid-cols-2 gap-2">
             <label className="space-y-1 text-xs font-semibold">
-              Thời gian mở
+              {t("teacher.sessionEditorDialog.openTime")}
               <div className="relative">
                 <CalendarDays className="pointer-events-none absolute left-2 top-1/2 size-3.5 -translate-y-1/2 text-indigo-600" />
                 <Input
@@ -815,12 +278,12 @@ export function SessionEditPage({
                 (exercise) => exercise.submitted_count > 0,
               ) && (
                 <p className="text-xs font-normal text-amber-700">
-                  Đã có bài nộp: chỉ được thay đổi hạn nộp.
+                  {t("teacher.sessionEditPage.dueOnly")}
                 </p>
               )}
             </label>
             <label className="space-y-1 text-xs font-semibold">
-              Hạn nộp
+              {t("teacher.sessionCards.due")}
               <Input
                 aria-invalid={Boolean(dateErrors.end)}
                 type="date"
@@ -839,11 +302,11 @@ export function SessionEditPage({
             </label>
           </div>
           <div className="rounded-lg bg-indigo-50 p-3 text-xs text-muted-foreground">
-            Thời gian mở và hạn nộp của mọi bài tập trong buổi đi theo buổi học.
+            {t("teacher.sessionEditPage.scheduleNote")}
           </div>
           <div className="rounded-lg bg-red-50 p-3 text-xs leading-5 text-red-700">
-            Các thay đổi về thời gian sẽ áp dụng cho tất cả sinh viên sau khi
-            lưu.
+            {t("teacher.sessionEditPage.timeApply1")}
+            {" "}{t("teacher.sessionEditPage.timeApply2")}
           </div>
         </aside>
 
@@ -852,29 +315,29 @@ export function SessionEditPage({
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
                 <h2 className="font-bold text-[#2f226b]">
-                  DANH SÁCH BÀI TẬP TRONG BUỔI
+                  {t("teacher.sessionEditPage.problemsHeading")}
                 </h2>
                 <p className="text-xs text-muted-foreground">
-                  Bấm một bài tập để chỉnh nội dung phía dưới.
+                  {t("teacher.sessionEditPage.clickToEdit")}
                 </p>
               </div>
               <div className="flex items-center gap-2">
                 <span className="rounded bg-[#2f226b] px-2 py-1 text-xs text-white">
-                  Ngân hàng đề UTC2
+                  {t("teacher.sessionEditPage.bankName")}
                 </span>
                 <Button
                   size="sm"
                   onClick={() => setShowNewProblem(true)}
                   className="gap-1 bg-emerald-600 text-white hover:bg-emerald-700"
                 >
-                  <Plus className="size-3.5" /> Thêm bài tập mới
+                  <Plus className="size-3.5" /> {t("teacher.newProblemModal.title")}
                 </Button>
                 <Button
                   size="sm"
                   variant="outline"
                   onClick={openBankPicker}
                 >
-                  <Plus className="size-3.5" /> Thêm từ ngân hàng
+                  <Plus className="size-3.5" /> {t("teacher.sessionEditPage.addFromBank")}
                 </Button>
               </div>
             </div>
@@ -886,21 +349,21 @@ export function SessionEditPage({
                   onClick={() => setSelectedId(exercise.id)}
                   className={`rounded-lg border p-3 text-left transition ${selectedId === exercise.id ? "border-[#2f226b] bg-[#2f226b] text-white shadow-md" : "border-indigo-200 bg-indigo-50/70 text-slate-900"}`}
                 >
-                  <p className="text-[10px] opacity-70">BÀI {exercise.order}</p>
+                  <p className="text-[10px] opacity-70">{t("teacher.sessionEditPage.problemCol")} {exercise.order}</p>
                   <p className="font-semibold">{exercise.title}</p>
                   <p className="mt-2 text-xs opacity-70">
                     {exercise.total_number_testcase} test cases ·{" "}
                     {exercise.level}
                   </p>
                   <span className="mt-2 inline-flex items-center gap-1 text-xs font-semibold">
-                    <Check className="size-3" /> Đang dùng
+                    <Check className="size-3" /> {t("teacher.sessionEditPage.inUse")}
                   </span>
                 </button>
               ))}
               {exercises.length === 0 && (
                 <div className="col-span-3 rounded-lg border-2 border-dashed border-indigo-200 p-6 text-center text-sm text-muted-foreground">
-                  Chưa có bài tập nào. Nhấn &ldquo;Thêm bài tập mới&rdquo; để
-                  bắt đầu.
+                  {t("teacher.sessionEditPage.emptyHint")}{" "}
+                  {t("teacher.sessionEditPage.toStart")}
                 </div>
               )}
             </div>
@@ -919,7 +382,7 @@ export function SessionEditPage({
             />
           ) : (
             <section className="rounded-xl border bg-card p-6 text-sm text-muted-foreground">
-              Chọn một bài tập để bắt đầu chỉnh sửa.
+              {t("teacher.sessionEditPage.pickToEdit")}
             </section>
           )}
         </main>
@@ -965,11 +428,12 @@ function BankPicker({
   onClose: () => void;
   onConfirm: () => void;
 }) {
+  const { t } = useLocale();
   const titles = new Set(existingTitles.map((title) => title.trim().toLocaleLowerCase()));
   // Bài đã ở buổi này hoặc trùng tên bài đang có thì không sao chép thêm được.
   const disabledReason = (problem: ProblemListItem) => {
-    if (problem.lesson_id === lessonId) return "Đang dùng trong buổi này";
-    if (titles.has(problem.title.trim().toLocaleLowerCase())) return "Trùng tên bài đã có";
+    if (problem.lesson_id === lessonId) return t("teacher.sessionEditPage.inUseHere");
+    if (titles.has(problem.title.trim().toLocaleLowerCase())) return t("teacher.sessionEditPage.duplicateName");
     return null;
   };
   return (
@@ -977,15 +441,15 @@ function BankPicker({
       <div className="w-full max-w-2xl space-y-4 rounded-2xl bg-card p-6">
         <div className="flex min-w-0 flex-wrap items-center justify-between gap-2">
           <h2 className="min-w-0 flex-1 break-words text-xl font-bold">
-            Thêm bài từ ngân hàng/lesson khác
+            {t("teacher.sessionEditPage.addFromOther")}
           </h2>
           <Button variant="ghost" size="icon" className="shrink-0" onClick={onClose}>
             <X className="size-4" />
           </Button>
         </div>
         <p className="text-sm text-muted-foreground">
-          Bài được chọn sẽ được sao chép thành bản riêng của buổi học. Không thể
-          chọn nội dung trùng bài đã có. Cuộn xuống cuối danh sách để tải thêm.
+          {t("teacher.sessionEditPage.copyNote1")}
+          {" "}{t("teacher.sessionEditPage.copyNote2")}
         </p>
         <ProblemBankPicker
           courseId={courseId}
@@ -997,10 +461,10 @@ function BankPicker({
         />
         <div className="flex justify-end gap-2">
           <Button variant="outline" onClick={onClose}>
-            Hủy
+            {t("action.cancel")}
           </Button>
           <Button disabled={!selected.length || saving} onClick={onConfirm}>
-            {saving ? "Đang thêm..." : `Xác nhận thêm (${selected.length})`}
+            {saving ? t("teacher.sessionEditPage.adding") : t("teacher.sessionEditPage.confirmAdd", { length: selected.length })}
           </Button>
         </div>
       </div>

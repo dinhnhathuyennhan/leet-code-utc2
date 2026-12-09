@@ -51,21 +51,27 @@ beforeEach(() => {
   vi.clearAllMocks();
 });
 
-it("hiển thị đủ 5 tab ngôn ngữ được backend hỗ trợ", () => {
+const languageSelect = () => screen.getByRole("combobox", { name: "Ngôn ngữ lập trình" });
+const optionLabels = () =>
+  Array.from(languageSelect().querySelectorAll("option")).map((option) => option.textContent);
+
+it("combobox có đủ 5 ngôn ngữ backend hỗ trợ, không ghi phiên bản", () => {
   render(<Harness />);
 
-  expect(screen.getByRole("button", { name: /Python 3\.8/ })).toBeInTheDocument();
-  expect(screen.getByRole("button", { name: /C\+\+ \(GCC 9\.2\)/ })).toBeInTheDocument();
-  expect(screen.getByRole("button", { name: /Java 13/ })).toBeInTheDocument();
-  expect(screen.getByRole("button", { name: /C \(GCC 9\.2\)/ })).toBeInTheDocument();
-  expect(screen.getByRole("button", { name: /JavaScript \(Node 12\)/ })).toBeInTheDocument();
+  expect(optionLabels()).toEqual(["Python", "C++", "Java", "C", "JavaScript"]);
+  expect(languageSelect()).toHaveValue("python");
+});
+
+it("không hiện tên file Main", () => {
+  render(<Harness />);
+
+  expect(screen.queryByText(/^Main\./)).not.toBeInTheDocument();
 });
 
 it("chỉ hiện các ngôn ngữ được problem hỗ trợ (grading mode)", () => {
   render(<Harness supportedLanguages={["python", "java"]} />);
 
-  expect(screen.getByRole("button", { name: /Java 13/ })).toBeInTheDocument();
-  expect(screen.queryByRole("button", { name: /C\+\+ \(GCC 9\.2\)/ })).not.toBeInTheDocument();
+  expect(optionLabels()).toEqual(["Python", "Java"]);
 });
 
 it("nạp mã mẫu của ngôn ngữ đang chọn vào ô soạn code", async () => {
@@ -84,7 +90,7 @@ it("đổi ngôn ngữ thì nạp lại mã mẫu mới, không giữ code của
     expect(screen.getByLabelText("Mã nguồn bài nộp")).toHaveValue(STARTER_CODES.python);
   });
 
-  await user.click(screen.getByRole("button", { name: /C\+\+ \(GCC 9\.2\)/ }));
+  await user.selectOptions(languageSelect(), "cpp");
 
   await waitFor(() => {
     expect(screen.getByLabelText("Mã nguồn bài nộp")).toHaveValue(STARTER_CODES.cpp);
@@ -101,16 +107,16 @@ it("hiện cảnh báo khi người dùng đã sửa code rồi mới đổi ng�
   await user.type(textarea, "print('cua toi')");
   expect(textarea).toHaveValue("print('cua toi')");
 
-  await user.click(screen.getByRole("button", { name: /Java 13/ }));
+  await user.selectOptions(languageSelect(), "java");
 
-  expect(await screen.findByRole("status")).toHaveTextContent(/Đã đổi sang .*Java 13/);
+  expect(await screen.findByRole("status")).toHaveTextContent(/Đã đổi sang Java/);
 });
 
 it("không hiện cảnh báo nếu người dùng chưa sửa code", async () => {
   const user = userEvent.setup();
   render(<Harness />);
 
-  await user.click(screen.getByRole("button", { name: /Java 13/ }));
+  await user.selectOptions(languageSelect(), "java");
 
   await waitFor(() => {
     expect(screen.getByLabelText("Mã nguồn bài nộp")).toHaveValue(STARTER_CODES.java);

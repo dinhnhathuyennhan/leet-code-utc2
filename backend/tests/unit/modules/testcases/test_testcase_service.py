@@ -166,16 +166,37 @@ class TestUpdateTestcase:
             testcase_lesson.lesson_id,
             testcase_problem.problem_id,
             testcase.testcase_id,
-            UpdateRequest(input=[8], expected_output=None, is_sample=True),
+            UpdateRequest(input=[[8, 1], 9], is_sample=True),
             testcase_teacher,
         )
         session.refresh(testcase)
-        assert testcase.input == "[8]" and testcase.input_type == "json_args"
-        assert (
-            testcase.expected_output == "null"
-            and testcase.expected_output_type == "json"
-        )
+        assert testcase.input == "[[8,1],9]"
+        # expected_output không gửi thì giữ nguyên
+        assert testcase.expected_output == "[0,1]"
         assert testcase.is_sample is True
+
+    def test_update_testcase_rejects_value_not_matching_signature(
+        self,
+        session,
+        testcase_teacher,
+        testcase_course,
+        testcase_lesson,
+        testcase_problem,
+        testcase_factory,
+    ):
+        testcase = testcase_factory(testcase_problem, is_sample=False)
+        with pytest.raises(InvalidFormatError, match="Testcase, expected_output: cần int\\[\\], nhận null"):
+            testcase_service.update_testcase(
+                session,
+                testcase_course.course_id,
+                testcase_lesson.lesson_id,
+                testcase_problem.problem_id,
+                testcase.testcase_id,
+                UpdateRequest(expected_output=None),
+                testcase_teacher,
+            )
+        session.refresh(testcase)
+        assert testcase.expected_output == "[0,1]"
 
     def test_update_testcase_rejects_explicit_null_sample_value(
         self,
@@ -250,16 +271,16 @@ class TestAddTestcase:
             testcase_course.course_id,
             testcase_lesson.lesson_id,
             testcase_problem.problem_id,
-            ProblemTestcaseUpdate(input=[4, 5], expected_output=9, is_sample=True),
+            ProblemTestcaseUpdate(input=[[4, 5], 9], expected_output=[0, 1], is_sample=True),
             testcase_teacher,
         )
         session.refresh(testcase_problem)
         saved = session.exec(
             select(CaseModel).where(CaseModel.problem_id == testcase_problem.problem_id)
         ).one()
-        assert saved.input == "[4,5]" and saved.expected_output == "9"
+        assert saved.input == "[[4,5],9]" and saved.expected_output == "[0,1]"
         assert testcase_problem.total_number_testcase == 1
-        assert response.testcases[0].input == [4, 5]
+        assert response.testcases[0].input == [[4, 5], 9]
 
     def test_add_testcase_requires_course_owner(
         self,
@@ -374,7 +395,7 @@ class TestBatchUpdateSample:
 
 class TestExportTestcases:
     @pytest.mark.parametrize("export_format", ["json", "zip"])
-    def test_export_testcases_preserves_json_and_legacy_formats(
+    def test_export_testcases_round_trips_through_upload_parser(
         self,
         session,
         testcase_teacher,
@@ -385,13 +406,7 @@ class TestExportTestcases:
         export_format,
     ):
         testcase_factory(testcase_problem, is_sample=True)
-        legacy = testcase_factory(
-            testcase_problem,
-            input_value="2 7 9",
-            expected_output="0 1",
-            input_type="stdin",
-            expected_output_type="stdout",
-        )
+        testcase_factory(testcase_problem, input_value='[[3,"x"],9]', expected_output="[1,0]")
         content = testcase_service.export_testcases(
             session,
             testcase_course.course_id,
@@ -409,15 +424,32 @@ class TestExportTestcases:
                     archive.read(f"testcases_{testcase_problem.problem_id}.json")
                 )
         assert payload["problem_title"] == testcase_problem.title
-        assert payload["testcases"][1]["input"] == "2 7 9"
-        assert payload["testcases"][1]["expected_output_type"] == "stdout"
-        assert legacy.input == "2 7 9"
+        assert payload["testcases"][0]["input"] == [[2, 7, 11, 15], 9]
+        assert payload["testcases"][1]["expected_output"] == [1, 0]
 
         imported = parse_testcases(f"testcases.{export_format}", content)
-        assert imported[1]["input"] == "2 7 9"
-        assert imported[1]["expected_output"] == "0 1"
-        assert imported[1]["input_type"] == "stdin"
-        assert imported[1]["expected_output_type"] == "stdout"
+        assert imported[0]["input"] == [[2, 7, 11, 15], 9]
+        assert imported[1]["input_type"] == "json_args"
+        assert imported[1]["expected_output_type"] == "json"
+
+    def test_non_json_testcase_is_exported_raw_but_cannot_be_uploaded_again(
+        self,
+        session,
+        testcase_teacher,
+        testcase_course,
+        testcase_lesson,
+        testcase_problem,
+        testcase_factory,
+    ):
+        # Dữ liệu hỏng (không phải JSON) vẫn xem/xuất được để sửa, nhưng không nạp lại được.
+        testcase_factory(testcase_problem, input_value="2 7 9", expected_output="0 1")
+        content = testcase_service.export_testcases(
+            session, testcase_course.course_id, testcase_lesson.lesson_id,
+            testcase_problem.problem_id, "json", testcase_teacher,
+        )
+        assert json.loads(content)["testcases"][0]["input"] == "2 7 9"
+        with pytest.raises(InvalidFormatError, match="mảng các đối số"):
+            parse_testcases("testcases.json", content)
 
     def test_export_testcases_rejects_unsupported_format(
         self,
@@ -441,50 +473,62 @@ class TestExportTestcases:
 
 
 class TestPreviewTestcases:
-    def test_preview_testcases_reports_each_invalid_item_and_duplicate_output_warning(
-        self,
-    ):
-        response = testcase_service.preview_testcases(
-            PreviewRequest(
-                testcases=[
-                    "not an object",
-                    {"input": []},
-                    {"input": 1, "expected_output": 1},
-                    {"input": [], "expected_output": float("nan")},
-                    {"input": [], "expected_output": 1, "is_sample": 1},
-                    {"input": [], "expected_output": 1, "input_type": "stdin"},
-                    {
-                        "input": [],
-                        "expected_output": 1,
-                        "expected_output_type": "stdout",
-                    },
-                    {"input": [1], "expected_output": 10, "is_sample": True},
-                    {"input": [2], "expected_output": 10, "is_sample": False},
-                ]
-            )
+    @staticmethod
+    def _preview(session, teacher, course, lesson, problem, testcases):
+        return testcase_service.preview_testcases(
+            session, course.course_id, lesson.lesson_id, problem.problem_id,
+            PreviewRequest(testcases=testcases), teacher,
         )
 
+    def test_preview_testcases_reports_each_invalid_item_and_duplicate_output_warning(
+        self, session, testcase_teacher, testcase_course, testcase_lesson, testcase_problem,
+    ):
+        response = self._preview(session, testcase_teacher, testcase_course, testcase_lesson, testcase_problem, [
+            "not an object",
+            {"input": []},
+            {"input": 1, "expected_output": 1},
+            {"input": [[1], 2], "expected_output": float("nan")},
+            {"input": [[1], 2], "expected_output": [0], "is_sample": 1},
+            {"input": [[1], 2], "expected_output": [0], "input_type": "stdin"},
+            {"input": [[1], 2], "expected_output": [0], "expected_output_type": "stdout"},
+            {"input": [[1, 2], 3], "expected_output": [0, 1], "is_sample": True},
+            {"input": [[2, 1], 3], "expected_output": [0, 1], "is_sample": False},
+            {"input": [[1], "2"], "expected_output": [0]},
+        ])
+
         assert response.valid is False
-        assert [error.index for error in response.errors] == [*range(1, 8), 10]
-        assert response.count == 9
+        assert [error.index for error in response.errors] == [*range(1, 8), 10, 11]
+        assert response.errors[7].message == (
+            'Testcase #10, tham số target: cần int (số nguyên 32-bit; số lớn hơn hãy dùng long), nhận "2"'
+        )
+        assert response.count == 10
         assert response.sample_count == 1 and response.hidden_count == 1
         assert any(
             "cùng expected_output" in warning.message for warning in response.warnings
         )
 
-    def test_preview_testcases_warns_when_valid_items_have_no_sample(self):
-        response = testcase_service.preview_testcases(
-            PreviewRequest(testcases=[
-                {"input": [index], "expected_output": {"ok": True}, "is_sample": False}
-                for index in range(10)
-            ])
-        )
+    def test_preview_testcases_warns_when_valid_items_have_no_sample(
+        self, session, testcase_teacher, testcase_course, testcase_lesson, testcase_problem,
+    ):
+        response = self._preview(session, testcase_teacher, testcase_course, testcase_lesson, testcase_problem, [
+            {"input": [[index], index], "expected_output": [0], "is_sample": False}
+            for index in range(10)
+        ])
         assert not response.valid
         assert response.sample_count == 0 and response.hidden_count == 10
         assert any("ít nhất 3 testcase mẫu" in error.message for error in response.errors)
         assert any(
             "Không có testcase mẫu" in warning.message for warning in response.warnings
         )
+
+    def test_preview_of_legacy_problem_needs_reimport(
+        self, session, testcase_teacher, testcase_course, testcase_lesson, testcase_problem_factory,
+    ):
+        legacy = testcase_problem_factory(testcase_lesson, signature=None)
+        with pytest.raises(ConflictError, match="import lại"):
+            self._preview(session, testcase_teacher, testcase_course, testcase_lesson, legacy, [
+                {"input": [[1], 1], "expected_output": [0]},
+            ])
 
 
 def _fill_valid_problem(testcase_factory, problem, *, samples: int = 3, hidden: int = 7):
@@ -509,7 +553,7 @@ class TestTestcaseCoverageRules:
             testcase_service.add_testcase(
                 session, testcase_course.course_id, testcase_lesson.lesson_id,
                 testcase_problem.problem_id,
-                ProblemTestcaseUpdate(input=[1, 2], expected_output=3), testcase_teacher,
+                ProblemTestcaseUpdate(input=[[1, 2], 3], expected_output=[0, 1]), testcase_teacher,
             )
 
     def test_add_rejects_stdin_style_testcase_for_function_problem(

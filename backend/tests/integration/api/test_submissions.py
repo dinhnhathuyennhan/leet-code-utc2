@@ -21,6 +21,7 @@ from app.core.utils.datetime_utils import now_utc
 from app.main import app
 from app.models.entities import Submission
 from app.modules.submissions.judge0 import service as judge_service
+from app.modules.submissions.judge0.signature.drivers import cases_stdin
 from app.modules.submissions.judge0.judge0_client import Judge0Result
 from tests.support.fixtures.builders import make_enrollment, make_testcase, make_user
 
@@ -119,9 +120,9 @@ SYNTAX_ERROR = "def two_sum(nums, target)\n    return []\n"
 
 
 class LocalJudge0:
-    """Judge0 giả: chạy source (đã bọc harness) bằng Python hiện tại, trả kết quả theo token.
+    """Judge0 giả: chạy source (đã bọc driver) bằng Python hiện tại, trả kết quả theo token.
 
-    Giữ nguyên phần việc của backend (sinh harness, đọc dấu mốc, so output, tổng hợp
+    Giữ nguyên phần việc của backend (sinh driver, đọc dấu mốc, so output, tổng hợp
     trạng thái); chỉ thay phần gọi HTTP tới Judge0.
     """
 
@@ -132,7 +133,7 @@ class LocalJudge0:
     def __init__(self, *args, **kwargs):
         pass
 
-    def create_batch(self, source, language, stdins, time_limit_seconds):
+    def create_batch(self, source, language, stdins, time_limit_seconds, limits=None):
         assert language == "python"
         LocalJudge0.batches.append(list(stdins))
         tokens = []
@@ -325,7 +326,8 @@ class TestRunRoute:
         body = response.json()
         assert body["status"] == "accepted"
         assert len(body["cases"]) == 3
-        assert LocalJudge0.batches == [[case[0] for case in CASES if case[2]]]
+        # Mọi testcase mẫu gửi chung một lần chạy (JUDGE_BATCH_TESTCASES)
+        assert LocalJudge0.batches == [[cases_stdin([case[0] for case in CASES if case[2]])]]
         assert session.exec(select(Submission)).all() == []
         assert judge0 == []
 

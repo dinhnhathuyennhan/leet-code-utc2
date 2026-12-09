@@ -7,11 +7,10 @@
 - Base path: `/courses/{course_id}/lessons/{lesson_id}/problems/{problem_id}/testcases` (ký hiệu `BASE`).
 - Các thao tác ghi (thêm, sửa, xoá, đổi mẫu hàng loạt, upload) chỉ dành cho Teacher chủ Course (`require_role(Role.TEACHER)`). Admin chỉ xem: danh sách, tải về (`/download`) và kiểm tra payload (`/preview`); gọi API ghi nhận 403.
 - Không cho thay testcase khi Problem đã có Submission.
-- Mỗi Problem chỉ có một cách chấm, suy ra từ `function_name` và không đổi sau khi tạo bài.
-- Problem có `function_name` dùng `input` là mảng đối số JSON và `expected_output` là giá trị JSON. Problem không có `function_name` dùng input/stdout dạng chuỗi; Java chỉ hỗ trợ kiểu này.
-- Testcase được lưu và trả về theo kiểu dữ liệu đã khai báo. Bản ghi stdin/stdout dùng `input_type=stdin` và `expected_output_type=stdout`.
+- Chỉ có một cách chấm theo chữ ký hàm (`signature`, xem `api-design-problem.md`). `input` là mảng đối số JSON, đúng số lượng `signature.params` và mỗi phần tử đúng kiểu tham số tương ứng; `expected_output` là giá trị JSON đúng kiểu `signature.return_type`; hàm `void` thì `expected_output` là giá trị tham số đầu tiên sau khi gọi (đúng kiểu tham số đầu), `void` không có tham số ⇒ `null`. Testcase sai kiểu bị từ chối 422 với vị trí cụ thể, ví dụ `Testcase #3, tham số target: cần int (số nguyên 32-bit; số lớn hơn hãy dùng long), nhận "5"` (lỗi trong mảng có chỉ số, ví dụ `tham số nums[2]`).
+- Testcase luôn lưu dạng JSON (DB không còn cột loại testcase); response và file export vẫn trả cố định `input_type=json_args`, `expected_output_type=json`, request không cần gửi (gửi giá trị khác ⇒ 422). Chế độ stdin/stdout đã bị bỏ.
 - Mỗi Problem mới/cập nhật phải có 10–50 testcase tổng cộng, ít nhất 3 mẫu và 5 ẩn; thêm testcase bị chặn ở 50 và xóa/phân loại không được làm vi phạm các mức tối thiểu.
-- Problem có `function_name` so sánh kết quả JSON theo quy tắc: số nguyên so sánh chính xác; khi một trong hai bên là số thực thì so sánh có dung sai (`rel_tol = 1e-9`, `abs_tol = 1e-9`); chuỗi, bool, null, thứ tự phần tử của list và tập key của object so sánh chính xác. Problem stdin/stdout so sánh chuỗi sau khi trim khoảng trắng hai đầu.
+- So sánh kết quả JSON: số nguyên so sánh chính xác; khi một trong hai bên là số thực thì so sánh có dung sai (`rel_tol = 1e-9`, `abs_tol = 1e-9`), nên hàm trả `double` mà ra `1` vẫn khớp `1.0`; chuỗi, bool, null, thứ tự phần tử của list và tập key của object so sánh chính xác.
 - Run của Student chỉ chạy testcase mẫu và không tạo Submission; Submit chạy toàn bộ testcase (mẫu và ẩn) và tạo Submission. Hai luồng dùng chung cách so sánh. Admin chạy thử (preview) chạy toàn bộ testcase và không tạo Submission.
 
 ## GET /courses/{course_id}/lessons/{lesson_id}/problems/{problem_id}/testcases — Danh sách testcase
@@ -36,8 +35,8 @@ Người dùng có quyền xem Course được gọi. Student luôn chỉ nhận
 
 | Field | Kiểu | Bắt buộc | Ghi chú |
 |---|---|---|---|
-| input | array hoặc string | có | Function mode: mảng đối số theo thứ tự. stdin/stdout mode: chuỗi stdin |
-| expected_output | JSON value hoặc string | có | Function mode: giá trị function cần trả về. stdin/stdout mode: chuỗi stdout |
+| input | array | có | Mảng đối số theo thứ tự `signature.params`, đúng kiểu |
+| expected_output | JSON value | có | Giá trị hàm cần trả về, đúng kiểu `signature.return_type` |
 | is_sample | boolean | không | Mặc định false |
 
 **Response 200 OK**: `ProblemDetailResponse` sau khi thêm.
@@ -46,7 +45,7 @@ Người dùng có quyền xem Course được gọi. Student luôn chỉ nhận
 
 ## PATCH /courses/{course_id}/lessons/{lesson_id}/problems/{problem_id}/testcases/{testcase_id} — Cập nhật testcase
 
-**Request body**: `input`, `expected_output`, `is_sample` optional; field không gửi được bỏ qua. Kiểu input/output phải khớp grading mode của Problem.
+**Request body**: `input`, `expected_output`, `is_sample` optional; field không gửi được bỏ qua. Kiểu input/output phải khớp chữ ký của Problem.
 
 **Response 200 OK**: `ProblemDetailResponse`.
 
@@ -75,11 +74,13 @@ Người dùng có quyền xem Course được gọi. Student luôn chỉ nhận
 
 **Request body**: `{ "testcases": [...] }`; danh sách không được rỗng.
 
-Không ghi database. Payload phải có 10–50 testcase, ít nhất 3 mẫu và 5 ẩn; mỗi testcase dùng cặp `input_type`/`expected_output_type` tương ứng (`json_args`/`json` hoặc `stdin`/`stdout`), và kiểu giá trị phải phù hợp với cặp đó. `is_sample` nếu gửi phải là boolean.
+Không ghi database. Payload phải có 10–50 testcase, ít nhất 3 mẫu và 5 ẩn; mỗi testcase phải khớp chữ ký của Problem (số đối số, kiểu từng đối số, kiểu trả về). Nếu gửi `input_type`/`expected_output_type` thì chỉ nhận `json_args`/`json`. `is_sample` nếu gửi phải là boolean.
 
 **Response 200 OK**: `valid`, `count`, `sample_count`, `hidden_count`, `errors` (index 1-based và message), `warnings`.
 
-**Response lỗi**: 403 không phải Admin/Teacher; 422 payload rỗng/sai cấu trúc cấp ngoài.
+**Response lỗi**: 403 không phải Admin/Teacher hoặc không có quyền xem Course; 404 Problem không tồn tại/không thuộc Lesson; 409 Problem cũ chưa có `signature` (cần import lại); 422 payload rỗng/sai cấu trúc cấp ngoài.
+
+Lỗi kiểu của từng testcase nằm trong `errors` (không trả 422), ví dụ `{ "index": 3, "message": "Testcase #3, expected_output: cần int (...), nhận \"5\"" }`. Testcase sai kiểu không được tính vào `sample_count`/`hidden_count`.
 
 ## GET /courses/{course_id}/lessons/{lesson_id}/problems/{problem_id}/testcases/download — Tải testcase
 
@@ -93,7 +94,7 @@ Admin (mọi Course, chỉ để xem) và Teacher chủ Course tải toàn bộ 
 
 ## POST /courses/{course_id}/lessons/{lesson_id}/problems/{problem_id}/testcases/upload — Thay toàn bộ testcase từ file
 
-File upload JSON hoặc ZIP chứa JSON; tối đa 5 MB, phần ZIP giải nén tối đa 20 MB. Testcase cần có kiểu dữ liệu phù hợp với grading mode của Problem; `is_sample` nếu có phải là boolean. File export có marker `input_type` và `expected_output_type` nên có thể upload lại. Payload rỗng hoặc sai định dạng bị từ chối. Thay đổi bị chặn khi Problem đã có Submission.
+File upload JSON hoặc ZIP chứa JSON; tối đa 5 MB, phần ZIP giải nén tối đa 20 MB. Testcase phải khớp chữ ký của Problem; `is_sample` nếu có phải là boolean. File export có marker `input_type` và `expected_output_type` (`json_args`/`json`) nên có thể upload lại; file chứa testcase `stdin`/`stdout` cũ bị từ chối. Payload rỗng hoặc sai định dạng bị từ chối. Thay đổi bị chặn khi Problem đã có Submission.
 
 **Response 200 OK**: `ProblemDetailResponse`.
 

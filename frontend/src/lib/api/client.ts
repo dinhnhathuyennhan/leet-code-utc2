@@ -68,13 +68,32 @@ function extractErrorDetail(data: unknown, status: number): string {
 }
 
 /**
+ * Mã lỗi dùng chung cho nhiều tình huống: message backend mới cho biết sai ở đâu (vd
+ * "Testcase #3, tham số target: ..."), nên bản dịch chung không được thay mất nó.
+ */
+const DETAIL_CARRYING_CODES = new Set([
+  "VALIDATION_ERROR",
+  "INVALID_FORMAT",
+  "EMPTY_FIELD",
+  "CONFLICT",
+  "NOT_FOUND",
+  "FORBIDDEN",
+  "INVALID_EXCEL_FORMAT",
+  "FIELD_NOT_EDITABLE",
+]);
+
+/**
  * Backend luôn trả message tiếng Việt. Khi giao diện đang ở tiếng Anh và có `error_code`
  * đã khai báo (`apiError.<CODE>`), hiển thị bản dịch tiếng Anh; ngược lại giữ message gốc.
+ * Với mã lỗi dùng chung (`DETAIL_CARRYING_CODES`) thì giữ kèm message gốc sau bản dịch.
  */
-function localizeErrorDetail(code: string | null, detail: string, status: number): string {
+export function localizeErrorDetail(code: string | null, detail: string, status: number): string {
   if (status >= 500 || !code || getLocaleSnapshot() !== "en") return detail;
   const key = `apiError.${code}`;
-  return key in DICTIONARY ? translate(key as TranslationKey) : detail;
+  if (!(key in DICTIONARY)) return detail;
+  const translated = translate(key as TranslationKey);
+  if (!DETAIL_CARRYING_CODES.has(code) || !detail.trim()) return translated;
+  return `${translated} (${detail.trim()})`;
 }
 
 // ─── wrapAxiosError ───────────────────────────────────────────────────────────

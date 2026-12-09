@@ -4,6 +4,7 @@ Kết luận phải giống chạy riêng từng testcase: testcase nào lần c
 được (chương trình dừng giữa chừng, output hỏng, dùng quá giới hạn CPU riêng) thì được
 chạy lại riêng.
 """
+import time
 from types import SimpleNamespace
 
 import pytest
@@ -283,3 +284,86 @@ def test_time_limit_as_last_testcase_keeps_earlier_results(monkeypatch, problem)
 
     assert reruns == []
     assert [status for _, status, _ in judged] == ["accepted", "time_limit_exceeded"]
+
+
+def test_python_syntax_error_raised_while_running_keeps_earlier_results(monkeypatch, problem):
+    """SyntaxError do code raise lúc chạy (Judge0 báo runtime error): không coi cả lần chạy là
+    lỗi biên dịch. Test trước đó giữ kết quả, test làm dừng chạy lại riêng, test sau như cách
+    chạy riêng (lỗi biên dịch thì phần còn lại là compile_error)."""
+    testcases = [_testcase(1), _testcase(2), _testcase(3)]
+    stderr = f"in 1{MARKER}Traceback ...\nSyntaxError: bad literal"
+    crashed = _result(_case(0, 1), status=STATUS_RUNTIME_ERROR, stderr=stderr)
+    assert crashed.system_status == "compile_error"
+
+    judged, client, reruns = _judge(
+        monkeypatch, problem, testcases, [crashed], rerun_status="compile_error",
+    )
+
+    assert len(client.stdins) == 1
+    assert reruns == [[2]]
+    assert [status for _, status, _ in judged] == ["accepted", "compile_error", "compile_error"]
+
+
+def test_hidden_stderr_of_batched_run_is_not_exposed_as_compile_output(monkeypatch, problem):
+    """compile_output chỉ lấy từ lần chạy riêng của testcase làm dừng, không phải stderr của
+    cả lần chạy chung (chứa print của testcase ẩn)."""
+    sample = SimpleNamespace(testcase_id=1, input="[1]", expected_output="1", is_sample=True)
+    hidden = SimpleNamespace(testcase_id=2, input="[42]", expected_output="42", is_sample=False)
+    batch_stderr = f"sample 1{MARKER}secret 42\nSyntaxError: x"
+    crashed = _result(_case(0, 1), status=STATUS_RUNTIME_ERROR, stderr=batch_stderr)
+    monkeypatch.setattr(judge_service, "Judge0Client", FakeClient([[crashed]]))
+    alone = _result(None, status=STATUS_RUNTIME_ERROR, stderr="secret 42\nSyntaxError: x")
+
+    judged = judge_service._run_batched(
+        problem, CODE, [sample, hidden], 30,
+        lambda cases: [(alone, "compile_error", None) for _ in cases], marker=MARKER,
+    )
+
+    output = judge_service._compile_output_of(judged, [sample, hidden])
+    assert output == judge_service.HIDDEN_COMPILE_ERROR_NOTE
+
+
+def test_expired_deadline_sends_nothing_more_to_judge0(monkeypatch, problem):
+    client = FakeClient([])
+    monkeypatch.setattr(judge_service, "Judge0Client", client)
+    reruns = []
+
+    judged = judge_service._run_batched(
+        problem, CODE, [_testcase(1), _testcase(2)], 30,
+        lambda cases: reruns.append(cases) or [], marker=MARKER,
+        deadline=time.monotonic() - 1,
+    )
+
+    assert [status for _, status, _ in judged] == ["internal_error", "internal_error"]
+    assert client.stdins == []
+    assert reruns == []
+
+
+def test_run_shares_one_deadline_across_rounds_and_reruns(monkeypatch, problem):
+    """Run: mọi lần chờ Judge0 (vòng chạy chung + chạy lại riêng) dùng chung ``timeout``."""
+    clock = {"now": 100.0}
+    monkeypatch.setattr(judge_service.time, "monotonic", lambda: clock["now"])
+    waits: list[float] = []
+
+    class SlowClient(FakeClient):
+        def wait_for_results(self, tokens, timeout, heartbeat=None):
+            waits.append(timeout)
+            clock["now"] += 6
+            return super().wait_for_results(tokens, timeout, heartbeat)
+
+    testcases = [_testcase(1), _testcase(2)]
+    crashed = _result(None, status=STATUS_RUNTIME_ERROR, stderr="boom")
+    monkeypatch.setattr(judge_service, "Judge0Client", SlowClient([[crashed]]))
+
+    def run_judge(problem, data, cases, timeout, *args, **kwargs):
+        waits.append(timeout)
+        clock["now"] += 6
+        return [(None, "runtime_error", None) for _ in cases]
+
+    monkeypatch.setattr(judge_service, "_run_judge", run_judge)
+
+    judged = judge_service._judge_testcases(problem, CODE, testcases, 10)
+
+    assert waits == [10, 4]  # lần chạy lại riêng chỉ còn 10 - 6 giây
+    # Hết hạn sau lần chạy lại: không gửi vòng sau, test còn lại là lỗi hệ thống
+    assert [status for _, status, _ in judged] == ["runtime_error", "internal_error"]

@@ -249,7 +249,7 @@ def _split_run(
 ) -> tuple[list[Judged | None], bool, int]:
     """Kết quả từng testcase của một lần chạy nhiều testcase.
 
-    Trả về (kết quả, có lỗi biên dịch, vị trí testcase làm lần chạy dừng). Phần tử None =
+    Trả về (kết quả, có lỗi trình biên dịch, vị trí testcase làm lần chạy dừng). Phần tử None =
     chưa kết luận được: testcase từ vị trí dừng trở đi (chương trình chết, output hỏng),
     hoặc testcase đã chạy xong nhưng dùng quá giới hạn CPU riêng. Testcase driver báo quá
     giờ (``timed_out``) là ``time_limit_exceeded`` luôn, không cần chạy lại.
@@ -257,7 +257,12 @@ def _split_run(
     count = len(testcases)
     if not result.finished:
         return [(result, "internal_error", None)] * count, False, count
-    if result.status_id != STATUS_ACCEPTED and result.system_status == "compile_error":
+    if result.status_id == JUDGE0_STATUS_COMPILE_ERROR:
+        # Lỗi của trình biên dịch không phụ thuộc input: áp cho mọi testcase. Lỗi cú pháp
+        # Python thì Judge0 báo là runtime error (``system_status`` đoán theo stderr), có thể
+        # do code sinh viên raise lúc chạy một testcase và stderr chứa print của mọi
+        # testcase trong lần chạy: xử lý như lần chạy bị dừng, testcase làm dừng được chạy
+        # lại riêng.
         return [(result, "compile_error", None)] * count, True, count
     outputs = extract_case_outputs(result.stdout, marker, count)
     if result.status_id != STATUS_ACCEPTED and len(outputs) == count and not outputs[-1].timed_out:
@@ -305,6 +310,7 @@ def _run_batched(
     rerun: Callable[[list[Testcase]], list[Judged]],
     heartbeat: Callable[[], None] | None = None,
     marker: str | None = None,
+    deadline: float | None = None,
 ) -> list[Judged]:
     """Chấm nhiều testcase trong mỗi lần chạy Judge0 (biên dịch một lần cho cả lần chạy).
 
@@ -312,8 +318,12 @@ def _run_batched(
     quá giờ) và testcase quá giới hạn CPU riêng được chấm bằng ``rerun`` (chạy riêng như
     cách cũ, nên kết luận giống hệt); các testcase sau testcase làm dừng sang vòng sau.
     Testcase chạy riêng bị TLE thì các testcase chưa chạy được đánh dấu ``skipped`` (dừng
-    sớm như cách cũ, tránh một bài lặp vô hạn chiếm máy chấm). Sau ``BATCH_ROUNDS`` vòng,
-    phần còn lại chạy riêng từng cái.
+    sớm như cách cũ, tránh một bài lặp vô hạn chiếm máy chấm); chạy riêng bị lỗi biên dịch
+    (lỗi cú pháp Python) thì các testcase chưa chạy cũng là ``compile_error`` như cách cũ.
+    Sau ``BATCH_ROUNDS`` vòng, phần còn lại chạy riêng từng cái.
+
+    ``deadline`` (``time.monotonic()``): mốc chung cho mọi lần chờ Judge0 (Run, preview), để
+    tổng thời gian không vượt ``timeout`` dù phải chạy nhiều vòng.
     """
     marker = marker or new_result_marker()
     source = _build_source(problem, data.language, data.code, marker)
@@ -321,7 +331,7 @@ def _run_batched(
     judged: list[Judged | None] = [None] * len(testcases)
     pending = list(range(len(testcases)))
     for _ in range(BATCH_ROUNDS):
-        if not pending:
+        if not pending or _expired(deadline):
             break
         runs = _plan_runs([testcases[i] for i in pending])
         client = Judge0Client()
@@ -333,13 +343,14 @@ def _run_batched(
                 problem.time_limit_seconds,
                 limits=[_run_limits(problem, data.language, len(run_cases)) for run_cases in runs],
             )
-            results = client.wait_for_results(tokens, timeout, heartbeat)
+            results = client.wait_for_results(tokens, _remaining(timeout, deadline), heartbeat)
         finally:
             client.close()
 
         culprits: list[int] = []
         later: list[int] = []
         stop = False
+        compile_failed_on_rerun = False
         start = 0
         for run_cases, result in zip(runs, results, strict=True):
             indexes = pending[start : start + len(run_cases)]
@@ -365,15 +376,32 @@ def _run_batched(
             for index, item in zip(culprits, rerun_judged, strict=True):
                 judged[index] = item
             stop = stop or any(status in _STOP_STATUSES for _, status, _ in rerun_judged)
-        if stop:
+            compile_failed_on_rerun = any(status == "compile_error" for _, status, _ in rerun_judged)
+        if compile_failed_on_rerun or stop:
+            fill = "compile_error" if compile_failed_on_rerun else SKIPPED_STATUS
             for index in later:
-                judged[index] = (None, SKIPPED_STATUS, None)
+                judged[index] = (None, fill, None)
             later = []
         pending = later
-    if pending:
+    if pending and _expired(deadline):
+        # Hết thời gian chung: không gửi thêm lên Judge0, báo lỗi hệ thống như khi chờ quá hạn.
+        for index in pending:
+            judged[index] = (None, "internal_error", None)
+    elif pending:
         for index, item in zip(pending, rerun([testcases[i] for i in pending]), strict=True):
             judged[index] = item
     return judged  # type: ignore[return-value]
+
+
+def _expired(deadline: float | None) -> bool:
+    return deadline is not None and time.monotonic() >= deadline
+
+
+def _remaining(timeout: float, deadline: float | None) -> float:
+    """Thời gian chờ Judge0 còn lại: ``timeout``, nhưng không vượt ``deadline`` chung."""
+    if deadline is None:
+        return timeout
+    return max(0.0, min(timeout, deadline - time.monotonic()))
 
 
 def _judge_testcases(
@@ -384,15 +412,18 @@ def _judge_testcases(
     heartbeat: Callable[[], None] | None = None,
     rerun: Callable[[list[Testcase]], list[Judged]] | None = None,
 ) -> list[Judged]:
-    """Chấm cho Run / chạy thử của admin / bài nộp: chạy chung khi bật
-    ``JUDGE_BATCH_TESTCASES``, không thì chạy riêng từng testcase như trước."""
+    """Chấm cho Run / chạy thử của admin: chạy chung khi bật ``JUDGE_BATCH_TESTCASES``,
+    không thì chạy riêng từng testcase như trước. Tổng thời gian chờ Judge0 (mọi vòng chạy
+    chung và chạy lại riêng) không vượt ``timeout``."""
+    deadline = time.monotonic() + timeout
+
     def run_each(cases: list[Testcase]) -> list[Judged]:
-        return _run_judge(problem, data, cases, timeout, heartbeat=heartbeat)
+        return _run_judge(problem, data, cases, _remaining(timeout, deadline), heartbeat=heartbeat)
 
     rerun = rerun or run_each
     if not config.JUDGE_BATCH_TESTCASES:
         return rerun(testcases)
-    return _run_batched(problem, data, testcases, timeout, rerun, heartbeat)
+    return _run_batched(problem, data, testcases, timeout, rerun, heartbeat, deadline=deadline)
 
 def run(
     session: Session,
@@ -424,7 +455,7 @@ def run(
             input=decode_testcase_value(tc.input),
             expected_output=decode_testcase_value(tc.expected_output),
             actual_output=actual,
-            stderr=result.stderr or result.message,
+            stderr=(result.stderr or result.message) if result is not None else None,
             time=_case_time(result, status, problem, data.language),
         )
         for index, (tc, (result, status, actual)) in enumerate(zip(samples, judged, strict=True))
@@ -468,7 +499,7 @@ def run_admin_preview(
             input=decode_testcase_value(testcase.input),
             expected_output=decode_testcase_value(testcase.expected_output),
             actual_output=actual,
-            stderr=result.stderr or result.message,
+            stderr=(result.stderr or result.message) if result is not None else None,
             time=_case_time(result, status, problem, data.language),
         )
         for index, (testcase, (result, status, actual)) in enumerate(zip(testcases, judged, strict=True), start=1)

@@ -340,45 +340,8 @@ def test_import_rejects_problem_with_too_many_testcases():
     assert len(inspection.issues) == 1
 
 
-def test_preview_duplicate_message_includes_existing_problem_title(
-    session, problem_factory
-):
-    """Preview issue for a DB duplicate must include the existing problem's title."""
-    existing = problem_factory(title="Two Sum")
-    payload = _problem_payload(
-        title="Two Sum",
-        description="Return matching indexes.",
-        function_name="two_sum",
-    )
-    payload["constraints"] = "1 <= n <= 100"
-    inspection = inspect_problem_import("problems.json", json.dumps(payload).encode())
-
-    preview = problem_service.preview_bank_problem_import(session, inspection)
-
-    assert preview.valid is False
-    assert len(preview.issues) == 1
-    issue_msg = preview.issues[0].message
-    assert f"ID {existing.problem_id}" in issue_msg
-    assert "Two Sum" in issue_msg
-
-
-def test_import_duplicate_message_includes_existing_problem_title(
-    session, problem_factory, problem_create_request_factory
-):
-    """import_bank_problems error message must include the existing problem's title."""
-    problem_factory(title="Two Sum")
-    duplicate = _request(
-        problem_create_request_factory,
-        title="Two Sum",
-        description="Return matching indexes.",
-        function_name="two_sum",
-        constraints="1 <= n <= 100",
-    )
-
-    with pytest.raises(InvalidFormatError) as exc_info:
-        problem_service.import_bank_problems(session, [duplicate])
-
-    assert "Two Sum" in str(exc_info.value.message)
+# Thông báo trùng đề (có tên + ID đề đã có) được kiểm tra qua API ở
+# tests/integration/api/test_problem_import.py, không lặp lại ở đây.
 
 
 def test_preview_valid_file_returns_correct_counts(session):

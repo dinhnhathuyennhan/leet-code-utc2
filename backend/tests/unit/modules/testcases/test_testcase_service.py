@@ -6,7 +6,7 @@ import pytest
 from pydantic import ValidationError
 from sqlmodel import select
 
-from app.core.exceptions import ConflictError, ForbiddenError, NotFoundError
+from app.core.exceptions import ConflictError, ForbiddenError, InvalidFormatError, NotFoundError
 from app.modules.problems.schemas import ProblemTestcaseUpdate
 from app.modules.testcases.schemas import (
     TestcaseBatchRequest as BatchRequest,
@@ -485,3 +485,67 @@ class TestPreviewTestcases:
         assert any(
             "Không có testcase mẫu" in warning.message for warning in response.warnings
         )
+
+
+def _fill_valid_problem(testcase_factory, problem, *, samples: int = 3, hidden: int = 7):
+    """Bộ testcase vừa đủ luật: ít nhất 10 testcase, 3 mẫu, 5 ẩn."""
+    cases = [
+        testcase_factory(problem, input_value=f"[{i}]", is_sample=i < samples)
+        for i in range(samples + hidden)
+    ]
+    return cases[:samples], cases[samples:]
+
+
+class TestTestcaseCoverageRules:
+    """Luật số lượng testcase áp dụng khi giảng viên sửa từng testcase của bài trong buổi."""
+
+    def test_add_rejects_the_51st_testcase(
+        self, session, testcase_teacher, testcase_course, testcase_lesson, testcase_problem,
+        testcase_factory,
+    ):
+        _fill_valid_problem(testcase_factory, testcase_problem, samples=3, hidden=47)
+
+        with pytest.raises(ConflictError, match="tối đa 50"):
+            testcase_service.add_testcase(
+                session, testcase_course.course_id, testcase_lesson.lesson_id,
+                testcase_problem.problem_id,
+                ProblemTestcaseUpdate(input=[1, 2], expected_output=3), testcase_teacher,
+            )
+
+    def test_add_rejects_stdin_style_testcase_for_function_problem(
+        self, session, testcase_teacher, testcase_course, testcase_lesson, testcase_problem,
+    ):
+        with pytest.raises(InvalidFormatError):
+            testcase_service.add_testcase(
+                session, testcase_course.course_id, testcase_lesson.lesson_id,
+                testcase_problem.problem_id,
+                ProblemTestcaseUpdate(input="1 2", expected_output="3"), testcase_teacher,
+            )
+
+    def test_turning_a_sample_hidden_cannot_drop_below_three_samples(
+        self, session, testcase_teacher, testcase_course, testcase_lesson, testcase_problem,
+        testcase_factory,
+    ):
+        samples, _ = _fill_valid_problem(testcase_factory, testcase_problem)
+
+        with pytest.raises(InvalidFormatError):
+            testcase_service.update_testcase(
+                session, testcase_course.course_id, testcase_lesson.lesson_id,
+                testcase_problem.problem_id, samples[0].testcase_id,
+                UpdateRequest(is_sample=False), testcase_teacher,
+            )
+        session.refresh(samples[0])
+        assert samples[0].is_sample is True
+
+    def test_delete_cannot_drop_below_ten_testcases(
+        self, session, testcase_teacher, testcase_course, testcase_lesson, testcase_problem,
+        testcase_factory,
+    ):
+        _, hidden = _fill_valid_problem(testcase_factory, testcase_problem)
+
+        with pytest.raises(InvalidFormatError):
+            testcase_service.delete_testcase(
+                session, testcase_course.course_id, testcase_lesson.lesson_id,
+                testcase_problem.problem_id, hidden[0].testcase_id, testcase_teacher,
+            )
+        assert session.get(CaseModel, hidden[0].testcase_id) is not None

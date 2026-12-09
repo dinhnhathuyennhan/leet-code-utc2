@@ -16,8 +16,14 @@ AUTHN_TOKEN=change-me-judge0-token
 
 ENABLE_WAIT_RESULT=false
 MAX_QUEUE_SIZE=200
+# Giữ true: isolate giới hạn bằng rlimit, không cần cgroup v1 (chạy được trên Ubuntu 24.04/cgroup v2).
+# Đổi sang false thì isolate dùng cgroup v1 => mọi bài ra Internal Error trên máy cgroup v2.
 ENABLE_PER_PROCESS_AND_THREAD_TIME_LIMIT=true
 ENABLE_PER_PROCESS_AND_THREAD_MEMORY_LIMIT=true
+
+# Code nộp lên không có mạng; client (kể cả có token) không bật mạng được cho từng submission
+ENABLE_NETWORK=false
+ALLOW_ENABLE_NETWORK=false
 
 CPU_TIME_LIMIT=15
 MAX_CPU_TIME_LIMIT=15

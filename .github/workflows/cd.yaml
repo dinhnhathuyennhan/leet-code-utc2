@@ -3,7 +3,10 @@ name: CD
 # Continuous Delivery cho EC2 chamcode-app.
 #
 # - Push nhánh `release/<version>` (vd release/1.0.0):
-#     CI (gọi lại ci.yaml) -> build + push image backend/frontend lên Docker Hub
+#     CI -> build + push image backend/frontend lên Docker Hub
+#     CI: nếu commit này đã có lần chạy workflow CI thành công khi push vào develop/main
+#     (cắt release thẳng từ develop) thì KHÔNG chạy lại; chưa có (commit mới trên nhánh
+#     release, hoặc develop đang đỏ) thì gọi lại ci.yaml, xanh mới build.
 #     -> CHỜ NGƯỜI DUYỆT (environment "production") -> SSH vào EC2 chạy deploy.sh.
 # - Chạy tay (Actions > CD > Run workflow) với một version ĐÃ CÓ trên Docker Hub:
 #     bỏ qua build, chỉ deploy (dùng để rollback hoặc deploy lại), vẫn phải duyệt.
@@ -42,9 +45,39 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  ci-status:
+    name: Kiểm tra CI của commit
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+    outputs:
+      passed: ${{ steps.check.outputs.passed }}
+    steps:
+      - name: Tìm lần chạy CI thành công cho commit này
+        id: check
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          SHA: ${{ github.sha }}
+        run: |
+          # Chỉ tính lần chạy do push (vào develop/main) đúng commit này. Lần chạy của PR test
+          # merge ref chứ không phải chính commit, nên không tính. Gọi API lỗi => coi như chưa
+          # có, CI sẽ chạy lại (an toàn hơn bỏ qua).
+          count="$(gh api "repos/$REPO/actions/workflows/ci.yaml/runs?head_sha=$SHA&event=push&status=success&per_page=1" \
+            --jq '.total_count' 2>/dev/null || echo 0)"
+          if [ "${count:-0}" -gt 0 ]; then
+            echo "passed=true" >> "$GITHUB_OUTPUT"
+            echo "CI đã xanh trên $SHA -> bỏ qua chạy lại CI"
+          else
+            echo "passed=false" >> "$GITHUB_OUTPUT"
+            echo "Chưa có lần chạy CI thành công cho $SHA -> chạy CI"
+          fi
+
   ci:
     name: CI
-    if: github.event_name == 'push'
+    needs: ci-status
+    if: github.event_name == 'push' && needs.ci-status.outputs.passed != 'true'
     uses: ./.github/workflows/ci.yaml
     secrets: inherit
 
@@ -111,8 +144,15 @@ jobs:
 
   build:
     name: Build & push ${{ matrix.service }}
-    needs: [ci, version]
-    if: github.event_name == 'push'
+    needs: [ci-status, ci, version]
+    # CI bị bỏ qua (đã xanh trên develop) hoặc vừa chạy xanh thì mới build
+    if: >-
+      always() &&
+      github.event_name == 'push' &&
+      needs.version.result == 'success' &&
+      needs.ci-status.result == 'success' &&
+      (needs.ci.result == 'success' ||
+       (needs.ci.result == 'skipped' && needs.ci-status.outputs.passed == 'true'))
     runs-on: ubuntu-latest
     environment: release-build
     strategy:

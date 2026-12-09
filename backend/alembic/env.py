@@ -35,6 +35,8 @@ target_metadata = SQLModel.metadata
 
 
 def get_url() -> str:
+    # DB_SSLMODE giống app/core/database.py: để trống thì giữ mặc định của psycopg
+    sslmode = os.getenv("DB_SSLMODE", "").strip()
     return URL.create(
         drivername="postgresql+psycopg",
         username=os.getenv("DB_USER"),
@@ -42,6 +44,7 @@ def get_url() -> str:
         host=os.getenv("DB_SERVER"),
         port=int(os.getenv("DB_PORT")),
         database=os.getenv("DB_NAME"),
+        query={"sslmode": sslmode} if sslmode else {},
     ).render_as_string(hide_password=False)
 
 

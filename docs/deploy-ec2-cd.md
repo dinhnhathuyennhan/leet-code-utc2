@@ -22,7 +22,7 @@ feature/* ──PR──► develop ──tách──► release/X.Y.Z ──pus
 | Thành phần | Vai trò |
 |---|---|
 | **CI** (`.github/workflows/ci.yaml`) | Chạy `ruff`, `pytest`, lint, `tsc`, vitest, `next build`. Kích hoạt khi có PR vào `develop`/`main`, khi push vào `develop`/`main`, và khi CD gọi lại |
-| **CD** (`.github/workflows/cd.yaml`) | **Chỉ** chạy khi push nhánh `release/**`, hoặc khi chạy tay để rollback. Các bước: gọi lại CI, build và push image, **chờ người duyệt**, deploy lên EC2 |
+| **CD** (`.github/workflows/cd.yaml`) | **Chỉ** chạy khi push nhánh `release/**`, hoặc khi chạy tay để rollback. Các bước: kiểm tra CI, build và push image, **chờ người duyệt**, deploy lên EC2. Kiểm tra CI: nếu commit đang release đã chạy CI xanh khi push vào `develop`/`main` (cắt nhánh release thẳng từ `develop`) thì **không chạy lại**; chưa có (commit sửa thẳng trên nhánh release, hoặc `develop` đang đỏ) thì CD gọi lại CI, xanh mới build |
 | **`deploy/ssh-deploy.sh`** | Cửa vào duy nhất của key SSH mà CD dùng: chỉ nhận lệnh `deploy <version> <sha>`, tải file deploy của đúng commit rồi gọi `deploy.sh` |
 | **`deploy/deploy.sh`** | Chạy trên EC2: backup DB, đổi version, chạy container, kiểm tra sức khoẻ hệ thống, tự rollback khi lỗi |
 
@@ -161,10 +161,11 @@ Version chọn ở ô **version** phải khớp với nhánh/tag ở ô **Use wo
 cd /opt/chamcode
 ls -1t ~/backups/before-1.1.0-*.dump | head -1     # backup tạo ngay trước khi lên 1.1.0
 docker compose stop backend
-docker compose exec -T postgres pg_restore -U chamcode -d ChamCodeDB --clean --if-exists --no-owner < <file vừa tìm>
+bash deploy.sh db pg_restore -d ChamCodeDB --clean --if-exists --no-owner --no-privileges < <file vừa tìm>
 bash deploy.sh 1.0.0
 ```
 Dữ liệu ghi sau thời điểm backup đó sẽ mất. Backup nằm ở `/home/ubuntu/backups` trên EC2, giữ 10 bản gần nhất.
+Ngoài ra RDS có automated backup (khôi phục theo thời điểm, xem mục 8): dùng khi cần quay về một thời điểm không trùng lần deploy nào.
 
 **Khi GitHub hoặc AWS gặp sự cố**, chạy thẳng trên server, kết quả giống hệt pipeline:
 ```bash
@@ -175,8 +176,18 @@ cd /opt/chamcode && bash deploy.sh 1.0.0
 
 ## 8. Hạ tầng production
 
-- **EC2 `chamcode-app`** (t3.micro, Ubuntu 24.04): `/opt/chamcode` chạy postgres, backend, frontend và caddy theo `deploy/docker-compose.prod.yml`. File `.env` chỉ nằm trên server, không bao giờ commit.
-- **EC2 Judge0**: cùng VPC, backend gọi qua private IP.
+Tất cả nằm trong một VPC riêng, mỗi thành phần một subnet và một security group:
+
+| Thành phần | Subnet | Vào được từ | Ra được tới |
+|---|---|---|---|
+| **EC2 `chamcode-app`** (Ubuntu 24.04, x86) | public, có Elastic IP | 80/443 từ internet; 22 (CD qua SSH) | internet, Judge0 :2358, RDS :5432 |
+| **EC2 Judge0** (Ubuntu 24.04, x86) | private, **không route ra internet** | 2358 và 22 chỉ từ SG của app | không đâu cả |
+| **RDS PostgreSQL 17** (`ChamCodeDB`) | 2 subnet DB (2 AZ), Public access = No | 5432 chỉ từ SG của app | – |
+
+- `chamcode-app`: `/opt/chamcode` chạy backend, frontend và caddy theo `deploy/docker-compose.prod.yml`. File `.env` chỉ nằm trên server, không bao giờ commit.
+- **RDS**: DB tách khỏi máy app, app sập hay thay máy không ảnh hưởng dữ liệu. Automated backup bật (retention 7 ngày, khôi phục theo thời điểm), deletion protection bật. App dùng user `chamcode` (owner `ChamCodeDB`, có `CREATEDB`), không dùng master user. `deploy.sh` vẫn `pg_dump` ngay trước mỗi lần deploy để rollback nhanh.
+- **Judge0**: chạy image `<user>/judge0:1.13.1-langs2026` (ghim digest) trong `/opt/judge0`, backend gọi qua private IP. Máy Judge0 không có IAM role, IMDSv2 bắt buộc, `judge0.conf` đặt `ENABLE_NETWORK=false` và `ALLOW_ENABLE_NETWORK=false`: code sinh viên có thoát sandbox cũng không ra internet, không tới được RDS. Cập nhật image hoặc `apt upgrade` phải mở tạm đường ra internet (route `0.0.0.0/0` → IGW, Elastic IP, outbound 80/443) rồi gỡ lại ngay.
+- Truy cập DB bằng tay trên `chamcode-app`: `bash deploy.sh db psql` (dùng container `postgres:17-alpine`, đọc thông tin kết nối từ `.env`).
 - **Docker Hub**: `<user>/chamcode-backend`, `<user>/chamcode-frontend`.
 - Mỗi lần deploy, server tải `docker-compose.prod.yml`, `Caddyfile`, `deploy.sh` của **đúng commit đang release** từ repo. Muốn đổi cấu hình server thì sửa các file đó qua PR như code bình thường.
 - Riêng `ssh-deploy.sh` **không** được tự cập nhật, vì nó là chốt chặn của key deploy. Sửa file này thì phải copy tay lên server (mục 9.2b).
@@ -246,6 +257,23 @@ cat /etc/ssh/ssh_host_ed25519_key.pub
 ### 9.3 Trên EC2
 `/opt/chamcode/.env` phải có sẵn, theo mẫu `deploy/.env.prod.example`. Pipeline chỉ sửa 2 dòng `BACKEND_TAG` và `FRONTEND_TAG`.
 
+**Chuyển sang RDS (từ bản 2.0.0):** `docker-compose.prod.yml` không còn service `postgres`. Trong `.env`:
+- Bỏ `POSTGRES_PASSWORD`; thêm `DB_SERVER` (endpoint RDS), `DB_PORT=5432`, `DB_NAME=ChamCodeDB`, `DB_USER=chamcode`, `DB_PASSWORD`, `DB_SSLMODE=require`.
+- `JUDGE0_URL=http://<private IP Judge0>:2358`, `JUDGE0_AUTH_TOKEN` = `AUTHN_TOKEN` trong `judge0.conf` của máy Judge0, `GRADING_WORKERS` = `COUNT` của Judge0.
+- `TS_AUTHKEY` nếu dùng AI review qua Tailscale.
+
+Tạo user và DB trên RDS một lần (chạy trên `chamcode-app`, đăng nhập bằng master user):
+```bash
+docker run --rm -it postgres:17-alpine psql "host=<RDS_ENDPOINT> user=<master user> dbname=postgres sslmode=require"
+```
+```sql
+CREATE ROLE chamcode LOGIN CREATEDB PASSWORD '<openssl rand -hex 24>';
+GRANT chamcode TO <master user>;   -- master của RDS không phải superuser, cần quyền này để tạo DB thuộc chamcode
+CREATE DATABASE "ChamCodeDB" OWNER chamcode;
+REVOKE ALL ON DATABASE "ChamCodeDB" FROM PUBLIC;
+```
+`CREATEDB` để `deploy.sh` khôi phục backup vào DB tạm rồi đổi tên khi rollback. Kiểm tra từ `/opt/chamcode`: `bash deploy.sh db psql -c "select version()"`.
+
 Biến môi trường mới từ bản sau `1.0.0-rc.1`. Thêm tay vào `/opt/chamcode/.env` trước khi deploy, vì `deploy.sh` không tự thêm:
 
 | Biến | Giá trị production | Ý nghĩa |
@@ -259,7 +287,7 @@ Biến môi trường mới từ bản sau `1.0.0-rc.1`. Thêm tay vào `/opt/ch
 Migration `d712d1718327` tạo lại ràng buộc unique `(course_id, student_id)` của `enrollment` và **xoá các dòng ghi danh trùng** (giữ `enrollment_id` nhỏ nhất, tính lại `total_number_student`). `deploy.sh` vẫn tự backup trước khi chạy migration, nhưng nên đếm trước để biết sẽ mất dòng nào:
 
 ```bash
-docker compose exec -T postgres psql -U chamcode -d ChamCodeDB -c "SELECT course_id, student_id, count(*) FROM enrollment GROUP BY 1, 2 HAVING count(*) > 1;"
+bash deploy.sh db psql -c "SELECT course_id, student_id, count(*) FROM enrollment GROUP BY 1, 2 HAVING count(*) > 1;"
 ```
 
 `Caddyfile` đã thêm header bảo mật (HSTS, `X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy`, `Permissions-Policy`) và bỏ header `Server`. Sau lần deploy đầu tiên có thay đổi này, kiểm tra cấu hình bằng:

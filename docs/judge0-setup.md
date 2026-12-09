@@ -222,7 +222,13 @@ Các bước 1–7 dưới đây dành cho trường hợp dựng Judge0 trên m
 
 ## Bước 0: Kiểm tra máy mình thuộc trường hợp nào
 
-Judge0 (bản 1.13.x) dùng sandbox `isolate` và **bắt buộc chạy trên cgroup v1**.
+Judge0 (bản 1.13.x) dùng sandbox `isolate`. Với `judge0.conf` theo `judge0.conf.example`
+(`ENABLE_PER_PROCESS_AND_THREAD_TIME_LIMIT=true`, `ENABLE_PER_PROCESS_AND_THREAD_MEMORY_LIMIT=true`), isolate
+giới hạn bằng rlimit, **không dùng cgroup**, nên chạy được cả trên cgroup v2 (Docker Desktop, Ubuntu 24.04):
+đã kiểm chứng image `1.13.1-langs2026` trên cgroup v2 với `live_judge_check` (103/103) và `bench_grading`
+(accepted, wrong answer, runtime error, time limit đều đúng). Production (EC2 Ubuntu 24.04) dùng cách này,
+không sửa GRUB. Các bước cgroup v1 bên dưới chỉ cần khi đặt hai cờ trên về `false`, vì khi đó isolate
+**bắt buộc chạy trên cgroup v1**.
 
 ```bash
 stat -fc %T /sys/fs/cgroup/   # cgroup2fs = đang dùng v2 | tmpfs = đang dùng v1

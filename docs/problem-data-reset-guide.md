@@ -105,7 +105,7 @@ python -m tools.clear_problems --yes    # xoá thật
 2. **Backup thêm một bản** ngay trước khi xoá (dữ liệu có thể đã đổi sau lúc deploy):
    ```bash
    cd /opt/chamcode
-   docker compose exec -T postgres pg_dump -U chamcode -Fc ChamCodeDB > ~/backups/before-clear-problems-$(date +%Y%m%d-%H%M%S).dump
+   bash deploy.sh db pg_dump -Fc -d ChamCodeDB > ~/backups/before-clear-problems-$(date +%Y%m%d-%H%M%S).dump
    ls -l ~/backups | tail -3        # file phải khác rỗng
    ```
 3. **Chạy thử, rồi xoá** (image backend đã có sẵn `tools/`):
@@ -120,7 +120,7 @@ python -m tools.clear_problems --yes    # xoá thật
 
 ```bash
 docker compose stop backend
-docker compose exec -T postgres pg_restore -U chamcode -d ChamCodeDB --clean --if-exists --no-owner < <file backup>
+bash deploy.sh db pg_restore -d ChamCodeDB --clean --if-exists --no-owner --no-privileges < <file backup>
 docker compose start backend
 ```
 

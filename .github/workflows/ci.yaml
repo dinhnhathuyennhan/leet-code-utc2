@@ -34,6 +34,41 @@ jobs:
       - name: Chạy pytest
         run: pytest
 
+  backend-postgres:
+    name: Backend PostgreSQL integration
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: chamcode
+          POSTGRES_PASSWORD: test-password
+          POSTGRES_DB: ChamCodeDB
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U chamcode -d ChamCodeDB"
+          --health-interval 5s --health-timeout 5s --health-retries 20
+    defaults:
+      run:
+        working-directory: backend
+    env:
+      DB_USER: chamcode
+      DB_PASSWORD: test-password
+      DB_SERVER: localhost
+      DB_PORT: 5432
+      DB_NAME: ChamCodeDB
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.11"
+      - run: pip install -r requirements.txt -r requirements-dev.txt
+      - run: python scripts/init_db.py
+      - run: alembic upgrade head
+      - name: PostgreSQL grade and datetime tests
+        run: pytest tests/integration/postgres/test_grade_postgres.py
+
   frontend:
     runs-on: ubuntu-latest
     defaults:

@@ -10,8 +10,6 @@ from app.core.database import get_session
 from app.core.dependencies import get_current_user
 from app.main import app
 from app.models import Lesson
-from tests.support.fixtures.builders import make_lesson
-
 pytest_plugins = (
     "tests.support.fixtures.api_fixtures",
     "tests.support.fixtures.course_fixtures",

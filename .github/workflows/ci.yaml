@@ -58,6 +58,7 @@ jobs:
       DB_SERVER: localhost
       DB_PORT: 5432
       DB_NAME: ChamCodeDB
+      RUN_POSTGRES_TESTS: "1"
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-python@v6

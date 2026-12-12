@@ -4,6 +4,7 @@ The normal test suite deliberately uses isolated SQLite databases. This file is
 run by the CI PostgreSQL job against the migrated service database.
 """
 
+import os
 import uuid
 
 import pytest
@@ -23,8 +24,10 @@ from tests.support.fixtures.builders import (
 )
 
 
-@pytest.mark.postgres
 def test_best_grade_scores_runs_on_postgresql_window_function():
+    if os.getenv("RUN_POSTGRES_TESTS") != "1":
+        pytest.skip("PostgreSQL integration tests require RUN_POSTGRES_TESTS=1")
+
     course_id = f"PG{uuid.uuid4().hex[:10]}"
     with Session(engine) as session:
         teacher = make_user(session, str(uuid.uuid4()), Role.TEACHER)

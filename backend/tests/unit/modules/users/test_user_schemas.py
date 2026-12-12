@@ -11,46 +11,26 @@ from app.modules.users.schemas import UpdateUserRequest, student_email
 
 
 @pytest.mark.parametrize(
-    ("code", "error"),
+    ("kwargs", "error", "message"),
     [
-        ("123", InvalidFormatError),
-        ("68510710011", InvalidFormatError),
-        ("68510710a1", InvalidFormatError),
-        ("  ", EmptyFieldError),
+        ({"student_code": "123"}, InvalidFormatError, None),
+        ({"student_code": "68510710011"}, InvalidFormatError, None),
+        ({"student_code": "68510710a1"}, InvalidFormatError, None),
+        ({"student_code": "  "}, EmptyFieldError, None),
+        ({"email": "a@example.com"}, InvalidFormatError, r"st\.utc2\.edu\.vn"),
+        ({"full_name": "   "}, EmptyFieldError, None),
+        ({"full_name": 123}, InvalidFormatError, None),
+        ({"class_id": 123}, InvalidFormatError, None),
+        ({"class_id": "  "}, EmptyFieldError, None),
     ],
 )
-def test_update_request_rejects_bad_student_code(code, error):
-    with pytest.raises(error):
-        UpdateUserRequest(student_code=code)
-
-
-def test_update_request_rejects_wrong_email_domain():
-    with pytest.raises(InvalidFormatError, match=r"st\.utc2\.edu\.vn"):
-        UpdateUserRequest(email="a@example.com")
-
-
-def test_update_request_rejects_blank_full_name():
-    with pytest.raises(EmptyFieldError):
-        UpdateUserRequest(full_name="   ")
-
-
-def test_update_request_rejects_non_string_full_name():
-    with pytest.raises(InvalidFormatError):
-        UpdateUserRequest(full_name=123)
+def test_update_request_rejects_invalid_data(kwargs, error, message):
+    with pytest.raises(error, match=message):
+        UpdateUserRequest(**kwargs)
 
 
 def test_update_request_collapses_full_name_spaces():
     assert UpdateUserRequest(full_name="  Nguyễn   Văn \t A ").full_name == "Nguyễn Văn A"
-
-
-def test_update_request_rejects_non_string_class_id():
-    with pytest.raises(InvalidFormatError):
-        UpdateUserRequest(class_id=123)
-
-
-def test_update_request_rejects_blank_class_id():
-    with pytest.raises(EmptyFieldError):
-        UpdateUserRequest(class_id="  ")
 
 
 def test_update_request_allows_all_none():

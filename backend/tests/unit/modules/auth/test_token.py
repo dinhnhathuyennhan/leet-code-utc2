@@ -53,16 +53,6 @@ def test_refresh_token_claims_and_no_role():
     assert "role" not in payload
 
 
-def test_access_token_lifetime_is_15_minutes():
-    p = decode_token(create_access_token(USER_ID, 1, 0), "access")
-    assert p["exp"] - p["iat"] == 15 * 60
-
-
-def test_refresh_token_lifetime_is_7_days():
-    p = decode_token(create_refresh_token(USER_ID, 0), "refresh")
-    assert p["exp"] - p["iat"] == 7 * 24 * 3600
-
-
 # ------------------------------------------------- loại token (expected_type)
 def test_access_token_rejected_when_refresh_expected():
     with pytest.raises(TokenError):

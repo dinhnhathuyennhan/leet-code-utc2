@@ -1,12 +1,13 @@
 /**
  * Bảng điểm dùng chung cho giảng viên (ghi đè điểm được) và Admin (`readOnly`: chỉ xem).
  */
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
 import { CourseGradesTable } from "./course-grades-table";
 import type { GradeRow, GradeSessionColumn } from "@/lib/types/course";
+import * as dashboardApi from "@/lib/api/endpoints/dashboard";
 
 const sessions: GradeSessionColumn[] = [
   { id: 1, order: 1, title: "Nhập môn", status: "open", problems: [{ id: 10, code: "BT-01", title: "Tổng hai số" }] },
@@ -51,5 +52,21 @@ describe("CourseGradesTable", () => {
     await userEvent.dblClick(screen.getAllByText("7.5")[0]);
     expect(screen.queryByRole("heading", { name: "Ghi đè điểm" })).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: /Xuất bảng điểm/ })).toBeInTheDocument();
+  });
+
+  it("saves an override and asks the parent to refetch", async () => {
+    const updated = vi.spyOn(dashboardApi, "updateSubmission").mockResolvedValue({} as never);
+    const onUpdated = vi.fn();
+    render(<CourseGradesTable courseId="CS101" rows={rows} sessions={sessions} onUpdated={onUpdated} />);
+
+    await userEvent.dblClick(screen.getByTitle("Double click để ghi đè điểm"));
+    const score = screen.getByRole("spinbutton");
+    await userEvent.clear(score);
+    await userEvent.type(score, "8.5");
+    await userEvent.click(screen.getByRole("button", { name: "Lưu điểm" }));
+
+    expect(updated).toHaveBeenCalledWith(1, { manual_score: 8.5, feedback: "" });
+    expect(onUpdated).toHaveBeenCalledOnce();
+    updated.mockRestore();
   });
 });

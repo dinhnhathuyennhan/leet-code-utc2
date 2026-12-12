@@ -187,6 +187,25 @@ class TestRun:
         assert len(response.cases) == 2
         assert session.exec(select(Submission)).all() == []
 
+    def test_skipped_sample_without_judge0_result_is_returned(
+        self, session, open_problem, submission_student, monkeypatch
+    ):
+        """Chạy chung: test mẫu sau test bị TLE là ``skipped`` (không có kết quả Judge0)."""
+        tle = Judge0Result(
+            token="t", status_id=5, stdout=None, stderr=None,
+            compile_output=None, message="Time Limit Exceeded", time=None, memory=None,
+        )
+        monkeypatch.setattr(
+            judge_service, "_judge_testcases",
+            lambda *args, **kwargs: [(tle, "time_limit_exceeded", None), (None, "skipped", None)],
+        )
+
+        response = judge_service.run(session, *_ids(open_problem), PY_CODE, submission_student)
+
+        assert [case.status for case in response.cases] == ["time_limit_exceeded", "skipped"]
+        assert response.cases[1].stderr is None
+        assert response.cases[1].time is None
+
     def test_problem_without_samples_cannot_run(
         self, session, submission_problem, submission_course, submission_student, fake_judge
     ):

@@ -2,11 +2,19 @@
 # Deploy một version lên EC2 chamcode-app.
 #
 #   bash /opt/chamcode/deploy.sh <version>        ví dụ: bash deploy.sh 1.0.0
+#   bash /opt/chamcode/deploy.sh db <lệnh client> chạy psql/pg_dump/pg_restore với DB trong .env
+#     ví dụ: bash deploy.sh db psql                       (phiên tương tác, mặc định vào DB_NAME)
+#            bash deploy.sh db psql -c "select version()"
+#            bash deploy.sh db pg_restore -d ChamCodeDB --clean --if-exists --no-owner < file.dump
+#
+# DB là RDS PostgreSQL (máy riêng): script dùng container client $PG_CLIENT_IMAGE, đọc
+# DB_SERVER/DB_PORT/DB_NAME/DB_USER/DB_PASSWORD/DB_SSLMODE từ .env. User DB cần quyền CREATEDB
+# để rollback khôi phục backup vào DB tạm rồi đổi tên.
 #
 # Pipeline CD (.github/workflows/cd.yaml) gọi script này qua SSH (ssh-deploy.sh);
 # chạy tay trên server cũng được (user ubuntu). Các bước:
 #   1. kiểm tra version + .env, khoá để không có 2 lần deploy chạy song song
-#   2. backup Postgres + ghi lại revision alembic trước khi đổi gì
+#   2. backup DB (pg_dump từ RDS) + ghi lại revision alembic trước khi đổi gì
 #   3. ghi BACKEND_TAG/FRONTEND_TAG mới vào .env, pull image, up -d
 #   4. chờ backend healthy + frontend trả lời + API public qua HTTPS
 #   5. lỗi ở bước 3–4 => tự quay về tag cũ. Nếu bản lỗi đã chạy migration thì
@@ -22,29 +30,30 @@
 
 set -Eeuo pipefail
 
-VERSION="${1:-}"
 APP_DIR="${APP_DIR:-/opt/chamcode}"
 BACKUP_DIR="${BACKUP_DIR:-$HOME/backups}"
 KEEP_BACKUPS="${KEEP_BACKUPS:-10}"
 HEALTH_TIMEOUT_SECONDS="${HEALTH_TIMEOUT_SECONDS:-240}"
-DB_NAME="ChamCodeDB"
-DB_USER="chamcode"
+PG_CLIENT_IMAGE="${PG_CLIENT_IMAGE:-postgres:17-alpine}"
 EXIT_ROLLED_BACK=3
 EXIT_ROLLBACK_FAILED=4
 
 log() { printf '[deploy %s] %s\n' "$(date '+%F %T')" "$*"; }
 die() { log "LỖI: $*"; exit 1; }
 
-[[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]] \
-  || die "version không hợp lệ: '${VERSION}' (cần dạng 1.2.3 hoặc 1.2.3-rc.1)"
+MODE="deploy"
+VERSION=""
+if [[ "${1:-}" == "db" ]]; then
+  MODE="db"
+  shift
+else
+  VERSION="${1:-}"
+  [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]] \
+    || die "version không hợp lệ: '${VERSION}' (cần dạng 1.2.3 hoặc 1.2.3-rc.1)"
+fi
 
 cd "$APP_DIR" || die "không có thư mục $APP_DIR"
 [[ -f .env ]] || die "thiếu $APP_DIR/.env"
-[[ -f docker-compose.prod.yml ]] || die "thiếu docker-compose.prod.yml"
-
-# Chỉ một lần deploy tại một thời điểm (CD đã có concurrency, đây là lớp chặn khi chạy tay)
-exec 9>/tmp/chamcode-deploy.lock
-flock -n 9 || die "đang có một lần deploy khác chạy"
 
 # File sửa trên Windows có thể mang CRLF -> giá trị biến dính '\r'
 sed -i 's/\r$//' .env
@@ -58,14 +67,66 @@ set_tag() {
   fi
 }
 
+# Bỏ cặp nháy bao quanh giá trị (nếu có), giống cách docker compose đọc .env
+unquote() {
+  local v="$1"
+  if [[ "$v" == \"*\" || "$v" == \'*\' ]]; then v="${v:1:${#v}-2}"; fi
+  printf '%s' "$v"
+}
+
+# Thông tin kết nối DB lấy từ .env, đưa vào biến PG* cho client (không in ra log)
+load_db_env() {
+  DB_NAME="$(unquote "$(env_value DB_NAME)")"
+  PGHOST="$(unquote "$(env_value DB_SERVER)")"
+  PGPORT="$(unquote "$(env_value DB_PORT)")"
+  PGUSER="$(unquote "$(env_value DB_USER)")"
+  PGPASSWORD="$(unquote "$(env_value DB_PASSWORD)")"
+  PGSSLMODE="$(unquote "$(env_value DB_SSLMODE)")"
+  PGPORT="${PGPORT:-5432}"
+  PGSSLMODE="${PGSSLMODE:-require}"
+  PGCONNECT_TIMEOUT=10
+  PGDATABASE="$DB_NAME"   # mặc định cho psql/pg_dump khi không ghi -d
+  export PGHOST PGPORT PGUSER PGPASSWORD PGSSLMODE PGCONNECT_TIMEOUT PGDATABASE
+  [[ -n "$PGHOST" && -n "$DB_NAME" && -n "$PGUSER" && -n "$PGPASSWORD" ]] \
+    || die ".env thiếu DB_SERVER, DB_NAME, DB_USER hoặc DB_PASSWORD"
+  docker image inspect "$PG_CLIENT_IMAGE" > /dev/null 2>&1 \
+    || docker pull -q "$PG_CLIENT_IMAGE" > /dev/null \
+    || die "không tải được image $PG_CLIENT_IMAGE"
+}
+
+# pg <lệnh client> ...: chạy psql/pg_dump/pg_restore trong container; stdin/stdout nối thẳng
+# (mật khẩu truyền qua biến môi trường, không nằm trên dòng lệnh)
+pg() {
+  local tty=()
+  if [[ -t 0 && -t 1 ]]; then tty=(-t); fi
+  docker run --rm -i "${tty[@]}" \
+    -e PGHOST -e PGPORT -e PGUSER -e PGPASSWORD -e PGSSLMODE -e PGCONNECT_TIMEOUT -e PGDATABASE \
+    "$PG_CLIENT_IMAGE" "$@"
+}
+
 # psql_q "<sql>" [database]
 psql_q() {
-  docker compose exec -T postgres psql -U "$DB_USER" -d "${2:-$DB_NAME}" -v ON_ERROR_STOP=1 -qAtc "$1"
+  pg psql -d "${2:-$DB_NAME}" -v ON_ERROR_STOP=1 -qAtc "$1"
 }
 # Revision alembic hiện tại của DB (rỗng nếu chưa có bảng / postgres không chạy)
 db_revision() {
   psql_q "SELECT string_agg(version_num, ',' ORDER BY version_num) FROM alembic_version" 2>/dev/null || true
 }
+
+# ---------- Chế độ "db": chạy client với DB trong .env rồi thoát ----------
+if [[ "$MODE" == "db" ]]; then
+  [[ $# -gt 0 ]] || die 'cần lệnh client, vd: bash deploy.sh db psql -c "select 1"'
+  load_db_env
+  set +e
+  pg "$@"
+  exit $?
+fi
+
+[[ -f docker-compose.prod.yml ]] || die "thiếu docker-compose.prod.yml"
+
+# Chỉ một lần deploy tại một thời điểm (CD đã có concurrency, đây là lớp chặn khi chạy tay)
+exec 9>/tmp/chamcode-deploy.lock
+flock -n 9 || die "đang có một lần deploy khác chạy"
 
 # healthy | starting | running | unhealthy | restarting | exited | dead | missing ...
 container_health() {
@@ -97,20 +158,18 @@ API_DOMAIN="$(env_value API_DOMAIN)"
 log "Version hiện tại: backend=${PREV_BACKEND:-<trống>} frontend=${PREV_FRONTEND:-<trống>} -> mới: $VERSION"
 
 # ---------- 1. Backup DB + ghi lại revision ----------
+load_db_env
+psql_q "SELECT 1" > /dev/null \
+  || die "không kết nối được DB trong .env (RDS có đang chạy? security group? mật khẩu?)"
+
 mkdir -p "$BACKUP_DIR"
-BACKUP_FILE=""
-PREV_REVISION=""
-if docker compose ps --status running --services 2>/dev/null | grep -qx postgres; then
-  PREV_REVISION="$(db_revision)"
-  BACKUP_FILE="$BACKUP_DIR/before-${VERSION}-$(date +%Y%m%d-%H%M%S).dump"
-  log "Backup DB (revision ${PREV_REVISION:-<chưa có>}) -> $BACKUP_FILE"
-  docker compose exec -T postgres pg_dump -U "$DB_USER" -Fc "$DB_NAME" > "$BACKUP_FILE"
-  [[ -s "$BACKUP_FILE" ]] || die "file backup rỗng, dừng deploy"
-  # Giữ KEEP_BACKUPS bản mới nhất
-  { ls -1t "$BACKUP_DIR"/*.dump 2>/dev/null || true; } | tail -n +"$((KEEP_BACKUPS + 1))" | xargs -r rm -f
-else
-  log "Postgres chưa chạy -> bỏ qua backup (lần deploy đầu tiên?)"
-fi
+PREV_REVISION="$(db_revision)"
+BACKUP_FILE="$BACKUP_DIR/before-${VERSION}-$(date +%Y%m%d-%H%M%S).dump"
+log "Backup DB (revision ${PREV_REVISION:-<chưa có>}) -> $BACKUP_FILE"
+pg pg_dump -Fc -d "$DB_NAME" > "$BACKUP_FILE" || die "pg_dump lỗi, dừng deploy"
+[[ -s "$BACKUP_FILE" ]] || die "file backup rỗng, dừng deploy"
+# Giữ KEEP_BACKUPS bản mới nhất
+{ ls -1t "$BACKUP_DIR"/*.dump 2>/dev/null || true; } | tail -n +"$((KEEP_BACKUPS + 1))" | xargs -r rm -f
 
 # ---------- 2. Rollback khi lỗi ----------
 # Khôi phục backup vào DB tạm, rồi đổi tên: DB lỗi được GIỮ LẠI (ChamCodeDB_failed_*)
@@ -122,7 +181,7 @@ restore_db() {
   docker compose stop backend > /dev/null 2>&1 || true
   psql_q "DROP DATABASE IF EXISTS \"$tmp_db\"" postgres \
     && psql_q "CREATE DATABASE \"$tmp_db\"" postgres \
-    && docker compose exec -T postgres pg_restore -U "$DB_USER" -d "$tmp_db" --no-owner --exit-on-error < "$BACKUP_FILE" \
+    && pg pg_restore -d "$tmp_db" --no-owner --no-privileges --exit-on-error < "$BACKUP_FILE" \
     && psql_q "SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname = '$DB_NAME' AND pid <> pg_backend_pid()" postgres > /dev/null \
     && psql_q "ALTER DATABASE \"$DB_NAME\" RENAME TO \"$failed_db\"" postgres \
     && psql_q "ALTER DATABASE \"$tmp_db\" RENAME TO \"$DB_NAME\"" postgres

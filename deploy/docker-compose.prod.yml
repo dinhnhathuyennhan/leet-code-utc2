@@ -1,40 +1,11 @@
 name: chamcode
 
 services:
-  postgres:
-    image: postgres:17-alpine
-    restart: unless-stopped
-    environment:
-      POSTGRES_USER: chamcode
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?thiếu POSTGRES_PASSWORD}
-      POSTGRES_DB: ChamCodeDB
-    command: >
-      postgres -c shared_buffers=64MB -c max_connections=30
-               -c work_mem=4MB -c maintenance_work_mem=32MB
-    volumes:
-      - postgres_data:/var/lib/postgresql/data
-    ports:
-      - "127.0.0.1:5432:5432"      # chỉ mở cho localhost, truy cập từ xa qua SSH tunnel
-    healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U chamcode -d ChamCodeDB"]
-      interval: 10s
-      timeout: 5s
-      retries: 10
-    mem_limit: 200m
-
   backend:
     image: ${DOCKERHUB_USERNAME:?thiếu DOCKERHUB_USERNAME}/chamcode-backend:${BACKEND_TAG:?thiếu BACKEND_TAG}
     restart: unless-stopped
+    # DB là RDS (máy riêng, subnet riêng): DB_SERVER/DB_PORT/DB_NAME/DB_USER/DB_PASSWORD lấy từ .env
     env_file: .env
-    environment:
-      DB_SERVER: postgres
-      DB_PORT: "5432"
-      DB_NAME: ChamCodeDB
-      DB_USER: chamcode
-      DB_PASSWORD: ${POSTGRES_PASSWORD}
-    depends_on:
-      postgres:
-        condition: service_healthy
     ports:
       - "127.0.0.1:8000:8000"
     healthcheck:
@@ -77,6 +48,5 @@ services:
     mem_limit: 64m
 
 volumes:
-  postgres_data:
   caddy_data:
   caddy_config:

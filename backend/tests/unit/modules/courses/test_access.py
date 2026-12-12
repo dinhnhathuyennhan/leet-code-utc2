@@ -2,7 +2,6 @@
 
 import pytest
 
-from app.core.dependencies import Role
 from app.core.exceptions import ForbiddenError, NotFoundError
 from app.modules.courses.access import (
     get_lesson_in_course,
@@ -14,6 +13,7 @@ from tests.support.fixtures.builders import make_course, make_lesson, make_probl
 
 pytest_plugins = (
     "tests.support.fixtures.db_fixtures",
+    "tests.support.fixtures.course_fixtures",
     "tests.support.fixtures.user_fixtures",
 )
 

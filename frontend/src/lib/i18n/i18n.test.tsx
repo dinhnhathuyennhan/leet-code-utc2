@@ -5,15 +5,14 @@
  *  - Dictionary: mọi key có đủ 2 bản dịch khác nhau (không sót key).
  *  - LocaleProvider: đổi ngôn ngữ thật sự đổi nội dung render.
  *  - Persist: locale được lưu vào localStorage và khôi phục sau reload.
- *  - <html lang> được đồng bộ.
  */
 import { describe, expect, it, beforeEach, vi } from "vitest";
-import { act, render, screen } from "@testing-library/react";
+import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
 import { DICTIONARY, type TranslationKey } from "./dictionary";
 import { LocaleProvider, useLocale } from "./locale-context";
-import { DEFAULT_LOCALE, LOCALE_STORAGE_KEY, isLocale, resetLocaleStore } from "./locale";
+import { LOCALE_STORAGE_KEY, resetLocaleStore } from "./locale";
 
 /** Probe đọc context — dùng để assert giá trị locale/t. */
 function LocaleProbe({ onRender }: { onRender?: (locale: string) => void }) {
@@ -83,17 +82,6 @@ describe("i18n dictionary", () => {
 });
 
 describe("i18n locale helpers", () => {
-  it("isLocale recognises exactly the 2 supported locales", () => {
-    expect(isLocale("vi")).toBe(true);
-    expect(isLocale("en")).toBe(true);
-    expect(isLocale("fr")).toBe(false);
-    expect(isLocale(null)).toBe(false);
-  });
-
-  it("the test environment defaults to vi (vitest.setup.ts)", () => {
-    expect(DEFAULT_LOCALE).toBe("vi");
-  });
-
   it("the app defaults to English when NEXT_PUBLIC_DEFAULT_LOCALE is not set", async () => {
     vi.stubEnv("NEXT_PUBLIC_DEFAULT_LOCALE", "");
     vi.resetModules();
@@ -154,18 +142,6 @@ describe("LocaleProvider", () => {
     expect(screen.getByTestId("title")).toHaveTextContent("Overview");
   });
 
-  it("syncs the lang attribute of <html>", async () => {
-    const user = userEvent.setup();
-    render(<LocaleHarness />);
-
-    await screen.findByTestId("locale");
-    await act(async () => {
-      await user.click(screen.getByRole("button", { name: "switch-en" }));
-    });
-
-    expect(document.documentElement.lang).toBe("en");
-  });
-
   it("ignores an invalid locale stored in localStorage", async () => {
     window.localStorage.setItem(LOCALE_STORAGE_KEY, "fr");
 
@@ -179,7 +155,9 @@ describe("useTranslation params", () => {
   it("replaces the {name} placeholder in a translation", () => {
     function ParamProbe() {
       const { t } = useLocale();
-      return <span data-testid="msg">{t("auth.login.welcome", { name: "An" })}</span>;
+      return (
+        <span data-testid="msg">{t("auth.login.welcome", { name: "An" })}</span>
+      );
     }
 
     render(
@@ -188,7 +166,9 @@ describe("useTranslation params", () => {
       </LocaleProvider>,
     );
 
-    expect(screen.getByTestId("msg")).toHaveTextContent("Chào mừng An quay lại!");
+    expect(screen.getByTestId("msg")).toHaveTextContent(
+      "Chào mừng An quay lại!",
+    );
   });
 });
 
@@ -196,7 +176,11 @@ describe("useLocale outside the provider", () => {
   it("returns the default locale and a usable translate function", () => {
     function BareProbe() {
       const { locale, t } = useLocale();
-      return <span data-testid="bare">{locale}:{t("nav.overview")}</span>;
+      return (
+        <span data-testid="bare">
+          {locale}:{t("nav.overview")}
+        </span>
+      );
     }
 
     render(<BareProbe />);

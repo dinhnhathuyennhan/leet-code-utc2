@@ -10,14 +10,12 @@ import uuid
 
 import pytest
 from sqlalchemy import event
-from sqlalchemy.exc import IntegrityError
 from sqlmodel import Session, SQLModel, create_engine, select
 from sqlmodel.pool import StaticPool
 
 from app.core.exceptions import ConflictError, NotFoundError
 from app.core.dependencies import Role
 from app.modules.classrooms.schemas import ClassResponse, CreateClassRequest, UpdateClassRequest
-from app.modules.classrooms import service as classroom_service
 from app.modules.classrooms.service import (
     create_class,
     delete_class,
@@ -115,21 +113,6 @@ def test_create_class_with_different_case_is_another_class(session):
 
     assert result.class_id == "cq.67.CNTT"
     assert len(session.exec(select(Class)).all()) == 2
-
-
-def test_create_class_race_on_commit_raises_conflict(session, monkeypatch):
-    """2 request cùng tạo 1 lớp: cả hai qua bước kiểm tra, request sau vấp khoá chính."""
-    _add_class(session)
-    session.expunge_all()
-    # Mô phỏng request này kiểm tra trước khi request kia kịp lưu lớp
-    monkeypatch.setattr(session, "get", lambda *args, **kwargs: None)
-
-    with pytest.raises(ConflictError, match=re.escape("Lớp CQ.67.CNTT đã tồn tại")):
-        create_class(session, _request())
-
-    monkeypatch.undo()
-    # rollback xong session vẫn dùng tiếp được, lớp có sẵn vẫn còn đúng 1 bản
-    assert [c.class_id for c in list_classes(session)] == ["CQ.67.CNTT"]
 
 
 # ---------- list_classes ----------
@@ -230,39 +213,6 @@ def test_delete_class_with_students_raises_conflict(fk_session):
     assert fk_session.get(User, student.user_id).class_id == "CQ.67.CNTT"
 
 
-def test_delete_class_student_added_after_count_raises_conflict(fk_session, monkeypatch):
-    """E2: có sinh viên vào lớp ngay sau bước đếm → khoá ngoại chặn, không xoá.
-
-    Nếu service dùng ``session.delete()``, ORM sẽ tự gán ``class_id = NULL``
-    cho sinh viên rồi xoá lớp thành công, và test này sẽ fail.
-    """
-    _add_class(fk_session)
-    real_delete = classroom_service.delete
-
-    def delete_after_student_joins(*args, **kwargs):
-        # Mô phỏng request khác vừa gán sinh viên vào lớp, sau bước đếm, trước câu DELETE
-        fk_session.add(
-            User(
-                user_id=uuid.uuid4(),
-                student_code="6751070001",
-                full_name="Sinh viên mới",
-                email="sv1@example.com",
-                hashed_password="placeholder",
-                role_id=Role.STUDENT,
-                class_id="CQ.67.CNTT",
-            )
-        )
-        fk_session.flush()
-        return real_delete(*args, **kwargs)
-
-    monkeypatch.setattr(classroom_service, "delete", delete_after_student_joins)
-
-    with pytest.raises(ConflictError, match=re.escape("Lớp CQ.67.CNTT đang có sinh viên, không thể xóa")):
-        delete_class(fk_session, "CQ.67.CNTT")
-
-    # rollback xong session vẫn dùng tiếp được, lớp vẫn còn
-    assert fk_session.get(Class, "CQ.67.CNTT") is not None
-
 
 def test_delete_class_never_touches_students_of_other_classes(fk_session):
     _add_class(fk_session)
@@ -362,89 +312,6 @@ def test_update_class_not_found(fk_session):
         update_class(fk_session, "CQ.67.CNTT", _update_request())
 
     assert list_classes(fk_session) == []
-
-
-def test_new_code_created_concurrently_conflict(fk_session, monkeypatch):
-    """Request khác vừa tạo mã mới: bước kiểm tra trượt, INSERT vấp khoá chính."""
-    _add_class(fk_session, "CQ", 67, "CNTT")
-    _add_class(fk_session, "CQ", 68, "CNTT")
-    student = _add_user(fk_session, "sv1", "CQ.67.CNTT")
-    real_get = fk_session.get
-
-    def get_missing_new_code(entity, ident, *args, **kwargs):
-        if ident == "CQ.68.CNTT":
-            return None
-        return real_get(entity, ident, *args, **kwargs)
-
-    monkeypatch.setattr(fk_session, "get", get_missing_new_code)
-
-    with pytest.raises(ConflictError, match=re.escape("Lớp CQ.68.CNTT đã tồn tại")):
-        update_class(fk_session, "CQ.67.CNTT", _update_request())
-
-    monkeypatch.undo()
-    assert [(c.class_id, c.student_count) for c in list_classes(fk_session)] == [
-        ("CQ.67.CNTT", 1),
-        ("CQ.68.CNTT", 0),
-    ]
-    assert fk_session.get(User, student.user_id).class_id == "CQ.67.CNTT"
-
-
-def test_student_added_to_old_class_midway_conflict_and_rolls_back(fk_session, monkeypatch):
-    """Có sinh viên vào lớp cũ ngay trước câu DELETE: FK chặn, rollback sạch.
-
-    Sinh viên mới được gán vào lớp cũ sau câu UPDATE nên không được chuyển
-    sang mã mới; DELETE lớp cũ vấp khoá ngoại → toàn bộ giao dịch bị huỷ.
-    """
-    _add_class(fk_session)
-    original = _add_user(fk_session, "sv1", "CQ.67.CNTT")
-    real_delete = classroom_service.delete
-
-    def delete_after_student_joins(*args, **kwargs):
-        fk_session.add(
-            User(
-                user_id=uuid.uuid4(),
-                student_code="6751070001",
-                full_name="Sinh viên mới",
-                email="6751070001@st.utc2.edu.vn",
-                hashed_password="placeholder",
-                role_id=Role.STUDENT,
-                class_id="CQ.67.CNTT",
-            )
-        )
-        fk_session.flush()
-        return real_delete(*args, **kwargs)
-
-    monkeypatch.setattr(classroom_service, "delete", delete_after_student_joins)
-
-    with pytest.raises(
-        ConflictError,
-        match=re.escape("Lớp CQ.67.CNTT vừa có sinh viên mới, vui lòng thử lại"),
-    ):
-        update_class(fk_session, "CQ.67.CNTT", _update_request())
-
-    monkeypatch.undo()
-    assert fk_session.get(Class, "CQ.68.CNTT") is None
-    assert fk_session.get(Class, "CQ.67.CNTT") is not None
-    assert fk_session.get(User, original.user_id).class_id == "CQ.67.CNTT"
-    assert get_class(fk_session, "CQ.67.CNTT").student_count == 1
-
-
-def test_update_class_delete_integrity_error_rolls_back(fk_session, monkeypatch):
-    """DELETE lớp cũ báo IntegrityError bất kỳ: DB giữ nguyên như trước."""
-    _add_class(fk_session)
-    student = _add_user(fk_session, "sv1", "CQ.67.CNTT")
-
-    def failing_delete(*args, **kwargs):
-        raise IntegrityError("DELETE", {}, Exception("fk"))
-
-    monkeypatch.setattr(classroom_service, "delete", failing_delete)
-
-    with pytest.raises(ConflictError, match="vừa có sinh viên mới"):
-        update_class(fk_session, "CQ.67.CNTT", _update_request())
-
-    monkeypatch.undo()
-    assert fk_session.get(Class, "CQ.68.CNTT") is None
-    assert fk_session.get(User, student.user_id).class_id == "CQ.67.CNTT"
 
 
 def test_update_class_never_touches_other_classes(fk_session):

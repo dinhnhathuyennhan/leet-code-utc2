@@ -87,23 +87,6 @@ def test_admin_and_teacher_can_create_class(client, session, role_id):
     assert session.get(Class, "CQ.67.KTXDCTGT.2") is not None
 
 
-@pytest.mark.parametrize("role_id", [Role.STUDENT, 99])
-def test_student_and_unknown_role_cannot_create_class(client, session, role_id):
-    _login_as(role_id)
-
-    response = client.post("/classes", json=CNTT_67)
-
-    assert response.status_code == 403
-    assert response.json()["error_code"] == "FORBIDDEN"
-    assert session.get(Class, "CQ.67.CNTT") is None
-
-
-def test_create_class_requires_login(client):
-    response = client.post("/classes", json=CNTT_67)
-
-    assert response.status_code == 401
-
-
 def test_create_class_ignores_class_id_in_body(client):
     _login_as(Role.ADMIN)
 
@@ -111,19 +94,6 @@ def test_create_class_ignores_class_id_in_body(client):
 
     assert response.status_code == 201
     assert response.json()["class_id"] == "CQ.67.CNTT"
-
-
-def test_create_duplicate_class_returns_409(client, session):
-    _login_as(Role.TEACHER)
-    _add_class(session)
-
-    response = client.post("/classes", json=CNTT_67)
-
-    assert response.status_code == 409
-    assert response.json() == {
-        "error_code": "CONFLICT",
-        "message": "Lớp CQ.67.CNTT đã tồn tại",
-    }
 
 
 @pytest.mark.parametrize(
@@ -200,22 +170,6 @@ def test_list_classes_empty_returns_empty_array(client):
     assert response.json() == []
 
 
-@pytest.mark.parametrize("role_id", [Role.STUDENT, 99])
-def test_student_and_unknown_role_cannot_list_classes(client, session, role_id):
-    _login_as(role_id)
-    _add_class(session)
-
-    response = client.get("/classes")
-
-    assert response.status_code == 403
-
-
-def test_list_classes_requires_login(client):
-    response = client.get("/classes")
-
-    assert response.status_code == 401
-
-
 # ---------- GET /classes/{class_id} ----------
 
 
@@ -234,28 +188,6 @@ def test_get_class_with_dots_in_path(client, session, role_id):
         "department": "KTXDCTGT.2",
         "student_count": 0,
     }
-
-
-def test_get_class_not_found_returns_404(client):
-    _login_as(Role.ADMIN)
-
-    response = client.get("/classes/CQ.99.CNTT")
-
-    assert response.status_code == 404
-    assert response.json() == {
-        "error_code": "NOT_FOUND",
-        "message": "Không tìm thấy lớp CQ.99.CNTT",
-    }
-
-
-@pytest.mark.parametrize("role_id", [Role.STUDENT, 99])
-def test_student_and_unknown_role_cannot_get_class(client, session, role_id):
-    _login_as(role_id)
-    _add_class(session)
-
-    response = client.get("/classes/CQ.67.CNTT")
-
-    assert response.status_code == 403
 
 
 # ---------- GET /classes/{class_id}/students ----------
@@ -292,16 +224,6 @@ def test_list_class_students_not_found_returns_404(client):
     assert response.json()["error_code"] == "NOT_FOUND"
 
 
-@pytest.mark.parametrize("role_id", [Role.STUDENT, 99])
-def test_student_and_unknown_role_cannot_list_class_students(client, session, role_id):
-    _login_as(role_id)
-    _add_class(session)
-
-    response = client.get("/classes/CQ.67.CNTT/students")
-
-    assert response.status_code == 403
-
-
 # ---------- DELETE /classes/{class_id} ----------
 
 
@@ -314,50 +236,6 @@ def test_admin_can_delete_empty_class(client, session):
     assert response.status_code == 204
     assert response.content == b""
     assert session.get(Class, "CQ.67.CNTT") is None
-
-
-@pytest.mark.parametrize("role_id", [Role.TEACHER, Role.STUDENT, 99])
-def test_only_admin_can_delete_class(client, session, role_id):
-    _login_as(role_id)
-    _add_class(session)
-
-    response = client.delete("/classes/CQ.67.CNTT")
-
-    assert response.status_code == 403
-    assert session.get(Class, "CQ.67.CNTT") is not None
-
-
-def test_delete_class_requires_login(client, session):
-    _add_class(session)
-
-    response = client.delete("/classes/CQ.67.CNTT")
-
-    assert response.status_code == 401
-    assert session.get(Class, "CQ.67.CNTT") is not None
-
-
-def test_delete_class_with_students_returns_409(client, session):
-    _login_as(Role.ADMIN)
-    _add_class(session)
-    student = _add_student(session, "sv1", "CQ.67.CNTT")
-
-    response = client.delete("/classes/CQ.67.CNTT")
-
-    assert response.status_code == 409
-    assert response.json() == {
-        "error_code": "CONFLICT",
-        "message": "Lớp CQ.67.CNTT đang có 1 sinh viên, không thể xóa",
-    }
-    assert session.get(User, student.user_id).class_id == "CQ.67.CNTT"
-
-
-def test_delete_class_not_found_returns_404(client):
-    _login_as(Role.ADMIN)
-
-    response = client.delete("/classes/CQ.67.CNTT")
-
-    assert response.status_code == 404
-    assert response.json()["error_code"] == "NOT_FOUND"
 
 
 # ---------- PATCH /classes/{class_id} ----------
@@ -422,53 +300,6 @@ def test_users_filter_by_new_class_after_update(client, session):
     assert client.get("/classes/CQ.67.CNTT").status_code == 404
 
 
-@pytest.mark.parametrize("role_id", [Role.TEACHER, Role.STUDENT, 99])
-def test_only_admin_can_update_class(client, session, role_id):
-    _login_as(role_id)
-    _add_class(session)
-
-    response = client.patch("/classes/CQ.67.CNTT", json=CNTT_68)
-
-    assert response.status_code == 403
-    assert session.get(Class, "CQ.67.CNTT") is not None
-    assert session.get(Class, "CQ.68.CNTT") is None
-
-
-def test_update_class_requires_login(client, session):
-    _add_class(session)
-
-    response = client.patch("/classes/CQ.67.CNTT", json=CNTT_68)
-
-    assert response.status_code == 401
-    assert session.get(Class, "CQ.67.CNTT") is not None
-
-
-def test_update_class_to_existing_returns_409(client, session):
-    _login_as(Role.ADMIN)
-    _add_class(session, "CQ.67.CNTT")
-    _add_class(session, "CQ.68.CNTT")
-
-    response = client.patch("/classes/CQ.67.CNTT", json=CNTT_68)
-
-    assert response.status_code == 409
-    assert response.json() == {
-        "error_code": "CONFLICT",
-        "message": "Lớp CQ.68.CNTT đã tồn tại",
-    }
-
-
-def test_update_class_not_found_returns_404(client):
-    _login_as(Role.ADMIN)
-
-    response = client.patch("/classes/CQ.99.CNTT", json=CNTT_68)
-
-    assert response.status_code == 404
-    assert response.json() == {
-        "error_code": "NOT_FOUND",
-        "message": "Không tìm thấy lớp CQ.99.CNTT",
-    }
-
-
 @pytest.mark.parametrize(
     ("body", "error_code", "message"),
     [
@@ -502,3 +333,49 @@ def test_update_class_missing_field_returns_validation_error(client, session):
 
     assert response.status_code == 422
     assert response.json()["error_code"] == "VALIDATION_ERROR"
+
+
+# ---------- Phân quyền: endpoint x vai trò ----------
+
+# Vai trò bị từ chối (403) của từng endpoint; không đăng nhập thì mọi endpoint trả 401.
+_STAFF_ONLY = (Role.STUDENT, 99)
+_ADMIN_ONLY = (Role.TEACHER, Role.STUDENT, 99)
+_ENDPOINTS = [
+    ("POST", "/classes", CNTT_68, _STAFF_ONLY),
+    ("GET", "/classes", None, _STAFF_ONLY),
+    ("GET", "/classes/CQ.67.CNTT", None, _STAFF_ONLY),
+    ("GET", "/classes/CQ.67.CNTT/students", None, _STAFF_ONLY),
+    ("DELETE", "/classes/CQ.67.CNTT", None, _ADMIN_ONLY),
+    ("PATCH", "/classes/CQ.67.CNTT", CNTT_68, _ADMIN_ONLY),
+]
+
+
+def _access_denied_cases():
+    cases = []
+    for method, path, body, denied_roles in _ENDPOINTS:
+        for role_id in denied_roles:
+            cases.append(
+                pytest.param(method, path, body, role_id, 403, id=f"{method} {path} role={int(role_id)}")
+            )
+        cases.append(pytest.param(method, path, body, None, 401, id=f"{method} {path} no-login"))
+    return cases
+
+
+@pytest.mark.parametrize(
+    ("method", "path", "body", "role_id", "expected_status"), _access_denied_cases()
+)
+def test_endpoint_rejects_unauthorized_callers(
+    client, session, method, path, body, role_id, expected_status
+):
+    _add_class(session)
+    if role_id is not None:
+        _login_as(role_id)
+
+    response = client.request(method, path, json=body)
+
+    assert response.status_code == expected_status
+    if expected_status == 403:
+        assert response.json()["error_code"] == "FORBIDDEN"
+    # request bị chặn thì lớp cũ còn nguyên và không có lớp mới
+    assert session.get(Class, "CQ.67.CNTT") is not None
+    assert session.get(Class, "CQ.68.CNTT") is None

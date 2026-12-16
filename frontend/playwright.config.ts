@@ -10,8 +10,10 @@ export default defineConfig({
   use: {
     baseURL: process.env.UI_FRONTEND_URL ?? "http://localhost:3000",
     locale: "vi-VN",
-    trace: "retain-on-failure",
-    screenshot: "only-on-failure",
+    // Traces/screenshots can capture request headers and form values. Avoid placing
+    // any auth material in artifacts for this public repository.
+    trace: process.env.CI ? "off" : "retain-on-failure",
+    screenshot: process.env.CI ? "off" : "only-on-failure",
   },
   projects: [{ name: "chromium", use: { ...devices["Desktop Chrome"], viewport: { width: 1440, height: 900 } } }],
 });

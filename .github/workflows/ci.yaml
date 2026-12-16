@@ -31,8 +31,18 @@ jobs:
         run: ruff check .
       - name: Kiểm tra app khởi động được
         run: python -c "from app.main import app; print('OK')"
+      - name: Prepare pytest report directory
+        run: mkdir -p reports
       - name: Chạy pytest
-        run: pytest
+        run: pytest --junitxml=reports/pytest.xml
+      - name: Upload backend pytest report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: backend-pytest-report-${{ github.run_number }}
+          path: backend/reports/pytest.xml
+          if-no-files-found: warn
+          retention-days: 14
 
   backend-postgres:
     name: Backend PostgreSQL integration
@@ -67,8 +77,18 @@ jobs:
       - run: pip install -r requirements.txt -r requirements-dev.txt
       - run: python scripts/init_db.py
       - run: alembic upgrade head
+      - name: Prepare PostgreSQL pytest report directory
+        run: mkdir -p reports
       - name: PostgreSQL grade and datetime tests
-        run: pytest tests/integration/postgres/test_grade_postgres.py
+        run: pytest tests/integration/postgres/test_grade_postgres.py --junitxml=reports/postgres-pytest.xml
+      - name: Upload PostgreSQL integration report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: backend-postgres-report-${{ github.run_number }}
+          path: backend/reports/postgres-pytest.xml
+          if-no-files-found: warn
+          retention-days: 14
 
   frontend:
     runs-on: ubuntu-latest
@@ -88,7 +108,17 @@ jobs:
         run: npm run lint
       - name: Type check
         run: npx tsc --noEmit
+      - name: Prepare Vitest report directory
+        run: mkdir -p reports
       - name: Unit tests (Vitest)
-        run: npm test
+        run: npm test -- --reporter=default --reporter=junit --outputFile.junit=reports/vitest-junit.xml
+      - name: Upload frontend Vitest report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: frontend-vitest-report-${{ github.run_number }}
+          path: frontend/reports/vitest-junit.xml
+          if-no-files-found: warn
+          retention-days: 14
       - name: Build thử
         run: npm run build

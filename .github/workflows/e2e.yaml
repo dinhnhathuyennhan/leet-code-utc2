@@ -62,7 +62,7 @@ jobs:
           printf 'JWT_SECRET_KEY=%s\n' "$jwt_secret" >> "$GITHUB_ENV"
 
       - name: Seed temporary E2E accounts
-        run: python tools/seed_e2e_users.py
+        run: python -m tools.seed_e2e_users
         working-directory: backend
 
       - name: Start backend and wait for health check

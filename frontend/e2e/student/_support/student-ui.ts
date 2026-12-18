@@ -30,7 +30,7 @@ export async function loginWithNewPassword(page: Page, student: StudentAccount) 
   await expect(page).toHaveURL(/\/student\//);
 }
 
-export const editorOf = (page: Page) => page.getByRole("textbox", { name: "Mã nguồn bài nộp" });
+export const editorOf = (page: Page) => page.getByRole("textbox", { name: /Mã nguồn bài nộp|Submission source code/i });
 
 /**
  * Nộp bài trên trang làm bài và chờ CHÍNH lần nộp này chấm xong.
@@ -43,7 +43,7 @@ export async function submitOnPage(page: Page, code: string): Promise<number> {
     page.waitForResponse(
       (response) => response.request().method() === "POST" && /\/problems\/\d+\/submissions$/.test(response.url()),
     ),
-    page.getByRole("button", { name: "Nộp bài", exact: true }).click(),
+    page.getByRole("button", { name: /^(Nộp bài|Submit)$/ }).click(),
   ]);
   expect(submitResponse.status()).toBe(202);
   const { submission_id: submissionId } = (await submitResponse.json()) as { submission_id: number };
@@ -56,7 +56,7 @@ export async function submitOnPage(page: Page, code: string): Promise<number> {
     },
     { timeout: 120_000 },
   );
-  await expect(page.getByText("Đang chấm bài, vui lòng chờ...")).toHaveCount(0);
+  await expect(page.getByText(/Đang chấm bài, vui lòng chờ\.\.\.|Grading your submission, please wait\.\.\./)).toHaveCount(0);
   return submissionId;
 }
 

@@ -1,0 +1,20 @@
+# Copy to user.properties; never commit real credentials or secrets.
+protocol=http
+host=localhost
+port=8000
+student_email=
+student_password=
+teacher_email=
+teacher_password=
+course_id=REPLACE_WITH_TEST_COURSE_ID
+lesson_id=1
+problem_id=REPLACE_WITH_TEST_PROBLEM_ID
+pending_limit=100
+
+# submit-and-poll.jmx controls
+max_polls=60
+poll_interval_ms=1000
+
+# HTTP timeouts
+connect_timeout_ms=5000
+response_timeout_ms=30000

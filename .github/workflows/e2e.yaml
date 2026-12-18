@@ -104,11 +104,61 @@ jobs:
         working-directory: frontend
 
       - name: Run access, teacher and admin E2E
+        id: e2e_tests
         run: |
-          npm run test:e2e:access
-          npm run test:e2e:teacher
-          npm run test:e2e:admin
+          mkdir -p reports
+          PLAYWRIGHT_JSON_OUTPUT_NAME=reports/e2e-results.json npx playwright test e2e/access e2e/teacher e2e/admin --reporter=list,html,json
         working-directory: frontend
+
+      - name: Write E2E summary report
+        if: always()
+        working-directory: frontend
+        run: |
+          node -e '
+          const fs = require("fs");
+          const path = "reports/e2e-results.json";
+          const summary = process.env.GITHUB_STEP_SUMMARY;
+          if (!summary) process.exit(0);
+          const lines = ["## E2E Test Summary (access, teacher, admin)", ""];
+          if (!fs.existsSync(path)) {
+            lines.push(" E2E results JSON was not generated (workflow may have failed before tests ran).");
+            fs.appendFileSync(summary, lines.join("\n") + "\n");
+            process.exit(0);
+          }
+          const report = JSON.parse(fs.readFileSync(path, "utf8"));
+          const stats = report.stats || {};
+          const expected = stats.expected || 0;
+          const unexpected = stats.unexpected || 0;
+          const flaky = stats.flaky || 0;
+          const skipped = stats.skipped || 0;
+          const durationSec = ((stats.duration || 0) / 1000).toFixed(1);
+          lines.push(`| Passed | Failed | Flaky | Skipped | Duration |`);
+          lines.push(`| :---: | :---: | :---: | :---: | :---: |`);
+          lines.push(`| ${expected} | ${unexpected} | ${flaky} | ${skipped} | ${durationSec}s |`);
+          lines.push("");
+          lines.push("| Suite / Test | Status | Duration |");
+          lines.push("| :--- | :---: | ---: |");
+          function walk(suite, prefix) {
+            const title = suite.title ? (prefix ? `${prefix} › ${suite.title}` : suite.title) : prefix;
+            for (const spec of suite.specs || []) {
+              const test = (spec.tests || [])[0];
+              const results = test?.results || [];
+              const last = results[results.length - 1];
+              const status = test?.status === "expected" ? "Passed"
+                : test?.status === "flaky" ? "Flaky"
+                : test?.status === "skipped" ? "Skipped"
+                : "Failed";
+              const ms = results.reduce((acc, r) => acc + (r.duration || 0), 0);
+              const name = title ? `${title} › ${spec.title}` : spec.title;
+              lines.push(`| ${name.replace(/\|/g, "\\|")} | ${status} | ${(ms / 1000).toFixed(1)}s |`);
+            }
+            for (const child of suite.suites || []) walk(child, title);
+          }
+          for (const s of report.suites || []) walk(s, "");
+          lines.push("");
+          lines.push("Download artifact `e2e-report-${{ github.run_number }}` for the full Playwright HTML report.");
+          fs.appendFileSync(summary, lines.join("\n") + "\n");
+          '
 
       - name: Upload Playwright report
         if: always()
@@ -155,6 +205,21 @@ jobs:
           [[ "$frontend_status" == "200" ]]
           [[ "$api_status" == "200" ]]
           echo "Production smoke passed: frontend and API health returned HTTP 200."
+
+      - name: Write production smoke summary
+        if: always()
+        run: |
+          {
+            echo "## Production Smoke Summary"
+            echo ""
+            if [[ -f smoke-report/result.txt ]]; then
+              echo '```'
+              cat smoke-report/result.txt
+              echo '```'
+            else
+              echo 'Production smoke did not produce a result file (check `APP_URL` / `NEXT_PUBLIC_API_URL` variables).'
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Upload production smoke report
         if: always()

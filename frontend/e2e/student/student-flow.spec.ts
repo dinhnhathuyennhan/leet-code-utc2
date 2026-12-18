@@ -39,27 +39,30 @@ test("sinh viên mới đổi mật khẩu, làm bài sai rồi đúng và xem k
 
     await page.locator(`a[href="/student/classes/${world.courseId}/assignments/${problem.id}"]`).first().click();
     await expect(page).toHaveURL(new RegExp(`/assignments/${problem.id}`));
-    await expect(page.getByText("Testcase mẫu").first()).toBeVisible();
-    await expect(editorOf(page)).toHaveValue(/def sum_two/);
+    await expect(page.getByText(/Testcase mẫu|Sample test cases/i).first()).toBeVisible();
+    await expect(editorOf(page)).toContainText(/def sum_two/);
   });
 
   // submission_id của từng lần nộp, để đối chiếu đúng dòng trong lịch sử.
-  const submitted: { id: number; status: string }[] = [];
+  const submitted: { id: number; statusPattern: RegExp }[] = [];
 
   await test.step("làm sai: Sai kết quả, không đạt điểm tối đa", async () => {
-    submitted.push({ id: await submitOnPage(page, "def sum_two(a, b):\n    return a - b\n"), status: "Sai kết quả" });
-    await expect(page.getByText("Sai kết quả", { exact: true }).first()).toBeVisible();
+    const statusPattern = /^(Sai kết quả|Wrong answer)$/;
+    submitted.push({ id: await submitOnPage(page, "def sum_two(a, b):\n    return a - b\n"), statusPattern });
+    await expect(page.getByText(statusPattern).first()).toBeVisible();
     await expect(page.getByText("10/10")).toHaveCount(0);
   });
 
   await test.step("lỗi cú pháp: Lỗi biên dịch", async () => {
-    submitted.push({ id: await submitOnPage(page, "def sum_two(a, b)\n    return a + b\n"), status: "Lỗi biên dịch" });
-    await expect(page.getByText("Lỗi biên dịch", { exact: true }).first()).toBeVisible();
+    const statusPattern = /^(Lỗi biên dịch|Compile error)$/;
+    submitted.push({ id: await submitOnPage(page, "def sum_two(a, b)\n    return a + b\n"), statusPattern });
+    await expect(page.getByText(statusPattern).first()).toBeVisible();
   });
 
   await test.step("làm đúng: Đạt, qua 10/10 testcase", async () => {
-    submitted.push({ id: await submitOnPage(page, "def sum_two(a, b):\n    return a + b\n"), status: "Đạt" });
-    await expect(page.getByText("Đạt", { exact: true }).first()).toBeVisible();
+    const statusPattern = /^(Đạt|Accepted)$/;
+    submitted.push({ id: await submitOnPage(page, "def sum_two(a, b):\n    return a + b\n"), statusPattern });
+    await expect(page.getByText(statusPattern).first()).toBeVisible();
     await expect(page.getByText("10/10").first()).toBeVisible();
   });
 
@@ -69,10 +72,10 @@ test("sinh viên mới đổi mật khẩu, làm bài sai rồi đúng và xem k
     // đúng dòng của từng bài nộp, không tìm chữ trên cả trang.
     const rows = page.locator('a[href^="/student/submissions/"]').filter({ hasText: problem.title });
     await expect(rows).toHaveCount(3);
-    for (const { id, status } of submitted) {
+    for (const { id, statusPattern } of submitted) {
       const row = page.locator(`a[href="/student/submissions/${id}"]`);
       await expect(row).toContainText(problem.title);
-      await expect(row.getByText(status, { exact: true })).toBeVisible();
+      await expect(row.getByText(statusPattern)).toBeVisible();
     }
   });
 

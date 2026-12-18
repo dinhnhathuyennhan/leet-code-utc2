@@ -1,0 +1,4 @@
+user.properties
+results/
+*.jtl
+*-html/

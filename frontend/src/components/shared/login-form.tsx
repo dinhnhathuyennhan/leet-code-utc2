@@ -70,8 +70,9 @@ function FormControl({ children }: React.PropsWithChildren) {
 function FormLabel({
   children,
   className = "",
-}: React.PropsWithChildren<{ className?: string }>) {
-  return <label className={className}>{children}</label>;
+  htmlFor,
+}: React.PropsWithChildren<{ className?: string; htmlFor?: string }>) {
+  return <label htmlFor={htmlFor} className={className}>{children}</label>;
 }
 
 function FormMessage({ name }: { name: string }) {
@@ -186,7 +187,7 @@ export function LoginForm({ onSuccess, onSubmittingChange }: LoginFormProps) {
               name="email"
               render={({ field }) => (
                 <FormItem className="flex w-full min-w-0 flex-col gap-1.5">
-                  <FormLabel className="text-slate-700 text-xs sm:text-sm font-semibold">
+                  <FormLabel htmlFor="login-email" className="text-slate-700 text-xs sm:text-sm font-semibold">
                     {t("auth.login.email")} <span className="text-red-500">*</span>
                   </FormLabel>
                   <FormControl>
@@ -196,6 +197,7 @@ export function LoginForm({ onSuccess, onSubmittingChange }: LoginFormProps) {
                         className="pointer-events-none absolute left-3.5 top-1/2 size-4 -translate-y-1/2 text-[#808D9F]"
                       />
                       <Input
+                        id="login-email"
                         {...field}
                         type="email"
                         autoComplete="username"
@@ -221,11 +223,12 @@ export function LoginForm({ onSuccess, onSubmittingChange }: LoginFormProps) {
               name="password"
               render={({ field }) => (
                 <FormItem className="flex w-full min-w-0 flex-col gap-1.5">
-                  <FormLabel className="text-slate-700 text-xs sm:text-sm font-semibold">
+                  <FormLabel htmlFor="login-password" className="text-slate-700 text-xs sm:text-sm font-semibold">
                     {t("auth.login.password")} <span className="text-red-500">*</span>
                   </FormLabel>
                   <FormControl>
                     <PasswordInput
+                      id="login-password"
                       {...field}
                       autoComplete="current-password"
                       disabled={isSubmitting}

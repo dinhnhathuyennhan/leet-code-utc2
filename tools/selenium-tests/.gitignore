@@ -1,0 +1,9 @@
+.venv/
+reports/
+.pytest_cache/
+.env
+.env.*
+!.env.example
+.test-data/
+# root .gitignore bỏ qua *.ps1; script chạy test cần được commit
+!run-tests.ps1

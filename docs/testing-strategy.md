@@ -248,6 +248,8 @@ Kiểm tra ngày 04/12/2026: integration test hiện **chưa gọi** route nộp
 5. **Phân quyền chéo (qua API):** sinh viên không xem được bài của người khác; giảng viên không xem được lớp của người khác.
 6. **AI review:** chỉ bài đúng mới có nút; hết lượt thì bị chặn.
 
+Các luồng 1, 2, 4, 5 có thêm một bộ kiểm thử giao diện bằng Selenium (Python + pytest, Page Object Model) ở `tools/selenium-tests/`. Bộ này có 54 test case, chạy được trên Chrome/Firefox/Edge và xuất báo cáo HTML kèm báo cáo test case Excel `TestReport_<ngày>_<giờ>.xlsx`. Chạy bằng `tools/selenium-tests/run-tests.bat` (hoặc `.ps1`, `.sh`); chi tiết xem `tools/selenium-tests/README.md`.
+
 Hướng chuyển đổi:
 
 - Chuyển các script `frontend/test/*.mjs` sang runner `@playwright/test` (báo cáo, retry, chạy song song có sẵn).

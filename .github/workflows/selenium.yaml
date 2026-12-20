@@ -52,6 +52,9 @@ jobs:
           else
             pytest --browser=${{ matrix.browser }} --headless
           fi
+      - name: Tóm tắt kết quả (Job Summary)
+        if: always()
+        run: python tools/github_summary.py
       - name: Lưu báo cáo
         if: always()
         uses: actions/upload-artifact@v4

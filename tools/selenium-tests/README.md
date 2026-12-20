@@ -285,6 +285,7 @@ tools/selenium-tests/
   tools/
     build_test_case_report.py  # sinh TestReport_<ngày>_<giờ>.xlsx từ reports/results.json
     cleanup_test_data.py       # dọn dữ liệu test còn sót
+    github_summary.py          # bản tóm tắt kết quả cho GitHub Actions Job Summary
   reports/                     # (không commit) report.html, TestReport_*.xlsx, screenshots/, results.json
 ```
 
@@ -325,7 +326,13 @@ Kiểm tra trước khi commit: `ruff check .` và `pytest --collect-only -q`.
 Workflow `.github/workflows/selenium.yaml` chạy tay (Actions → Selenium → Run workflow, có ô
 nhập marker) hoặc tự chạy mỗi đêm, trên Chrome rồi Firefox ở chế độ headless. Địa chỉ hệ thống
 lấy từ `vars.E2E_FRONTEND_URL`, `vars.E2E_API_URL`; tài khoản lấy từ `secrets.E2E_ADMIN_EMAIL`,
-`secrets.E2E_ADMIN_PASSWORD`. Thư mục `reports/` được lưu thành artifact `selenium-report-<browser>`.
+`secrets.E2E_ADMIN_PASSWORD`. Kết quả có ở hai nơi:
+
+- **Job Summary** (trang tóm tắt của run, hiện ngay khi chạy xong): bảng tổng quan Passed / Failed /
+  Blocked / Not run, bảng theo màn hình và danh sách test lỗi kèm lý do. Bước này do
+  `tools/github_summary.py` sinh ra; chạy ở máy thì script in bản tóm tắt ra màn hình.
+- **Artifact** `selenium-report-<browser>` (giữ 14 ngày): toàn bộ thư mục `reports/` gồm file Excel,
+  `report.html` và ảnh chụp lỗi để xem chi tiết.
 
 ## 10. Lỗi thường gặp
 

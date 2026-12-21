@@ -1,8 +1,9 @@
 name: Selenium
 
 # Bộ kiểm thử giao diện Selenium (tools/selenium-tests/). Chạy tay hoặc theo lịch, trỏ tới môi
-# trường đã deploy (dùng chung biến với workflow E2E Playwright), nên runner không phải dựng
-# Postgres/Judge0. Cần secrets E2E_ADMIN_EMAIL / E2E_ADMIN_PASSWORD và vars E2E_FRONTEND_URL / E2E_API_URL.
+# trường đã deploy, nên runner không phải dựng Postgres/Judge0. Địa chỉ lấy từ vars APP_URL /
+# NEXT_PUBLIC_API_URL (dùng chung với cd.yaml); đặt vars E2E_FRONTEND_URL / E2E_API_URL nếu muốn trỏ
+# sang môi trường khác. Bắt buộc có secrets E2E_ADMIN_EMAIL / E2E_ADMIN_PASSWORD.
 on:
   workflow_dispatch:
     inputs:
@@ -30,8 +31,8 @@ jobs:
       run:
         working-directory: tools/selenium-tests
     env:
-      UI_FRONTEND_URL: ${{ vars.E2E_FRONTEND_URL || 'http://localhost:3000' }}
-      E2E_API_URL: ${{ vars.E2E_API_URL || 'http://localhost:8000' }}
+      UI_FRONTEND_URL: ${{ vars.E2E_FRONTEND_URL || vars.APP_URL }}
+      E2E_API_URL: ${{ vars.E2E_API_URL || vars.NEXT_PUBLIC_API_URL }}
       E2E_ADMIN_EMAIL: ${{ secrets.E2E_ADMIN_EMAIL }}
       E2E_ADMIN_PASSWORD: ${{ secrets.E2E_ADMIN_PASSWORD }}
       PYTHONUTF8: "1"
@@ -43,6 +44,17 @@ jobs:
           cache: pip
           cache-dependency-path: tools/selenium-tests/requirements.txt
       - run: pip install -r requirements.txt
+      # Thiếu tài khoản admin thì hầu hết test bị skip và job vẫn xanh, nên phải chặn từ đây.
+      - name: Kiểm tra cấu hình
+        run: |
+          missing=""
+          for name in UI_FRONTEND_URL E2E_API_URL E2E_ADMIN_EMAIL E2E_ADMIN_PASSWORD; do
+            if [ -z "${!name}" ]; then missing="$missing $name"; fi
+          done
+          if [ -n "$missing" ]; then
+            echo "::error::Thiếu cấu hình:$missing. Thêm ở Settings > Secrets and variables > Actions."
+            exit 1
+          fi
       - name: Chạy Selenium (${{ matrix.browser }}, headless)
         env:
           MARKERS: ${{ github.event.inputs.markers }}

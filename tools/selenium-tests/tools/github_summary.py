@@ -55,7 +55,7 @@ def build_summary(results_file: Path) -> str:
         return (
             "## 🧪 Kết quả Selenium\n\n"
             "❌ **Không có kết quả**: pytest dừng trước khi chạy được test nào "
-            "(vd không truy cập được hệ thống, sai tài khoản admin). Xem log của bước chạy test.\n"
+            "(vd thiếu cấu hình hoặc không truy cập được hệ thống). Xem log của bước bị lỗi.\n"
         )
 
     run = json.loads(results_file.read_text(encoding="utf-8"))

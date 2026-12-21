@@ -3,9 +3,8 @@
 from __future__ import annotations
 
 import xml.etree.ElementTree as ET
-from pathlib import Path
 from collections.abc import Callable
-
+from pathlib import Path
 
 OUT = Path(__file__).resolve().parent
 
@@ -157,7 +156,7 @@ def plan_run() -> None:
 
 def plan_submit() -> None:
     def content(tree: ET.Element) -> None:
-        reset, reset_tree = add(tree, "JSR223Sampler", {"guiclass": "TestBeanGUI", "testclass": "JSR223Sampler", "testname": "Reset poll state", "enabled": "true"})
+        reset, _reset_tree = add(tree, "JSR223Sampler", {"guiclass": "TestBeanGUI", "testclass": "JSR223Sampler", "testname": "Reset poll state", "enabled": "true"})
         string(reset, "cacheKey", "true")
         string(reset, "filename", "")
         string(reset, "parameters", "")

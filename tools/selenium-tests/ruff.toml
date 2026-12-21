@@ -1,0 +1,4 @@
+# Cấu hình ruff cho bộ kiểm thử Selenium.
+# `src` khai báo thư mục này là gốc của code, để ruff nhận `config`, `pages`, `support`, `tools`
+# là module của dự án (first-party) dù chạy `ruff check` từ root repo hay từ đây.
+src = ["."]

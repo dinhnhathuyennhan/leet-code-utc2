@@ -325,8 +325,12 @@ Kiểm tra trước khi commit: `ruff check .` và `pytest --collect-only -q`.
 
 Workflow `.github/workflows/selenium.yaml` chạy tay (Actions → Selenium → Run workflow, có ô
 nhập marker) hoặc tự chạy mỗi đêm, trên Chrome rồi Firefox ở chế độ headless. Địa chỉ hệ thống
-lấy từ `vars.E2E_FRONTEND_URL`, `vars.E2E_API_URL`; tài khoản lấy từ `secrets.E2E_ADMIN_EMAIL`,
-`secrets.E2E_ADMIN_PASSWORD`. Kết quả có ở hai nơi:
+lấy từ biến `APP_URL` và `NEXT_PUBLIC_API_URL` của repo (dùng chung với `cd.yaml`); đặt thêm
+`E2E_FRONTEND_URL`, `E2E_API_URL` nếu muốn trỏ sang môi trường khác. Tài khoản admin **bắt buộc**
+khai báo ở *Settings → Secrets and variables → Actions → Secrets*: `E2E_ADMIN_EMAIL` và
+`E2E_ADMIN_PASSWORD`. Thiếu một trong các giá trị này thì workflow dừng ở bước *Kiểm tra cấu hình*.
+
+Kết quả có ở hai nơi:
 
 - **Job Summary** (trang tóm tắt của run, hiện ngay khi chạy xong): bảng tổng quan Passed / Failed /
   Blocked / Not run, bảng theo màn hình và danh sách test lỗi kèm lý do. Bước này do

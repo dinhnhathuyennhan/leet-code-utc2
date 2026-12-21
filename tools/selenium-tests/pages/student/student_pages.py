@@ -16,6 +16,16 @@ STATUS_TEXT = {
 }
 
 
+# Lấy EditorView của CodeMirror 6 từ phần tử contenteditable (giống ``EditorView.findFromDOM``).
+# @codemirror/view mới lưu ở ``cmTile``, bản cũ lưu ở ``cmView``.
+FIND_EDITOR_VIEW = """
+const findView = (el) => {
+  const tile = el.cmTile || el.cmView;
+  return (tile && (tile.view || (tile.root && tile.root.view))) || null;
+};
+"""
+
+
 def mini_stat(label: str) -> tuple[str, str]:
     """Giá trị của thẻ thống kê nhỏ (nhãn ở dòng trên, số ở dòng dưới)."""
     return By.XPATH, f"//p[normalize-space(.)={xpath_literal(label)}]/following-sibling::p"
@@ -93,9 +103,9 @@ class AssignmentPage(BasePage):
         """Nội dung hiện tại của editor (CodeMirror 6)."""
         editor = self.find(self.EDITOR)
         return self.driver.execute_script(
-            """
+            FIND_EDITOR_VIEW + """
             const el = arguments[0];
-            const view = el.cmView && el.cmView.view;
+            const view = findView(el);
             return view ? view.state.doc.toString() : el.innerText;
             """,
             editor,
@@ -111,14 +121,14 @@ class AssignmentPage(BasePage):
         """Thay toàn bộ code trong editor.
 
         Editor là CodeMirror 6 (contenteditable), gõ phím sẽ bị tự thụt dòng/tự đóng ngoặc.
-        Cách 1: gọi thẳng EditorView (``contentDOM.cmView.view``). Cách 2 (dự phòng): chọn hết
+        Cách 1: gọi thẳng EditorView. Cách 2 (dự phòng, chỉ chạy được trên Chrome/Edge): chọn hết
         rồi phát sự kiện ``paste``, CodeMirror chèn nguyên văn như khi người dùng dán.
         """
         editor = self.find(self.EDITOR)
         replaced = self.driver.execute_script(
-            """
+            FIND_EDITOR_VIEW + """
             const el = arguments[0], code = arguments[1];
-            const view = el.cmView && el.cmView.view;
+            const view = findView(el);
             if (view && view.dispatch) {
               view.dispatch({ changes: { from: 0, to: view.state.doc.length, insert: code } });
               return true;

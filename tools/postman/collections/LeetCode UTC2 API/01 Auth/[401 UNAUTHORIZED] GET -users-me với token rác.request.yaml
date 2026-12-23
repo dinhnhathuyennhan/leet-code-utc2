@@ -1,0 +1,9 @@
+$kind: http-request
+name: "[401 UNAUTHORIZED] GET /users/me với token rác"
+method: GET
+url: "{{base_url}}/users/me"
+order: 9000
+auth:
+  type: bearer
+  credentials:
+    token: token-rac

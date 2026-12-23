@@ -1,0 +1,11 @@
+$kind: http-request
+name: "[422 VALIDATION_ERROR] page_size = 101"
+method: GET
+url: "{{base_url}}/problems?page_size=101"
+queryParams:
+  page_size: "101"
+order: 55000
+auth:
+  type: bearer
+  credentials:
+    token: "{{teacher_token}}"

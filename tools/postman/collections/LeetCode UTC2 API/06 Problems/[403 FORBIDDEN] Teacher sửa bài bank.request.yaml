@@ -1,0 +1,17 @@
+$kind: http-request
+name: "[403 FORBIDDEN] Teacher sửa bài bank"
+method: PATCH
+url: "{{base_url}}/problems/{{p6_bank_id}}"
+order: 63000
+auth:
+  type: bearer
+  credentials:
+    token: "{{teacher_token}}"
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "title": "Hack"
+    }

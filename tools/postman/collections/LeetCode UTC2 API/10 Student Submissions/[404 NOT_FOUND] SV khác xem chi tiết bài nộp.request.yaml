@@ -1,0 +1,9 @@
+$kind: http-request
+name: "[404 NOT_FOUND] SV khác xem chi tiết bài nộp"
+method: GET
+url: "{{base_url}}/submissions/mine/{{seed_submission_1}}"
+order: 20000
+auth:
+  type: bearer
+  credentials:
+    token: "{{student2_token}}"

@@ -1,0 +1,9 @@
+$kind: http-request
+name: "[409 CONFLICT] Xoá bài đã có bài nộp"
+method: DELETE
+url: "{{base_url}}/courses/{{seed_course_gv01}}/lessons/{{seed_lesson_1}}/problems/{{seed_problem_1}}"
+order: 100000
+auth:
+  type: bearer
+  credentials:
+    token: "{{teacher_token}}"

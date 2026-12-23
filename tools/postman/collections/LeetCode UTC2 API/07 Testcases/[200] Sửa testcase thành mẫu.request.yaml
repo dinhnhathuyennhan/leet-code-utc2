@@ -1,0 +1,23 @@
+$kind: http-request
+name: "[200] Sửa testcase thành mẫu"
+method: PATCH
+url: "{{base_url}}/courses/PT-{{run}}/lessons/{{p7_lesson}}/problems/{{p7_problem}}/testcases/{{tc_new}}"
+order: 20000
+auth:
+  type: bearer
+  credentials:
+    token: "{{teacher_token}}"
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "is_sample": true
+    }
+scripts:
+  - type: afterResponse
+    code: |-
+      const b = pm.response.json();
+      pm.test('is_sample = true, 4 mẫu', () => { pm.expect(b.testcases.find((t) => t.id === Number(pm.variables.get('tc_new'))).is_sample).to.be.true; pm.expect(b.testcases.filter((t) => t.is_sample)).to.have.lengthOf(4); });
+    language: text/javascript

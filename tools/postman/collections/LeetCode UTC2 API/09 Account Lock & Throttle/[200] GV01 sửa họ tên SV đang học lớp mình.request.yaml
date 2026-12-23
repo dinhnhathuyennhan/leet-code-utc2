@@ -1,0 +1,25 @@
+$kind: http-request
+name: "[200] GV01 sửa họ tên SV đang học lớp mình"
+method: PATCH
+url: "{{base_url}}/users/{{lk_id}}"
+order: 25000
+auth:
+  type: bearer
+  credentials:
+    token: "{{teacher_token}}"
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "full_name": "Sinh Viên Đã Đổi Tên",
+      "role_id": 1
+    }
+scripts:
+  - type: afterResponse
+    code: |-
+      const b = pm.response.json();
+      pm.test('Họ tên mới', () => pm.expect(b.full_name).to.eql('Sinh Viên Đã Đổi Tên'));
+      pm.test('role_id gửi kèm bị bỏ qua, vẫn là Student', () => pm.expect(b.role_id).to.eql(3));
+    language: text/javascript

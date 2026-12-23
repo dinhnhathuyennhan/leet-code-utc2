@@ -1,0 +1,33 @@
+$kind: http-request
+name: "[200] Admin preview testcase (chỉ kiểm tra)"
+method: POST
+url: "{{base_url}}/courses/PT-{{run}}/lessons/{{p7_lesson}}/problems/{{p7_problem}}/testcases/preview"
+order: 39000
+auth:
+  type: bearer
+  credentials:
+    token: "{{admin_token}}"
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "testcases": [
+        {"input": [40, 40], "expected_output": 80, "is_sample": true},
+        {"input": [41, 42], "expected_output": 83, "is_sample": true},
+        {"input": [42, 44], "expected_output": 86, "is_sample": true},
+        {"input": [43, 46], "expected_output": 89, "is_sample": false},
+        {"input": [44, 48], "expected_output": 92, "is_sample": false},
+        {"input": [45, 50], "expected_output": 95, "is_sample": false},
+        {"input": [46, 52], "expected_output": 98, "is_sample": false},
+        {"input": [47, 54], "expected_output": 101, "is_sample": false},
+        {"input": [48, 56], "expected_output": 104, "is_sample": false},
+        {"input": [49, 58], "expected_output": 107, "is_sample": false}
+      ]
+    }
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('valid', () => pm.expect(pm.response.json().valid).to.be.true);
+    language: text/javascript

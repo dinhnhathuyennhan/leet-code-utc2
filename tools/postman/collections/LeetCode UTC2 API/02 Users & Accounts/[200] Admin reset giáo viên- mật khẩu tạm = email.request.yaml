@@ -1,0 +1,13 @@
+$kind: http-request
+name: "[200] Admin reset giáo viên: mật khẩu tạm = email"
+url: "{{base_url}}/users/{{gvpm_id}}/reset-password"
+method: POST
+auth:
+  type: bearer
+  credentials:
+    token: "{{admin_token}}"
+scripts:
+  - type: afterResponse
+    code: pm.test('Mật khẩu tạm = email giáo viên', () => pm.expect(pm.response.json().temporary_password).to.eql(pm.variables.get('gvpm_email')));
+    language: text/javascript
+order: 24000

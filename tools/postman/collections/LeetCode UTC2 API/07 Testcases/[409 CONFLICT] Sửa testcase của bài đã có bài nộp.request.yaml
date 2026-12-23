@@ -1,0 +1,21 @@
+$kind: http-request
+name: "[409 CONFLICT] Sửa testcase của bài đã có bài nộp"
+method: PATCH
+url: "{{base_url}}/courses/{{seed_course_gv01}}/lessons/{{seed_lesson_1}}/problems/{{seed_problem_1}}/testcases/{{seed_testcase_1}}"
+order: 27000
+auth:
+  type: bearer
+  credentials:
+    token: "{{teacher_token}}"
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "input": [
+        9,
+        9
+      ],
+      "expected_output": 18
+    }

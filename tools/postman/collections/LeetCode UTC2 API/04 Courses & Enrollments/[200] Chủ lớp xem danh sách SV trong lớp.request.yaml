@@ -1,0 +1,12 @@
+$kind: http-request
+method: GET
+url: "{{base_url}}/courses/PM-{{run}}/enrollments"
+order: 34000
+auth:
+  type: bearer
+  credentials:
+    token: "{{teacher_token}}"
+scripts:
+  - type: afterResponse
+    code: pm.test('Có SV vừa thêm', () => pm.expect(pm.response.json().map((e) => e.student_id)).to.include(pm.variables.get('seed_student3_id')));
+    language: text/javascript

@@ -1,0 +1,9 @@
+$kind: http-request
+name: "[403 NOT_ALLOWED_TO_MANAGE_ACCOUNT] GV01 không mở khoá được tài khoản do Admin khoá"
+method: POST
+url: "{{base_url}}/users/{{lk_id}}/unlock"
+order: 18000
+auth:
+  type: bearer
+  credentials:
+    token: "{{teacher_token}}"

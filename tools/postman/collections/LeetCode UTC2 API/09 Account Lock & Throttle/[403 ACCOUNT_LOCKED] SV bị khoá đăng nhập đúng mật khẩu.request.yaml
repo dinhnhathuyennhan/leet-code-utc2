@@ -1,0 +1,21 @@
+$kind: http-request
+name: "[403 ACCOUNT_LOCKED] SV bị khoá đăng nhập đúng mật khẩu"
+method: POST
+url: "{{base_url}}/auth/login"
+order: 14000
+auth:
+  type: noauth
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "email": "{{lk_email}}",
+      "password": "{{lk_code}}"
+    }
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('Không cấp token', () => pm.expect(pm.response.json()).to.not.have.property('access_token'));
+    language: text/javascript

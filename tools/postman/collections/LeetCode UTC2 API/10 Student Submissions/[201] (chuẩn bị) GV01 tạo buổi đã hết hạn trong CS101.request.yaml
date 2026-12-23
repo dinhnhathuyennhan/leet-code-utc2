@@ -1,0 +1,24 @@
+$kind: http-request
+name: "[201] (chuẩn bị) GV01 tạo buổi đã hết hạn trong CS101"
+method: POST
+url: "{{base_url}}/courses/{{seed_course_gv01}}/lessons"
+order: 1000
+auth:
+  type: bearer
+  credentials:
+    token: "{{teacher_token}}"
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "lesson_name": "Đã đóng {{run}}",
+      "start_date": "2026-09-01",
+      "end_date": "2026-09-10"
+    }
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.collectionVariables.set('closed_lesson', Math.max(...pm.response.json().sessions.map((s) => s.id)));
+    language: text/javascript

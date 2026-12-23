@@ -1,0 +1,30 @@
+$kind: http-request
+method: POST
+url: "{{base_url}}/courses"
+order: 1000
+auth:
+  type: bearer
+  credentials:
+    token: "{{teacher_token}}"
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "course_id": "PM-{{run}}",
+      "course_name": "Lớp Postman",
+      "term": "HK1 2026-2027",
+      "start_date": "2026-09-01T00:00:00+07:00",
+      "end_date": "2027-01-31T00:00:00+07:00",
+      "created_by": "{{seed_admin_id}}",
+      "total_number_student": 99
+    }
+scripts:
+  - type: afterResponse
+    code: |-
+      const b = pm.response.json();
+      pm.test('created_by = GV01, bỏ qua giá trị client gửi', () => pm.expect(b.created_by).to.eql(pm.variables.get('seed_teacher_id')));
+      pm.test('total_number_student = 0', () => pm.expect(b.total_number_student).to.eql(0));
+      pm.test('Trả giờ Việt Nam +07:00', () => pm.expect(b.start_date).to.include('+07:00'));
+    language: text/javascript

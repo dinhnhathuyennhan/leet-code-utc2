@@ -1,0 +1,4 @@
+$kind: collection
+name: 05 Lessons
+description: Buổi học (docs/api-design-lesson.md). Dùng lớp PM-{{run}} tạo ở folder 04.
+order: 6000

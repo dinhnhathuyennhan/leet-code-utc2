@@ -1,0 +1,15 @@
+$kind: http-request
+method: POST
+url: "{{base_url}}/users/{{svpm_id}}/reset-password"
+order: 21000
+auth:
+  type: bearer
+  credentials:
+    token: "{{teacher_token}}"
+scripts:
+  - type: afterResponse
+    code: |-
+      const b = pm.response.json();
+      pm.test('Mật khẩu tạm của SV = MSSV', () => pm.expect(b.temporary_password).to.eql(pm.variables.get('svpm_code')));
+      pm.test('user_id = UUID của SV', () => pm.expect(b.user_id).to.eql(pm.variables.get('svpm_id')));
+    language: text/javascript

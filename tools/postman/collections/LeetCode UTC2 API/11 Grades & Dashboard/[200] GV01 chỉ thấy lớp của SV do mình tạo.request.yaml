@@ -1,0 +1,17 @@
+$kind: http-request
+name: "[200] GV01 chỉ thấy lớp của SV do mình tạo"
+method: GET
+url: "{{base_url}}/students/{{seed_student_id}}/courses"
+order: 2000
+auth:
+  type: bearer
+  credentials:
+    token: "{{teacher_token}}"
+scripts:
+  - type: afterResponse
+    code: |-
+      const ids = pm.response.json().map((c) => c.course_id);
+      pm.test('Có CS101, CS102', () => pm.expect(ids).to.include.members(['CS101-2026A', 'CS102-2026A']));
+      pm.test('Không lộ CS301 của giáo viên khác', () => pm.expect(ids).to.not.include('CS301-2026A'));
+      pm.test('Mọi lớp do GV01 tạo', () => pm.response.json().forEach((c) => pm.expect(c.created_by).to.eql(pm.variables.get('seed_teacher_id'))));
+    language: text/javascript

@@ -1,0 +1,33 @@
+$kind: http-request
+name: "[201] Import Excel: SV hợp lệ được tạo hoặc bỏ qua nếu đã có"
+url: "{{base_url}}/students/import"
+method: POST
+body:
+  type: formdata
+  content:
+    - type: file
+      key: file
+      src: postman/fixtures/students-valid.xlsx
+auth:
+  type: bearer
+  credentials:
+    token: "{{teacher_token}}"
+scripts:
+  - type: afterResponse
+    code: |-
+      // Fixture: 9800000001, 9800000002 hợp lệ; 1 dòng thiếu MSSV; 1 dòng MSSV có chữ (98000A0003).
+      const b = pm.response.json();
+      const codes = b.created.map((s) => s.student_code).concat(b.skipped.map((s) => s.student_code));
+      pm.test('Cả 2 MSSV hợp lệ được xử lý (tạo mới hoặc bỏ qua)', () => pm.expect(codes).to.include.members(['9800000001', '9800000002']));
+      // MSSV trong fixture cố định nên chỉ lần chạy đầu trên DB mới có created; các lần sau cả 2 vào skipped.
+      pm.test('created (chỉ có ở lần chạy đầu): mật khẩu tạm = MSSV, email = MSSV@st.utc2.edu.vn, user_id là UUID', () => b.created.forEach((s) => {
+        pm.expect(s.temporary_password).to.eql(s.student_code);
+        pm.expect(s.email).to.eql(s.student_code + '@st.utc2.edu.vn');
+        pm.expect(s.user_id).to.match(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i);
+      }));
+      pm.test('Mỗi MSSV hợp lệ nằm đúng 1 trong created/skipped', () => pm.expect(codes.filter((c) => c.startsWith('98000000'))).to.have.length(2));
+      pm.test('skipped không trả mật khẩu', () => b.skipped.forEach((s) => pm.expect(s).to.not.have.any.keys('temporary_password', 'password')));
+      pm.test('Dòng thiếu MSSV nằm trong errors', () => pm.expect(b.errors.some((e) => e.reason === 'Mã sinh viên không được trống' && e.student_code === null)).to.be.true);
+      pm.test('Dòng MSSV có chữ nằm trong errors', () => pm.expect(b.errors.some((e) => e.student_code === '98000A0003' && e.reason === 'Mã sinh viên chỉ được gồm chữ số (0-9)')).to.be.true);
+    language: text/javascript
+order: 39000

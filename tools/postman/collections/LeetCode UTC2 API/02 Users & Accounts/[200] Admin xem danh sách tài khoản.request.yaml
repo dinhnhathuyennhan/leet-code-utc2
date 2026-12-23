@@ -1,0 +1,14 @@
+$kind: http-request
+method: GET
+url: "{{base_url}}/users?page_size=100"
+queryParams:
+  page_size: "100"
+order: 13000
+auth:
+  type: bearer
+  credentials:
+    token: "{{admin_token}}"
+scripts:
+  - type: afterResponse
+    code: pm.test('Có items và total', () => { const b = pm.response.json(); pm.expect(b.items).to.be.an('array'); pm.expect(b.total).to.be.a('number'); });
+    language: text/javascript

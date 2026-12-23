@@ -1,0 +1,17 @@
+$kind: http-request
+method: POST
+url: "{{base_url}}/classes"
+order: 13000
+auth:
+  type: bearer
+  credentials:
+    token: "{{admin_token}}"
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "type": "CQ",
+      "department": "CNTT"
+    }

@@ -1,0 +1,16 @@
+$kind: http-request
+method: GET
+url: "{{base_url}}/submissions/pending"
+order: 1000
+auth:
+  type: bearer
+  credentials:
+    token: "{{teacher_token}}"
+scripts:
+  - type: afterResponse
+    code: |-
+      const b = pm.response.json();
+      pm.test('Có items, total, counts', () => pm.expect(b).to.include.all.keys('items', 'total', 'counts'));
+      pm.test('counts có đủ 8 nhóm', () => pm.expect(b.counts).to.include.all.keys('all', 'graded', 'ungraded', 'pending', 'wrong_answer', 'compile_error', 'needs_grading', 'error'));
+      pm.test('Có bài nộp Setup của SV 6251071001', () => pm.expect(b.items.map((s) => s.id)).to.include(Number(pm.variables.get('seed_submission_1'))));
+    language: text/javascript

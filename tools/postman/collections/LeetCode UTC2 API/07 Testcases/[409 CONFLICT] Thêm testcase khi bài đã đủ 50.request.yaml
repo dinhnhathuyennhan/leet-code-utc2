@@ -1,0 +1,21 @@
+$kind: http-request
+name: "[409 CONFLICT] Thêm testcase khi bài đã đủ 50"
+method: POST
+url: "{{base_url}}/courses/PT-{{run}}/lessons/{{p7_lesson}}/problems/{{p7_full}}/testcases"
+order: 65000
+auth:
+  type: bearer
+  credentials:
+    token: "{{teacher_token}}"
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "input": [
+        1,
+        1
+      ],
+      "expected_output": 2
+    }

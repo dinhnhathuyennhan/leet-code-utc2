@@ -1,0 +1,9 @@
+$kind: http-request
+name: "[404 NOT_FOUND] Xem testcase của bài không thuộc buổi"
+method: GET
+url: "{{base_url}}/courses/PT-{{run}}/lessons/{{p7_lesson}}/problems/{{seed_problem_1}}/testcases"
+order: 10000
+auth:
+  type: bearer
+  credentials:
+    token: "{{teacher_token}}"

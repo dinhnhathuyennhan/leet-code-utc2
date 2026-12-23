@@ -1,0 +1,26 @@
+$kind: http-request
+name: "[202] SV nộp bài, nhận submission_id và trạng thái pending"
+method: POST
+url: "{{base_url}}/courses/{{seed_course_gv01}}/lessons/{{seed_lesson_1}}/problems/{{p10_problem}}/submissions"
+order: 6000
+auth:
+  type: bearer
+  credentials:
+    token: "{{student_token}}"
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "language": "python",
+      "code": "class Solution:\n    def addTwo(self, a: int, b: int) -> int:\n        return a + b"
+    }
+scripts:
+  - type: afterResponse
+    code: |-
+      const b = pm.response.json();
+      pm.test('status = pending', () => pm.expect(b.status).to.eql('pending'));
+      pm.test('submission_id là số', () => pm.expect(b.submission_id).to.be.a('number'));
+      pm.collectionVariables.set('p10_sub', b.submission_id);
+    language: text/javascript

@@ -1,0 +1,27 @@
+$kind: http-request
+name: "[200] Gắn bài bank vào buổi học tạo bản sao"
+method: POST
+url: "{{base_url}}/courses/PB-{{run}}/lessons/{{p6_lesson}}/problems"
+order: 69000
+auth:
+  type: bearer
+  credentials:
+    token: "{{teacher_token}}"
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "problem_ids": [
+        {{p6_bank_id}}
+      ]
+    }
+scripts:
+  - type: afterResponse
+    code: |-
+      const s = pm.response.json().sessions.find((x) => x.id === Number(pm.variables.get('p6_lesson')));
+      const copy = s.problems.find((p) => p.id !== Number(pm.variables.get('p6_new_id')));
+      pm.test('Buổi có 2 bài: bài GV tạo và bản sao id mới', () => { pm.expect(s.problems).to.have.lengthOf(2); pm.expect(copy.id).to.not.eql(Number(pm.variables.get('p6_bank_id'))); });
+      pm.collectionVariables.set('p6_bank_copy_id', copy.id);
+    language: text/javascript

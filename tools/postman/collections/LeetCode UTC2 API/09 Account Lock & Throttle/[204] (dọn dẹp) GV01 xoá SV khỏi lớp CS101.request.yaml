@@ -1,0 +1,9 @@
+$kind: http-request
+name: "[204] (dọn dẹp) GV01 xoá SV khỏi lớp CS101"
+method: DELETE
+url: "{{base_url}}/courses/{{seed_course_gv01}}/enrollments/{{lk_id}}"
+order: 46000
+auth:
+  type: bearer
+  credentials:
+    token: "{{teacher_token}}"

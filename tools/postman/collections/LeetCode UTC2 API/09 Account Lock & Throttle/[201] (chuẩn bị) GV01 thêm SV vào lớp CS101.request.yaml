@@ -1,0 +1,17 @@
+$kind: http-request
+name: "[201] (chuẩn bị) GV01 thêm SV vào lớp CS101"
+method: POST
+url: "{{base_url}}/courses/{{seed_course_gv01}}/enrollments"
+order: 2000
+auth:
+  type: bearer
+  credentials:
+    token: "{{teacher_token}}"
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "student_id": "{{lk_id}}"
+    }

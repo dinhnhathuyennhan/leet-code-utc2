@@ -1,0 +1,17 @@
+$kind: http-request
+name: "[422 FIELD_NOT_EDITABLE] Admin sửa mã sinh viên của giáo viên"
+method: PATCH
+url: "{{base_url}}/users/{{lk_teacher_id}}"
+order: 27000
+auth:
+  type: bearer
+  credentials:
+    token: "{{admin_token}}"
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "student_code": "9999999999"
+    }

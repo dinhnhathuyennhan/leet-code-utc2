@@ -1,0 +1,9 @@
+$kind: http-request
+name: "[403 FORBIDDEN] Student khoá tài khoản khác"
+method: POST
+url: "{{base_url}}/users/{{lk_id}}/lock"
+order: 5000
+auth:
+  type: bearer
+  credentials:
+    token: "{{student_token}}"

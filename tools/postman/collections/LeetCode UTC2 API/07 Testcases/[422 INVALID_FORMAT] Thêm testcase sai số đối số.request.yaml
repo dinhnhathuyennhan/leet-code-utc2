@@ -1,0 +1,25 @@
+$kind: http-request
+name: "[422 INVALID_FORMAT] Thêm testcase sai số đối số"
+method: POST
+url: "{{base_url}}/courses/PT-{{run}}/lessons/{{p7_lesson}}/problems/{{p7_problem}}/testcases"
+order: 14000
+auth:
+  type: bearer
+  credentials:
+    token: "{{teacher_token}}"
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "input": [
+        10
+      ],
+      "expected_output": 10
+    }
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('Message nói số đối số', () => pm.expect(pm.response.json().message).to.include('đối số'));
+    language: text/javascript

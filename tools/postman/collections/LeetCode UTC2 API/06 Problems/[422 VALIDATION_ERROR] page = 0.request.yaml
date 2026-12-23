@@ -1,0 +1,11 @@
+$kind: http-request
+name: "[422 VALIDATION_ERROR] page = 0"
+method: GET
+url: "{{base_url}}/problems?page=0"
+queryParams:
+  page: "0"
+order: 54000
+auth:
+  type: bearer
+  credentials:
+    token: "{{teacher_token}}"

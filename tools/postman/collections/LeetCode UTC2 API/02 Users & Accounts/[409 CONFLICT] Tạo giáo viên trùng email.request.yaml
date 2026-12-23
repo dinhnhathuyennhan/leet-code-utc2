@@ -1,0 +1,17 @@
+$kind: http-request
+method: POST
+url: "{{base_url}}/teachers"
+order: 3000
+auth:
+  type: bearer
+  credentials:
+    token: "{{admin_token}}"
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "full_name": "Giáo Viên Trùng",
+      "email": "gvpm{{run}}@st.utc2.edu.vn"
+    }

@@ -1,0 +1,16 @@
+$kind: http-request
+name: "[429 LOGIN_RATE_LIMITED] Nhập đúng mật khẩu khi đang bị chặn vẫn bị từ chối"
+method: POST
+url: "{{base_url}}/auth/login"
+order: 38000
+auth:
+  type: noauth
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "email": "{{lk_email}}",
+      "password": "{{lk_code}}"
+    }

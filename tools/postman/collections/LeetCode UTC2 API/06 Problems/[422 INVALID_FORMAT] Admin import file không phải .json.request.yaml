@@ -1,0 +1,15 @@
+$kind: http-request
+name: "[422 INVALID_FORMAT] Admin import file không phải .json"
+method: POST
+url: "{{base_url}}/problems/import"
+order: 35000
+auth:
+  type: bearer
+  credentials:
+    token: "{{admin_token}}"
+body:
+  type: formdata
+  content:
+    - type: file
+      key: file
+      src: postman/fixtures/not-excel.xlsx

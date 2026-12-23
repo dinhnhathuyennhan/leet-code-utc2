@@ -1,0 +1,20 @@
+$kind: http-request
+method: PATCH
+url: "{{base_url}}/courses/PM-{{run}}"
+order: 20000
+auth:
+  type: bearer
+  credentials:
+    token: "{{teacher_token}}"
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "created_by": "{{seed_admin_id}}"
+    }
+scripts:
+  - type: afterResponse
+    code: pm.test('created_by vẫn là GV01', () => pm.expect(pm.response.json().created_by).to.eql(pm.variables.get('seed_teacher_id')));
+    language: text/javascript

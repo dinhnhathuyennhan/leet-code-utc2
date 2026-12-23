@@ -1,0 +1,9 @@
+$kind: http-request
+name: "[404 NOT_FOUND] Xoá testcase đã xoá"
+method: DELETE
+url: "{{base_url}}/courses/PT-{{run}}/lessons/{{p7_lesson}}/problems/{{p7_problem}}/testcases/{{tc_new}}"
+order: 53000
+auth:
+  type: bearer
+  credentials:
+    token: "{{teacher_token}}"

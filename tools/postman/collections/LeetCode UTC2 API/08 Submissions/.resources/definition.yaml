@@ -1,0 +1,4 @@
+$kind: collection
+name: 08 Submissions
+description: "Bài nộp phía Admin/Teacher (docs/api-design-submission.md). Không có Judge0 nên chưa có bài compile_error: request filter=error hiện chỉ kiểm tra được cấu trúc, chưa kiểm tra được nội dung lọc."
+order: 9000

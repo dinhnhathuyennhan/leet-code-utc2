@@ -1,0 +1,35 @@
+$kind: http-request
+name: "[200] Preview báo lỗi từng phần tử theo chữ ký"
+method: POST
+url: "{{base_url}}/courses/PT-{{run}}/lessons/{{p7_lesson}}/problems/{{p7_problem}}/testcases/preview"
+order: 36000
+auth:
+  type: bearer
+  credentials:
+    token: "{{teacher_token}}"
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "testcases": [
+        {"input": [60, 60], "expected_output": 120, "is_sample": true},
+        {"input": "khong phai mang", "expected_output": 1},
+        {"input": [1, 2], "expected_output": 3, "is_sample": "yes"},
+        {"input": [1], "expected_output": 1},
+        {"input": [1, 2], "expected_output": "3"},
+        {"input": [65, 70], "expected_output": 135, "is_sample": false},
+        {"input": [66, 72], "expected_output": 138, "is_sample": false},
+        {"input": [67, 74], "expected_output": 141, "is_sample": false},
+        {"input": [68, 76], "expected_output": 144, "is_sample": false},
+        {"input": [69, 78], "expected_output": 147, "is_sample": false}
+      ]
+    }
+scripts:
+  - type: afterResponse
+    code: |-
+      const b = pm.response.json();
+      pm.test('valid = false, lỗi ở phần tử 2, 3, 4, 5', () => { pm.expect(b.valid).to.be.false; pm.expect(b.errors.map((e) => e.index)).to.include.members([2, 3, 4, 5]); });
+      pm.test('Phần tử sai không được đếm', () => pm.expect(b.sample_count + b.hidden_count).to.eql(6));
+    language: text/javascript

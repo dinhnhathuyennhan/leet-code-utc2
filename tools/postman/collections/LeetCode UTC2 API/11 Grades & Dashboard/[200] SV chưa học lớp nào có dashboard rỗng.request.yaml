@@ -1,0 +1,16 @@
+$kind: http-request
+name: "[200] SV chưa học lớp nào có dashboard rỗng"
+method: GET
+url: "{{base_url}}/students/{{seed_student2_id}}/dashboard"
+order: 14000
+auth:
+  type: bearer
+  credentials:
+    token: "{{student2_token}}"
+scripts:
+  - type: afterResponse
+    code: |-
+      const b = pm.response.json();
+      pm.test('Không có lớp, không có bài', () => { pm.expect(b.total_classes).to.eql(0); pm.expect(b.total_problems).to.eql(0); pm.expect(b.courses).to.be.empty; });
+      pm.test('average_score = null', () => pm.expect(b.average_score).to.be.null);
+    language: text/javascript

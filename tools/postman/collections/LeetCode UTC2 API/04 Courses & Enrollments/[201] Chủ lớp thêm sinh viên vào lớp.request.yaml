@@ -1,0 +1,20 @@
+$kind: http-request
+method: POST
+url: "{{base_url}}/courses/PM-{{run}}/enrollments"
+order: 26000
+auth:
+  type: bearer
+  credentials:
+    token: "{{teacher_token}}"
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "student_id": "{{seed_student3_id}}"
+    }
+scripts:
+  - type: afterResponse
+    code: pm.test('Đúng SV', () => pm.expect(pm.response.json().student_id).to.eql(pm.variables.get('seed_student3_id')));
+    language: text/javascript

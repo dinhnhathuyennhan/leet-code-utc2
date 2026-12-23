@@ -1,0 +1,13 @@
+$kind: http-request
+name: "[200] GET /users/me với access token hợp lệ"
+method: GET
+url: "{{base_url}}/users/me"
+order: 7000
+auth:
+  type: bearer
+  credentials:
+    token: "{{admin_token}}"
+scripts:
+  - type: afterResponse
+    code: pm.test('Đúng tài khoản Admin', () => pm.expect(pm.response.json().role_id).to.eql(1));
+    language: text/javascript

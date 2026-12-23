@@ -1,0 +1,9 @@
+$kind: http-request
+name: "[403 FORBIDDEN] Teacher khác xoá bài"
+method: DELETE
+url: "{{base_url}}/courses/PB-{{run}}/lessons/{{p6_lesson}}/problems/{{p6_bank_copy_id}}"
+order: 98000
+auth:
+  type: bearer
+  credentials:
+    token: "{{teacher2_token}}"

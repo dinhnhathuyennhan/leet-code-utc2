@@ -1,0 +1,9 @@
+$kind: http-request
+name: "[404 NOT_FOUND] Xuất bảng điểm lớp không tồn tại"
+method: GET
+url: "{{base_url}}/courses/KHONGCO-{{run}}/grades/export"
+order: 21000
+auth:
+  type: bearer
+  credentials:
+    token: "{{teacher_token}}"

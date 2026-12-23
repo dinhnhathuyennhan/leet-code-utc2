@@ -1,0 +1,14 @@
+$kind: http-request
+name: "[200] Admin xem chi tiết bài trong lớp (chỉ xem)"
+method: GET
+url: "{{base_url}}/courses/PB-{{run}}/lessons/{{p6_lesson}}/problems/{{p6_bank_copy_id}}"
+order: 73000
+auth:
+  type: bearer
+  credentials:
+    token: "{{admin_token}}"
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('Admin thấy cả testcase ẩn', () => pm.expect(pm.response.json().testcases).to.have.lengthOf(10));
+    language: text/javascript

@@ -1,0 +1,8 @@
+$kind: http-request
+method: GET
+url: "{{base_url}}/courses/{{seed_course_gv01}}/lessons/{{seed_lesson_gv02}}"
+order: 12000
+auth:
+  type: bearer
+  credentials:
+    token: "{{admin_token}}"

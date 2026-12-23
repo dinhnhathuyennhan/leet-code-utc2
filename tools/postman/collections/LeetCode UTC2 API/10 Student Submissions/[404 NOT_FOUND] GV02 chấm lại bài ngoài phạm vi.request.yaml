@@ -1,0 +1,9 @@
+$kind: http-request
+name: "[404 NOT_FOUND] GV02 chấm lại bài ngoài phạm vi"
+method: POST
+url: "{{base_url}}/submissions/{{p10_sub}}/regrade"
+order: 27000
+auth:
+  type: bearer
+  credentials:
+    token: "{{teacher2_token}}"

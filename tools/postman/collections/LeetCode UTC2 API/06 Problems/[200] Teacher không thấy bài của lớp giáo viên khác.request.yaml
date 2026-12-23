@@ -1,0 +1,19 @@
+$kind: http-request
+name: "[200] Teacher không thấy bài của lớp giáo viên khác"
+method: GET
+url: "{{base_url}}/problems?q=Setup%20{{run}}&page_size=100"
+queryParams:
+  q: "Setup%20{{run}}"
+  page_size: "100"
+order: 51000
+auth:
+  type: bearer
+  credentials:
+    token: "{{teacher_token}}"
+scripts:
+  - type: afterResponse
+    code: |-
+      const ids = pm.response.json().items.map((p) => p.id);
+      pm.test('Thấy bài lớp mình', () => pm.expect(ids).to.include(Number(pm.variables.get('seed_problem_1'))));
+      pm.test('Không có bài GV02', () => pm.expect(ids).to.not.include(Number(pm.variables.get('seed_problem_gv02'))));
+    language: text/javascript

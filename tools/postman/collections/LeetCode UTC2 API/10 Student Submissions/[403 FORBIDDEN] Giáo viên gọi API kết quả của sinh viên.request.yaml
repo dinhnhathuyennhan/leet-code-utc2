@@ -1,0 +1,9 @@
+$kind: http-request
+name: "[403 FORBIDDEN] Giáo viên gọi API kết quả của sinh viên"
+method: GET
+url: "{{base_url}}/submissions/{{p10_sub}}/result"
+order: 23000
+auth:
+  type: bearer
+  credentials:
+    token: "{{teacher_token}}"

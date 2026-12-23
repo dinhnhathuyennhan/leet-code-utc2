@@ -1,0 +1,31 @@
+$kind: http-request
+name: "[200] Chữ ký có kiểu any chỉ hỗ trợ Python và JavaScript"
+method: POST
+url: "{{base_url}}/problems/signature/preview"
+order: 5000
+auth:
+  type: bearer
+  credentials:
+    token: "{{teacher_token}}"
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "signature": {
+        "function_name": "pick",
+        "params": [
+          {
+            "name": "data",
+            "type": "any"
+          }
+        ],
+        "return_type": "int"
+      }
+    }
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('supported_languages = python, javascript', () => pm.expect(pm.response.json().supported_languages).to.have.members(['python', 'javascript']));
+    language: text/javascript

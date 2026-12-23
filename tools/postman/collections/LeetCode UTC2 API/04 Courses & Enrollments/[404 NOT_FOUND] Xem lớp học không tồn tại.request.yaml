@@ -1,0 +1,8 @@
+$kind: http-request
+method: GET
+url: "{{base_url}}/courses/KHONGCO-{{run}}"
+order: 16000
+auth:
+  type: bearer
+  credentials:
+    token: "{{admin_token}}"

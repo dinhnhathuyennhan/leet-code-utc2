@@ -1,0 +1,90 @@
+$kind: http-request
+name: "[422 VALIDATION_ERROR] 51 testcase (trên 50)"
+method: POST
+url: "{{base_url}}/problems"
+order: 25000
+auth:
+  type: bearer
+  credentials:
+    token: "{{admin_token}}"
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "title": "PB{{run}} Lỗi",
+      "signature": {
+        "function_name": "addTwo",
+        "params": [
+          {
+            "name": "a",
+            "type": "int"
+          },
+          {
+            "name": "b",
+            "type": "int"
+          }
+        ],
+        "return_type": "int"
+      },
+      "description": "Trả về tổng a + b.",
+      "constraints": "-10^9 <= a, b <= 10^9",
+      "level": "easy",
+      "time_limit_seconds": 1,
+      "start_datetime": "2026-09-01T00:00:00+07:00",
+      "end_datetime": "2027-06-30T23:59:59+07:00",
+      "testcases": [
+        {"input": [1, 1], "expected_output": 2, "is_sample": true},
+        {"input": [2, 3], "expected_output": 5, "is_sample": true},
+        {"input": [3, 5], "expected_output": 8, "is_sample": true},
+        {"input": [4, 7], "expected_output": 11, "is_sample": false},
+        {"input": [5, 9], "expected_output": 14, "is_sample": false},
+        {"input": [6, 11], "expected_output": 17, "is_sample": false},
+        {"input": [7, 13], "expected_output": 20, "is_sample": false},
+        {"input": [8, 15], "expected_output": 23, "is_sample": false},
+        {"input": [9, 17], "expected_output": 26, "is_sample": false},
+        {"input": [10, 19], "expected_output": 29, "is_sample": false},
+        {"input": [11, 21], "expected_output": 32, "is_sample": false},
+        {"input": [12, 23], "expected_output": 35, "is_sample": false},
+        {"input": [13, 25], "expected_output": 38, "is_sample": false},
+        {"input": [14, 27], "expected_output": 41, "is_sample": false},
+        {"input": [15, 29], "expected_output": 44, "is_sample": false},
+        {"input": [16, 31], "expected_output": 47, "is_sample": false},
+        {"input": [17, 33], "expected_output": 50, "is_sample": false},
+        {"input": [18, 35], "expected_output": 53, "is_sample": false},
+        {"input": [19, 37], "expected_output": 56, "is_sample": false},
+        {"input": [20, 39], "expected_output": 59, "is_sample": false},
+        {"input": [21, 41], "expected_output": 62, "is_sample": false},
+        {"input": [22, 43], "expected_output": 65, "is_sample": false},
+        {"input": [23, 45], "expected_output": 68, "is_sample": false},
+        {"input": [24, 47], "expected_output": 71, "is_sample": false},
+        {"input": [25, 49], "expected_output": 74, "is_sample": false},
+        {"input": [26, 51], "expected_output": 77, "is_sample": false},
+        {"input": [27, 53], "expected_output": 80, "is_sample": false},
+        {"input": [28, 55], "expected_output": 83, "is_sample": false},
+        {"input": [29, 57], "expected_output": 86, "is_sample": false},
+        {"input": [30, 59], "expected_output": 89, "is_sample": false},
+        {"input": [31, 61], "expected_output": 92, "is_sample": false},
+        {"input": [32, 63], "expected_output": 95, "is_sample": false},
+        {"input": [33, 65], "expected_output": 98, "is_sample": false},
+        {"input": [34, 67], "expected_output": 101, "is_sample": false},
+        {"input": [35, 69], "expected_output": 104, "is_sample": false},
+        {"input": [36, 71], "expected_output": 107, "is_sample": false},
+        {"input": [37, 73], "expected_output": 110, "is_sample": false},
+        {"input": [38, 75], "expected_output": 113, "is_sample": false},
+        {"input": [39, 77], "expected_output": 116, "is_sample": false},
+        {"input": [40, 79], "expected_output": 119, "is_sample": false},
+        {"input": [41, 81], "expected_output": 122, "is_sample": false},
+        {"input": [42, 83], "expected_output": 125, "is_sample": false},
+        {"input": [43, 85], "expected_output": 128, "is_sample": false},
+        {"input": [44, 87], "expected_output": 131, "is_sample": false},
+        {"input": [45, 89], "expected_output": 134, "is_sample": false},
+        {"input": [46, 91], "expected_output": 137, "is_sample": false},
+        {"input": [47, 93], "expected_output": 140, "is_sample": false},
+        {"input": [48, 95], "expected_output": 143, "is_sample": false},
+        {"input": [49, 97], "expected_output": 146, "is_sample": false},
+        {"input": [50, 99], "expected_output": 149, "is_sample": false},
+        {"input": [51, 101], "expected_output": 152, "is_sample": false}
+      ]
+    }

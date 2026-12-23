@@ -1,0 +1,18 @@
+$kind: http-request
+method: PATCH
+url: "{{base_url}}/courses/PM-{{run}}/lessons/reorder"
+order: 21000
+auth:
+  type: bearer
+  credentials:
+    token: "{{teacher_token}}"
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "order": [
+        {{lesson_a}}
+      ]
+    }

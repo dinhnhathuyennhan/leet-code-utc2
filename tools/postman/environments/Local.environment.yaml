@@ -1,0 +1,10 @@
+name: Local
+values:
+  - key: base_url
+    value: 'http://localhost:8000'
+    enabled: true
+    type: default
+    description: Backend FastAPI chạy local
+  - key: seed_password
+    type: secret
+    description: Mật khẩu chung của tài khoản seed (SEED_DEFAULT_PASSWORD trong .env). Không commit giá trị thật

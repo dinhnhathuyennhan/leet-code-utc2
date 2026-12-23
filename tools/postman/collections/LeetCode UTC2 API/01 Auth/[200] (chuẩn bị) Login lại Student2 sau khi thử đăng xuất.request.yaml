@@ -1,0 +1,22 @@
+$kind: http-request
+method: POST
+url: "{{base_url}}/auth/login"
+order: 14000
+auth:
+  type: noauth
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "email": "{{student2_email}}",
+      "password": "{{seed_password}}"
+    }
+scripts:
+  - type: afterResponse
+    code: |-
+      const b = pm.response.json();
+      pm.collectionVariables.set('student2_token', b.access_token);
+      pm.collectionVariables.set('student2_refresh', pm.cookies.get('refresh_token') || '');
+    language: text/javascript

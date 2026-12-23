@@ -1,0 +1,4 @@
+$kind: collection
+name: 07 Testcases
+description: "Testcase (docs/api-design-testcase.md). Tự tạo lớp PT-{{run}} (GV01), buổi học đang mở và bài 10 testcase (3 mẫu, 7 ẩn) để thao tác; seed_problem_1 (đã có bài nộp) của 00 Setup cho các ca 409 và Student."
+order: 8000

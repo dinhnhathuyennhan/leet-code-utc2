@@ -1,0 +1,58 @@
+$kind: http-request
+name: "[201] GV01 tạo bài mới trong buổi học (không vào bank)"
+method: POST
+url: "{{base_url}}/courses/PB-{{run}}/lessons/{{p6_lesson}}/problems/new"
+order: 38000
+auth:
+  type: bearer
+  credentials:
+    token: "{{teacher_token}}"
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "title": "PB{{run}} Bài GV tạo trong buổi",
+      "signature": {
+        "function_name": "addTwo",
+        "params": [
+          {
+            "name": "a",
+            "type": "int"
+          },
+          {
+            "name": "b",
+            "type": "int"
+          }
+        ],
+        "return_type": "int"
+      },
+      "description": "Trả về tổng a + b.",
+      "constraints": "-10^9 <= a, b <= 10^9",
+      "level": "easy",
+      "time_limit_seconds": 1,
+      "start_datetime": "2020-01-01T00:00:00+07:00",
+      "end_datetime": "2020-01-02T00:00:00+07:00",
+      "testcases": [
+        {"input": [1, 2], "expected_output": 3, "is_sample": true},
+        {"input": [5, 7], "expected_output": 12, "is_sample": true},
+        {"input": [-3, 3], "expected_output": 0, "is_sample": true},
+        {"input": [0, 0], "expected_output": 0, "is_sample": false},
+        {"input": [10, 20], "expected_output": 30, "is_sample": false},
+        {"input": [-5, -6], "expected_output": -11, "is_sample": false},
+        {"input": [100, 200], "expected_output": 300, "is_sample": false},
+        {"input": [123, 456], "expected_output": 579, "is_sample": false},
+        {"input": [-1000, 1], "expected_output": -999, "is_sample": false},
+        {"input": [2147483000, 600], "expected_output": 2147483600, "is_sample": false}
+      ]
+    }
+scripts:
+  - type: afterResponse
+    code: |-
+      const b = pm.response.json();
+      pm.test('Gắn vào buổi và lớp đích', () => { pm.expect(b.lesson_id).to.eql(Number(pm.variables.get('p6_lesson'))); pm.expect(b.course_id).to.eql('PB-' + pm.variables.get('run')); });
+      pm.test('Lịch lấy theo buổi học, bỏ qua lịch trong body', () => { pm.expect(b.start_datetime).to.eql(pm.variables.get('setup_start') + 'T00:00:00+07:00'); pm.expect(b.end_datetime.startsWith(pm.variables.get('setup_end') + 'T23:59:59')).to.be.true; pm.expect(b.end_datetime.endsWith('+07:00')).to.be.true; });
+      pm.test('Có 10 testcase, chưa có bài nộp', () => { pm.expect(b.total_number_testcase).to.eql(10); pm.expect(b.submitted_count).to.eql(0); });
+      pm.collectionVariables.set('p6_new_id', b.id);
+    language: text/javascript

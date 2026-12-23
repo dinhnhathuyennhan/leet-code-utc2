@@ -1,0 +1,24 @@
+{
+  "problems": [
+    {
+      "title": "Legacy import Cộng hai số",
+      "function_name": "addTwo",
+      "starter_codes": {
+        "python": "class Solution:\n    def addTwo(self, a, b):\n        pass"
+      },
+      "description": "Trả về tổng a + b.",
+      "constraints": "-10^9 <= a, b <= 10^9",
+      "level": "easy",
+      "time_limit_seconds": 1,
+      "start_datetime": "2026-09-01T00:00:00+07:00",
+      "end_datetime": "2027-06-30T23:59:59+07:00",
+      "testcases": [
+        {
+          "input": "1 2",
+          "expected_output": "3",
+          "is_sample": true
+        }
+      ]
+    }
+  ]
+}

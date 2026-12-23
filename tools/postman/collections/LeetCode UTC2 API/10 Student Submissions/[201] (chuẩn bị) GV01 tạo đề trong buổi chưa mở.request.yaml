@@ -1,0 +1,124 @@
+$kind: http-request
+name: "[201] (chuẩn bị) GV01 tạo đề trong buổi chưa mở"
+method: POST
+url: "{{base_url}}/courses/{{seed_course_gv01}}/lessons/{{future_lesson}}/problems/new"
+order: 4000
+auth:
+  type: bearer
+  credentials:
+    token: "{{teacher_token}}"
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "title": "Chưa mở {{run}}",
+      "signature": {
+        "function_name": "addTwo",
+        "params": [
+          {
+            "name": "a",
+            "type": "int"
+          },
+          {
+            "name": "b",
+            "type": "int"
+          }
+        ],
+        "return_type": "int"
+      },
+      "description": "Trả về tổng a + b.",
+      "constraints": "-10^9 <= a, b <= 10^9",
+      "level": "easy",
+      "time_limit_seconds": 1,
+      "start_datetime": "2026-01-01T00:00:00+07:00",
+      "end_datetime": "2027-12-31T23:59:59+07:00",
+      "testcases": [
+        {
+          "input": [
+            1,
+            2
+          ],
+          "expected_output": 3,
+          "is_sample": true
+        },
+        {
+          "input": [
+            5,
+            7
+          ],
+          "expected_output": 12,
+          "is_sample": true
+        },
+        {
+          "input": [
+            -3,
+            3
+          ],
+          "expected_output": 0,
+          "is_sample": true
+        },
+        {
+          "input": [
+            0,
+            0
+          ],
+          "expected_output": 0,
+          "is_sample": false
+        },
+        {
+          "input": [
+            10,
+            20
+          ],
+          "expected_output": 30,
+          "is_sample": false
+        },
+        {
+          "input": [
+            -5,
+            -6
+          ],
+          "expected_output": -11,
+          "is_sample": false
+        },
+        {
+          "input": [
+            100,
+            200
+          ],
+          "expected_output": 300,
+          "is_sample": false
+        },
+        {
+          "input": [
+            123,
+            456
+          ],
+          "expected_output": 579,
+          "is_sample": false
+        },
+        {
+          "input": [
+            -1000,
+            1
+          ],
+          "expected_output": -999,
+          "is_sample": false
+        },
+        {
+          "input": [
+            2147483000,
+            600
+          ],
+          "expected_output": 2147483600,
+          "is_sample": false
+        }
+      ]
+    }
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.collectionVariables.set('future_problem', pm.response.json().id);
+    language: text/javascript

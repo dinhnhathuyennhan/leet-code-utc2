@@ -1,0 +1,14 @@
+$kind: http-request
+name: "[200] Admin reset mật khẩu SV xoá luôn lượt chặn"
+method: POST
+url: "{{base_url}}/users/{{lk_id}}/reset-password"
+order: 39000
+auth:
+  type: bearer
+  credentials:
+    token: "{{admin_token}}"
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('Mật khẩu tạm = MSSV', () => pm.expect(pm.response.json().temporary_password).to.eql(pm.variables.get('lk_code')));
+    language: text/javascript

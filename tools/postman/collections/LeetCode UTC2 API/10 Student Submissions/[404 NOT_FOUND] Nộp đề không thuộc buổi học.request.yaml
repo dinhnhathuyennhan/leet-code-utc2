@@ -1,0 +1,18 @@
+$kind: http-request
+name: "[404 NOT_FOUND] Nộp đề không thuộc buổi học"
+method: POST
+url: "{{base_url}}/courses/{{seed_course_gv01}}/lessons/{{seed_lesson_1}}/problems/{{seed_problem_gv02}}/submissions"
+order: 14000
+auth:
+  type: bearer
+  credentials:
+    token: "{{student_token}}"
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "language": "python",
+      "code": "class Solution:\n    def addTwo(self, a: int, b: int) -> int:\n        return a + b"
+    }

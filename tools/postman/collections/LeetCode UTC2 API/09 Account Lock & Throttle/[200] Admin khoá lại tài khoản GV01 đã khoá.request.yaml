@@ -1,0 +1,14 @@
+$kind: http-request
+name: "[200] Admin khoá lại tài khoản GV01 đã khoá"
+method: POST
+url: "{{base_url}}/users/{{lk_id}}/lock"
+order: 17000
+auth:
+  type: bearer
+  credentials:
+    token: "{{admin_token}}"
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('Vẫn bị khoá', () => pm.expect(pm.response.json().is_active).to.be.false);
+    language: text/javascript

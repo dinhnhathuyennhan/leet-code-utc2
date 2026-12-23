@@ -1,0 +1,9 @@
+$kind: http-request
+name: "[403 FORBIDDEN] Admin chấm lại"
+method: POST
+url: "{{base_url}}/submissions/{{p10_sub}}/regrade"
+order: 25000
+auth:
+  type: bearer
+  credentials:
+    token: "{{admin_token}}"

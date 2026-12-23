@@ -1,0 +1,24 @@
+$kind: http-request
+name: "[200] Lịch gửi qua PATCH bị bỏ qua, lịch theo buổi học"
+method: PATCH
+url: "{{base_url}}/courses/PB-{{run}}/lessons/{{p6_lesson}}/problems/{{p6_bank_copy_id}}"
+order: 79000
+auth:
+  type: bearer
+  credentials:
+    token: "{{teacher_token}}"
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "start_datetime": "2026-09-01T00:00:00+07:00",
+      "end_datetime": "2026-08-01T00:00:00+07:00"
+    }
+scripts:
+  - type: afterResponse
+    code: |-
+      const b = pm.response.json();
+      pm.test('start/end vẫn theo buổi học', () => { pm.expect(b.start_datetime).to.eql(pm.variables.get('setup_start') + 'T00:00:00+07:00'); pm.expect(b.end_datetime.startsWith(pm.variables.get('setup_end') + 'T23:59:59')).to.be.true; pm.expect(b.end_datetime.endsWith('+07:00')).to.be.true; });
+    language: text/javascript

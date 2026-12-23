@@ -1,0 +1,9 @@
+$kind: http-request
+name: "[404 NOT_FOUND] Id không phải UUID"
+method: GET
+url: "{{base_url}}/students/6251071001/courses"
+order: 8000
+auth:
+  type: bearer
+  credentials:
+    token: "{{admin_token}}"

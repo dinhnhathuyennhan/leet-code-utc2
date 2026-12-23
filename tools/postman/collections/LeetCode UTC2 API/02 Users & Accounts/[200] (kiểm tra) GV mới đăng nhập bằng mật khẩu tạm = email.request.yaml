@@ -1,0 +1,23 @@
+$kind: http-request
+name: "[200] (kiểm tra) GV mới đăng nhập bằng mật khẩu tạm = email, vẫn phải đổi mật khẩu"
+url: "{{base_url}}/auth/login"
+method: POST
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "email": "{{gvpmr_email}}",
+      "password": "{{gvpmr_email}}"
+    }
+auth:
+  type: noauth
+scripts:
+  - type: afterResponse
+    code: |-
+      const u = pm.response.json().user;
+      pm.test('role_id = 2 (role_id client gửi bị bỏ qua)', () => pm.expect(u.role_id).to.eql(2));
+      pm.test('must_change_password = true (client không ghi đè được)', () => pm.expect(u.must_change_password).to.be.true);
+    language: text/javascript
+order: 2500

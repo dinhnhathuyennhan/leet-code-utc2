@@ -1,0 +1,8 @@
+$kind: http-request
+method: DELETE
+url: "{{base_url}}/courses/{{seed_course_gv01}}/enrollments/{{svpm_id}}"
+order: 42000
+auth:
+  type: bearer
+  credentials:
+    token: "{{teacher_token}}"

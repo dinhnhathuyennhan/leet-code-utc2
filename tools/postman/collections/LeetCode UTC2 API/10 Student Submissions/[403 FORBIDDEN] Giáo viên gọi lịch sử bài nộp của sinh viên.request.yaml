@@ -1,0 +1,9 @@
+$kind: http-request
+name: "[403 FORBIDDEN] Giáo viên gọi lịch sử bài nộp của sinh viên"
+method: GET
+url: "{{base_url}}/submissions/mine"
+order: 18000
+auth:
+  type: bearer
+  credentials:
+    token: "{{teacher_token}}"

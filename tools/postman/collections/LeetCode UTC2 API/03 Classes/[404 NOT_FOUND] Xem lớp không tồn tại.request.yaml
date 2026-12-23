@@ -1,0 +1,8 @@
+$kind: http-request
+method: GET
+url: "{{base_url}}/classes/CQ.1.KHONGCO"
+order: 19000
+auth:
+  type: bearer
+  credentials:
+    token: "{{admin_token}}"

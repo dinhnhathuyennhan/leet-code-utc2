@@ -1,0 +1,9 @@
+$kind: http-request
+name: "[404 NOT_FOUND] Xoá bài đã xoá"
+method: DELETE
+url: "{{base_url}}/courses/PB-{{run}}/lessons/{{p6_lesson}}/problems/{{p6_bank_copy_id}}"
+order: 102000
+auth:
+  type: bearer
+  credentials:
+    token: "{{teacher_token}}"

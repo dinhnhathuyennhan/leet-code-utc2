@@ -1,0 +1,38 @@
+$kind: http-request
+name: "[200] Đổi chữ ký (tên hàm), testcase đang lưu vẫn khớp"
+method: PATCH
+url: "{{base_url}}/courses/PB-{{run}}/lessons/{{p6_lesson}}/problems/{{p6_new_id}}"
+order: 80000
+auth:
+  type: bearer
+  credentials:
+    token: "{{teacher_token}}"
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "signature": {
+        "function_name": "plusTwo",
+        "params": [
+          {
+            "name": "a",
+            "type": "int"
+          },
+          {
+            "name": "b",
+            "type": "int"
+          }
+        ],
+        "return_type": "int"
+      }
+    }
+scripts:
+  - type: afterResponse
+    code: |-
+      const b = pm.response.json();
+      pm.test('function_name theo chữ ký mới', () => { pm.expect(b.signature.function_name).to.eql('plusTwo'); pm.expect(b.function_name).to.eql('plusTwo'); });
+      pm.test('Starter code sinh lại', () => pm.expect(b.starter_codes.python).to.include('def plusTwo'));
+      pm.test('Giữ nguyên 10 testcase', () => pm.expect(b.testcases).to.have.lengthOf(10));
+    language: text/javascript

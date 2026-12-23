@@ -1,0 +1,29 @@
+$kind: http-request
+name: "[200] Thêm testcase"
+method: POST
+url: "{{base_url}}/courses/PT-{{run}}/lessons/{{p7_lesson}}/problems/{{p7_problem}}/testcases"
+order: 11000
+auth:
+  type: bearer
+  credentials:
+    token: "{{teacher_token}}"
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "input": [
+        10,
+        20
+      ],
+      "expected_output": 30,
+      "is_sample": false
+    }
+scripts:
+  - type: afterResponse
+    code: |-
+      const b = pm.response.json();
+      pm.test('Có 11 testcase', () => { pm.expect(b.testcases).to.have.lengthOf(11); pm.expect(b.total_number_testcase).to.eql(11); });
+      pm.collectionVariables.set('tc_new', Math.max(...b.testcases.map((t) => t.id)));
+    language: text/javascript

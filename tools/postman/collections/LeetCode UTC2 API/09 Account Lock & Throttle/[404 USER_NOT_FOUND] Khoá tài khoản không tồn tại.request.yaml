@@ -1,0 +1,9 @@
+$kind: http-request
+name: "[404 USER_NOT_FOUND] Khoá tài khoản không tồn tại"
+method: POST
+url: "{{base_url}}/users/00000000-0000-4000-8000-000000000000/lock"
+order: 10000
+auth:
+  type: bearer
+  credentials:
+    token: "{{admin_token}}"

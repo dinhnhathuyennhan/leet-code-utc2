@@ -1,0 +1,16 @@
+$kind: http-request
+name: "[200] Chủ lớp xem danh sách testcase"
+method: GET
+url: "{{base_url}}/courses/PT-{{run}}/lessons/{{p7_lesson}}/problems/{{p7_problem}}/testcases"
+order: 4000
+auth:
+  type: bearer
+  credentials:
+    token: "{{teacher_token}}"
+scripts:
+  - type: afterResponse
+    code: |-
+      const b = pm.response.json();
+      pm.test('3 mẫu, 7 ẩn', () => { pm.expect(b.total_sample).to.eql(3); pm.expect(b.total_hidden).to.eql(7); pm.expect(b.testcases).to.have.lengthOf(10); });
+      pm.test('Testcase dạng JSON args', () => { pm.expect(b.testcases[0].input).to.eql([1, 2]); pm.expect(b.testcases[0].input_type).to.eql('json_args'); pm.expect(b.testcases[0].expected_output_type).to.eql('json'); });
+    language: text/javascript

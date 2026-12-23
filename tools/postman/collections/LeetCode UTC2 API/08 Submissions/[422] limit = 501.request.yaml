@@ -1,0 +1,10 @@
+$kind: http-request
+method: GET
+url: "{{base_url}}/submissions/pending?limit=501"
+queryParams:
+  limit: "501"
+order: 6000
+auth:
+  type: bearer
+  credentials:
+    token: "{{teacher_token}}"

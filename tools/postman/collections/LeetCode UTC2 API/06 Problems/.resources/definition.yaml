@@ -1,0 +1,4 @@
+$kind: collection
+name: 06 Problems
+description: "Bài tập (docs/api-design-problem.md). Tự tạo lớp PB-{{run}} (GV01) và buổi học đang mở; bank chỉ Admin ghi; GV tạo bài trong buổi (/problems/new) hoặc sao chép từ bank. Dùng seed_problem_1 (đã có bài nộp) của 00 Setup cho các ca 409."
+order: 7000

@@ -1,0 +1,15 @@
+$kind: http-request
+name: "[403 ACCOUNT_LOCKED] Token đang dùng của SV bị chặn ngay khi khoá"
+method: GET
+url: "{{base_url}}/users/me"
+order: 13000
+auth:
+  type: bearer
+  credentials:
+    token: "{{lk_token}}"
+scripts:
+  - type: afterResponse
+    code: |-
+      const sc = pm.response.headers.all().filter((h) => h.key.toLowerCase() === 'set-cookie').map((h) => h.value).join('\n');
+      pm.test('Set-Cookie xoá refresh_token', () => { pm.expect(sc).to.include('refresh_token='); pm.expect(sc.toLowerCase()).to.include('max-age=0'); });
+    language: text/javascript

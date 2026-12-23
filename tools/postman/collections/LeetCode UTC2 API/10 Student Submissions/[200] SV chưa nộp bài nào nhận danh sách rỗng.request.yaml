@@ -1,0 +1,14 @@
+$kind: http-request
+name: "[200] SV chưa nộp bài nào nhận danh sách rỗng"
+method: GET
+url: "{{base_url}}/submissions/mine"
+order: 17000
+auth:
+  type: bearer
+  credentials:
+    token: "{{student2_token}}"
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('Không có bài nộp', () => { const b = pm.response.json(); pm.expect(b.items).to.be.empty; pm.expect(b.total).to.eql(0); });
+    language: text/javascript

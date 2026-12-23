@@ -1,0 +1,9 @@
+$kind: http-request
+name: "[404 NOT_FOUND] Admin xem tài khoản giáo viên như sinh viên"
+method: GET
+url: "{{base_url}}/students/{{seed_teacher_id}}/courses"
+order: 7000
+auth:
+  type: bearer
+  credentials:
+    token: "{{admin_token}}"

@@ -1,0 +1,9 @@
+$kind: http-request
+name: "[403 FORBIDDEN] GV02 xem dashboard SV ngoài lớp mình"
+method: GET
+url: "{{base_url}}/students/{{seed_student_id}}/dashboard"
+order: 16000
+auth:
+  type: bearer
+  credentials:
+    token: "{{teacher2_token}}"

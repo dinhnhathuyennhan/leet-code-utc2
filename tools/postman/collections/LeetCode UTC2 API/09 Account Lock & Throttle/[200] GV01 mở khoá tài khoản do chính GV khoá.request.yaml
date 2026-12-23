@@ -1,0 +1,14 @@
+$kind: http-request
+name: "[200] GV01 mở khoá tài khoản do chính GV khoá"
+method: POST
+url: "{{base_url}}/users/{{lk_id}}/unlock"
+order: 24000
+auth:
+  type: bearer
+  credentials:
+    token: "{{teacher_token}}"
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('is_active = true', () => pm.expect(pm.response.json().is_active).to.be.true);
+    language: text/javascript

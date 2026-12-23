@@ -1,0 +1,16 @@
+$kind: http-request
+name: "[200] SV xem lịch sử ghi danh của mình"
+method: GET
+url: "{{base_url}}/students/{{seed_student_id}}/enrollments"
+order: 9000
+auth:
+  type: bearer
+  credentials:
+    token: "{{student_token}}"
+scripts:
+  - type: afterResponse
+    code: |-
+      const b = pm.response.json();
+      pm.test('Có enrollment_id', () => b.forEach((e) => pm.expect(e.enrollment_id).to.be.a('number')));
+      pm.test('Có CS301', () => pm.expect(b.map((e) => e.course_id)).to.include('CS301-2026A'));
+    language: text/javascript

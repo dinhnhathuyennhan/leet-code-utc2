@@ -1,0 +1,19 @@
+$kind: http-request
+name: "[403] Teacher sao chép bài thuộc lớp của giáo viên khác"
+url: "{{base_url}}/courses/PM-{{run}}/lessons/{{lesson_a}}/problems"
+method: POST
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "problem_ids": [
+        {{seed_problem_gv02}}
+      ]
+    }
+auth:
+  type: bearer
+  credentials:
+    token: "{{teacher_token}}"
+order: 18000

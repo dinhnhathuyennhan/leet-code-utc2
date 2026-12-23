@@ -1,0 +1,17 @@
+$kind: http-request
+name: "[403 FORBIDDEN] Student sửa tài khoản"
+method: PATCH
+url: "{{base_url}}/users/{{lk_id}}"
+order: 30000
+auth:
+  type: bearer
+  credentials:
+    token: "{{student_token}}"
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "full_name": "X"
+    }

@@ -1,0 +1,15 @@
+$kind: http-request
+name: "[403 FORBIDDEN] Teacher preview import bài"
+method: POST
+url: "{{base_url}}/problems/import/preview"
+order: 34000
+auth:
+  type: bearer
+  credentials:
+    token: "{{teacher_token}}"
+body:
+  type: formdata
+  content:
+    - type: file
+      key: file
+      src: postman/fixtures/problem-import-legacy.json

@@ -1,0 +1,38 @@
+$kind: http-request
+name: "[200] Teacher xem trước starter code từ chữ ký"
+method: POST
+url: "{{base_url}}/problems/signature/preview"
+order: 4000
+auth:
+  type: bearer
+  credentials:
+    token: "{{teacher_token}}"
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "signature": {
+        "function_name": "twoSum",
+        "params": [
+          {
+            "name": "nums",
+            "type": "int[]"
+          },
+          {
+            "name": "target",
+            "type": "int"
+          }
+        ],
+        "return_type": "int[]"
+      }
+    }
+scripts:
+  - type: afterResponse
+    code: |-
+      const b = pm.response.json();
+      pm.test('Hỗ trợ đủ 5 ngôn ngữ', () => pm.expect(b.supported_languages).to.have.members(['python', 'javascript', 'c', 'cpp', 'java']));
+      pm.test('Starter Python giống LeetCode', () => pm.expect(b.starter_codes.python).to.include('def twoSum(self, nums: List[int], target: int) -> List[int]:'));
+      pm.test('Starter C có returnSize', () => pm.expect(b.starter_codes.c).to.include('int* returnSize'));
+    language: text/javascript

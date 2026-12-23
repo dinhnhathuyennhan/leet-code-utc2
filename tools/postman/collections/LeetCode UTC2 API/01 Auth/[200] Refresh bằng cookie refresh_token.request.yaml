@@ -1,0 +1,15 @@
+$kind: http-request
+method: POST
+url: "{{base_url}}/auth/refresh-access-token"
+order: 6000
+auth:
+  type: noauth
+headers:
+  Cookie: refresh_token={{admin_refresh}}
+scripts:
+  - type: afterResponse
+    code: |-
+      const b = pm.response.json();
+      pm.test('Có access_token mới', () => pm.expect(b.access_token).to.be.a('string').and.not.empty);
+      pm.collectionVariables.set('admin_token', b.access_token);
+    language: text/javascript

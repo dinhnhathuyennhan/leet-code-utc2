@@ -1,0 +1,17 @@
+$kind: http-request
+name: "[422 VALIDATION_ERROR] PATCH time_limit_seconds = 0"
+method: PATCH
+url: "{{base_url}}/courses/PB-{{run}}/lessons/{{p6_lesson}}/problems/{{p6_bank_copy_id}}"
+order: 85000
+auth:
+  type: bearer
+  credentials:
+    token: "{{teacher_token}}"
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "time_limit_seconds": 0
+    }

@@ -1,0 +1,26 @@
+$kind: http-request
+name: "[201] role_id gửi từ client bị bỏ qua khi tạo giáo viên"
+url: "{{base_url}}/teachers"
+method: POST
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "full_name": "Giáo Viên Role",
+      "email": "gvpmr{{run}}@st.utc2.edu.vn",
+      "role_id": 1,
+      "must_change_password": false
+    }
+auth:
+  type: bearer
+  credentials:
+    token: "{{admin_token}}"
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('Vẫn là Teacher (role_id = 2), không thành Admin', () => pm.expect(pm.response.json().role_id).to.eql(2));
+      pm.collectionVariables.set('gvpmr_email', pm.response.json().email);
+    language: text/javascript
+order: 2000

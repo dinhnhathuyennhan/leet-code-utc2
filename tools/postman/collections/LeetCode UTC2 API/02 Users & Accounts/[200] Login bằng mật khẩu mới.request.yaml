@@ -1,0 +1,19 @@
+$kind: http-request
+method: POST
+url: "{{base_url}}/auth/login"
+order: 38000
+auth:
+  type: noauth
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "email": "{{svpm_code}}@st.utc2.edu.vn",
+      "password": "MatKhau@Moi1"
+    }
+scripts:
+  - type: afterResponse
+    code: pm.test('must_change_password = false', () => pm.expect(pm.response.json().user.must_change_password).to.be.false);
+    language: text/javascript

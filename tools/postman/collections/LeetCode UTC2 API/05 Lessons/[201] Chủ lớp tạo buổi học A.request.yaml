@@ -1,0 +1,22 @@
+$kind: http-request
+method: POST
+url: "{{base_url}}/courses/PM-{{run}}/lessons"
+order: 1000
+auth:
+  type: bearer
+  credentials:
+    token: "{{teacher_token}}"
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "lesson_name": "Buổi A",
+      "start_date": "2026-11-01",
+      "end_date": "2026-11-15"
+    }
+scripts:
+  - type: afterResponse
+    code: pm.collectionVariables.set('lesson_a', Math.max(...pm.response.json().sessions.map((s) => s.id)));
+    language: text/javascript

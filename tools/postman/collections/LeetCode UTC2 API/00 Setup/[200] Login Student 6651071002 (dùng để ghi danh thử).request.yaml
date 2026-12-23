@@ -1,0 +1,23 @@
+$kind: http-request
+method: POST
+url: "{{base_url}}/auth/login"
+order: 6000
+auth:
+  type: noauth
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "email": "6651071002@st.utc2.edu.vn",
+      "password": "{{seed_password}}"
+    }
+scripts:
+  - type: afterResponse
+    code: |-
+      const b = pm.response.json();
+      pm.test('role_id = 3', () => pm.expect(b.user.role_id).to.eql(3));
+      // Chỉ cần UUID để thêm/xoá SV này khỏi lớp ở folder 04
+      pm.collectionVariables.set('seed_student3_id', b.user.user_id);
+    language: text/javascript

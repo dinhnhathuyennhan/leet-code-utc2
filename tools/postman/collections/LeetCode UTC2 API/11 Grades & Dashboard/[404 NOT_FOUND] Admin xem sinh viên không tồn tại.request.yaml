@@ -1,0 +1,9 @@
+$kind: http-request
+name: "[404 NOT_FOUND] Admin xem sinh viên không tồn tại"
+method: GET
+url: "{{base_url}}/students/00000000-0000-4000-8000-000000000000/courses"
+order: 6000
+auth:
+  type: bearer
+  credentials:
+    token: "{{admin_token}}"

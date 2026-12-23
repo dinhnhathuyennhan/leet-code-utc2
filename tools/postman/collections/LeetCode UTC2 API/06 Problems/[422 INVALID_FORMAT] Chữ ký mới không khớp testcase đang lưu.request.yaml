@@ -1,0 +1,35 @@
+$kind: http-request
+name: "[422 INVALID_FORMAT] Chữ ký mới không khớp testcase đang lưu"
+method: PATCH
+url: "{{base_url}}/courses/PB-{{run}}/lessons/{{p6_lesson}}/problems/{{p6_new_id}}"
+order: 82000
+auth:
+  type: bearer
+  credentials:
+    token: "{{teacher_token}}"
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "signature": {
+        "function_name": "plusTwo",
+        "params": [
+          {
+            "name": "a",
+            "type": "string"
+          },
+          {
+            "name": "b",
+            "type": "int"
+          }
+        ],
+        "return_type": "int"
+      }
+    }
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('Message có vị trí testcase', () => pm.expect(pm.response.json().message).to.include('Testcase #1'));
+    language: text/javascript

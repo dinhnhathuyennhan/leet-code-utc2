@@ -1,0 +1,12 @@
+$kind: http-request
+method: GET
+url: "{{base_url}}/courses"
+order: 10000
+auth:
+  type: bearer
+  credentials:
+    token: "{{student_token}}"
+scripts:
+  - type: afterResponse
+    code: pm.test('Đúng 3 lớp CS101, CS102, CS301', () => pm.expect(pm.response.json().map((c) => c.course_id).sort()).to.eql(['CS101-2026A', 'CS102-2026A', 'CS301-2026A']));
+    language: text/javascript

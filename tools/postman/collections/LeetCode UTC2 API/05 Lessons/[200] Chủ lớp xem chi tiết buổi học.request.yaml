@@ -1,0 +1,12 @@
+$kind: http-request
+method: GET
+url: "{{base_url}}/courses/PM-{{run}}/lessons/{{lesson_a}}"
+order: 9000
+auth:
+  type: bearer
+  credentials:
+    token: "{{teacher_token}}"
+scripts:
+  - type: afterResponse
+    code: pm.test('Đúng buổi A', () => pm.expect(pm.response.json().title).to.eql('Buổi A'));
+    language: text/javascript

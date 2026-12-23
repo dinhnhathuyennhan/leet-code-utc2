@@ -1,0 +1,17 @@
+$kind: http-request
+name: "[200] SV xem kết quả chấm rút gọn"
+method: GET
+url: "{{base_url}}/submissions/{{p10_sub}}/result"
+order: 21000
+auth:
+  type: bearer
+  credentials:
+    token: "{{student_token}}"
+scripts:
+  - type: afterResponse
+    code: |-
+      const b = pm.response.json();
+      pm.test('Đúng bài nộp', () => pm.expect(b.submission_id).to.eql(Number(pm.variables.get('p10_sub'))));
+      pm.test('Đang chờ chấm (Judge0 không có trong môi trường test)', () => pm.expect(['pending', 'processing', 'internal_error']).to.include(b.status));
+      pm.test('total_testcases = 10', () => pm.expect(b.total_testcases).to.eql(10));
+    language: text/javascript

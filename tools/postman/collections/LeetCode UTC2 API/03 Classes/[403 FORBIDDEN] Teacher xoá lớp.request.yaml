@@ -1,0 +1,8 @@
+$kind: http-request
+method: DELETE
+url: "{{base_url}}/classes/CQ.98.PT{{run}}"
+order: 21000
+auth:
+  type: bearer
+  credentials:
+    token: "{{teacher_token}}"

@@ -1,0 +1,9 @@
+$kind: http-request
+name: "[204] Xoá bản sao chưa có bài nộp"
+method: DELETE
+url: "{{base_url}}/courses/PB-{{run}}/lessons/{{p6_lesson}}/problems/{{p6_bank_copy_id}}"
+order: 101000
+auth:
+  type: bearer
+  credentials:
+    token: "{{teacher_token}}"

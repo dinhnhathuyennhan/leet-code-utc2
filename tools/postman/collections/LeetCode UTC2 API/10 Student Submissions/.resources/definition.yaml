@@ -1,0 +1,4 @@
+$kind: collection
+name: 10 Student Submissions
+description: "Sinh viên nộp bài, xem lịch sử/kết quả, giáo viên chấm lại (docs/api-design-submission.md). Không cần Judge0: chỉ kiểm tra phần nhận bài, quyền và trạng thái chờ chấm. Folder tự nộp một bài mới ở đầu (p10_sub) nên các ca 409 không phụ thuộc tuổi bài nộp của 00 Setup; bài chờ chấm quá 10 phút (PENDING_TTL) mới thành internal_error."
+order: 11000

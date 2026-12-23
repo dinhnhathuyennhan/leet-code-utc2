@@ -1,0 +1,22 @@
+$kind: http-request
+name: "[200] Admin preview import file định dạng cũ báo lỗi, không ghi DB"
+method: POST
+url: "{{base_url}}/problems/import/preview"
+order: 37000
+auth:
+  type: bearer
+  credentials:
+    token: "{{admin_token}}"
+body:
+  type: formdata
+  content:
+    - type: file
+      key: file
+      src: postman/fixtures/problem-import-legacy.json
+scripts:
+  - type: afterResponse
+    code: |-
+      const b = pm.response.json();
+      pm.test('valid = false, 0 bài sẵn sàng', () => { pm.expect(b.valid).to.be.false; pm.expect(b.ready_problem_count).to.eql(0); pm.expect(b.problem_count).to.eql(1); });
+      pm.test('Issue chỉ ra field cũ', () => pm.expect(b.issues[0].message).to.match(/function_name|starter_codes/));
+    language: text/javascript

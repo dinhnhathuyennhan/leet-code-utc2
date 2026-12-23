@@ -1,0 +1,4 @@
+$kind: collection
+name: 00 Setup
+description: Đăng nhập 5 tài khoản seed và lưu token cho từng vai trò. Chạy folder này trước tiên.
+order: 1000

@@ -1,0 +1,22 @@
+$kind: http-request
+method: POST
+url: "{{base_url}}/auth/login"
+order: 9500
+auth:
+  type: noauth
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "email": "{{student2_email}}",
+      "password": "{{seed_password}}"
+    }
+scripts:
+  - type: afterResponse
+    code: |-
+      // Đăng xuất thu hồi MỌI phiên của tài khoản, nên thử trên Student2 rồi đăng nhập lại ở cuối folder.
+      // Cookie jar lúc này giữ refresh_token của Student2, request Logout ngay sau sẽ gửi nó.
+      pm.collectionVariables.set('logout_token', pm.response.json().access_token);
+    language: text/javascript

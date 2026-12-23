@@ -1,0 +1,16 @@
+$kind: http-request
+name: "[200] Tìm theo mã bài (code)"
+method: GET
+url: "{{base_url}}/problems?q=PB{{run}}-01"
+queryParams:
+  q: "PB{{run}}-01"
+order: 46000
+auth:
+  type: bearer
+  credentials:
+    token: "{{teacher_token}}"
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('Tìm thấy bài bank theo code', () => pm.expect(pm.response.json().items.map((p) => p.id)).to.include(Number(pm.variables.get('p6_bank_id'))));
+    language: text/javascript

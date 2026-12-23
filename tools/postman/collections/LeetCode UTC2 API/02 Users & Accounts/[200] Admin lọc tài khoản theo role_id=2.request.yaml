@@ -1,0 +1,18 @@
+$kind: http-request
+method: GET
+url: "{{base_url}}/users?role_id=2&page_size=100"
+queryParams:
+  role_id: "2"
+  page_size: "100"
+order: 14000
+auth:
+  type: bearer
+  credentials:
+    token: "{{admin_token}}"
+scripts:
+  - type: afterResponse
+    code: |-
+      const items = pm.response.json().items;
+      pm.test('Có giáo viên trong kết quả', () => pm.expect(items).to.not.be.empty);
+      pm.test('Chỉ có Teacher', () => items.forEach((u) => pm.expect(u.role_id).to.eql(2)));
+    language: text/javascript

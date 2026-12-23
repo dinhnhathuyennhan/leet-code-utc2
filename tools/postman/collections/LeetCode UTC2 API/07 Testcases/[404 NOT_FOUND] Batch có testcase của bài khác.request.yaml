@@ -1,0 +1,21 @@
+$kind: http-request
+name: "[404 NOT_FOUND] Batch có testcase của bài khác"
+method: PATCH
+url: "{{base_url}}/courses/PT-{{run}}/lessons/{{p7_lesson}}/problems/{{p7_problem}}/testcases/batch"
+order: 32000
+auth:
+  type: bearer
+  credentials:
+    token: "{{teacher_token}}"
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "testcase_ids": [
+        {{tc_new}},
+        {{seed_testcase_1}}
+      ],
+      "is_sample": true
+    }

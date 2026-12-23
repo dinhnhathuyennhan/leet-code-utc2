@@ -1,0 +1,24 @@
+$kind: http-request
+name: "[201] (chuẩn bị) GV01 tạo buổi học thứ hai trong PB-{{run}}"
+method: POST
+url: "{{base_url}}/courses/PB-{{run}}/lessons"
+order: 3000
+auth:
+  type: bearer
+  credentials:
+    token: "{{teacher_token}}"
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "lesson_name": "Buổi P6 thứ hai {{run}}",
+      "start_date": "{{setup_start}}",
+      "end_date": "{{setup_end}}"
+    }
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.collectionVariables.set('p6_lesson2', Math.max(...pm.response.json().sessions.map((s) => s.id)));
+    language: text/javascript

@@ -1,0 +1,23 @@
+$kind: http-request
+name: '[201] Teacher tạo lớp, course_number "098" hiểu là 98'
+method: POST
+url: "{{base_url}}/classes"
+order: 2000
+auth:
+  type: bearer
+  credentials:
+    token: "{{teacher_token}}"
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "type": " CQ ",
+      "course_number": "098",
+      "department": " PT{{run}} "
+    }
+scripts:
+  - type: afterResponse
+    code: pm.test('Trim và ghép thành CQ.98.PT<run>', () => pm.expect(pm.response.json().class_id).to.eql('CQ.98.PT' + pm.variables.get('run')));
+    language: text/javascript

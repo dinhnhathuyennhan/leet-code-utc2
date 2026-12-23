@@ -1,0 +1,17 @@
+$kind: http-request
+name: "[403 FORBIDDEN] Student sửa bài"
+method: PATCH
+url: "{{base_url}}/courses/{{seed_course_gv01}}/lessons/{{seed_lesson_1}}/problems/{{seed_problem_1}}"
+order: 92000
+auth:
+  type: bearer
+  credentials:
+    token: "{{student_token}}"
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "title": "Hack"
+    }

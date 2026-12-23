@@ -1,0 +1,23 @@
+$kind: http-request
+name: "[422 INVALID_FORMAT] Batch làm còn dưới 5 testcase ẩn"
+method: PATCH
+url: "{{base_url}}/courses/PT-{{run}}/lessons/{{p7_lesson}}/problems/{{p7_problem}}/testcases/batch"
+order: 30000
+auth:
+  type: bearer
+  credentials:
+    token: "{{teacher_token}}"
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "testcase_ids": {{p7_hidden4}},
+      "is_sample": true
+    }
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('Message nói về hidden testcase', () => pm.expect(pm.response.json().message).to.include('hidden'));
+    language: text/javascript

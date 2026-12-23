@@ -1,0 +1,4 @@
+$kind: collection
+name: 11 Grades & Dashboard
+description: "Xuất bảng điểm, lớp/ghi danh/dashboard của một sinh viên, giới hạn theo vai trò người gọi (docs/api-design-course.md). SV 6251071001 học CS101, CS102 (GV01) và CS301 (giáo viên khác)."
+order: 12000

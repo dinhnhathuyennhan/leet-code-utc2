@@ -1,0 +1,8 @@
+$kind: http-request
+method: POST
+url: "{{base_url}}/users/{{seed_admin_id}}/reset-password"
+order: 26000
+auth:
+  type: bearer
+  credentials:
+    token: "{{teacher_token}}"

@@ -1,0 +1,9 @@
+$kind: http-request
+name: "[404 NOT_FOUND] Bài không thuộc buổi học"
+method: GET
+url: "{{base_url}}/courses/PB-{{run}}/lessons/{{p6_lesson2}}/problems/{{p6_new_id}}"
+order: 77000
+auth:
+  type: bearer
+  credentials:
+    token: "{{teacher_token}}"

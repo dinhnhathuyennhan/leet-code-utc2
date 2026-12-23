@@ -1,0 +1,12 @@
+$kind: http-request
+method: GET
+url: "{{base_url}}/classes/{{seed_class}}"
+order: 18000
+auth:
+  type: bearer
+  credentials:
+    token: "{{admin_token}}"
+scripts:
+  - type: afterResponse
+    code: pm.test('student_count > 0', () => pm.expect(pm.response.json().student_count).to.be.above(0));
+    language: text/javascript

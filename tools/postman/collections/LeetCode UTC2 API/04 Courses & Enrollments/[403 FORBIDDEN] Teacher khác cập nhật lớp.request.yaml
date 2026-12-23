@@ -1,0 +1,16 @@
+$kind: http-request
+method: PATCH
+url: "{{base_url}}/courses/PM-{{run}}"
+order: 23000
+auth:
+  type: bearer
+  credentials:
+    token: "{{teacher2_token}}"
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "course_name": "Hack"
+    }

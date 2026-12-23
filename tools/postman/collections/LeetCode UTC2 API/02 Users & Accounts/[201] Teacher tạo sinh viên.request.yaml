@@ -1,0 +1,32 @@
+$kind: http-request
+method: POST
+url: "{{base_url}}/students"
+order: 8000
+auth:
+  type: bearer
+  credentials:
+    token: "{{teacher_token}}"
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "student_code": "{{svpm_code}}",
+      "full_name": "Sinh Viên Postman",
+      "email": "{{svpm_code}}@st.utc2.edu.vn",
+      "class_id": "{{seed_class}}"
+    }
+scripts:
+  - type: afterResponse
+    code: |-
+      const b = pm.response.json();
+      pm.test('role_id = 3', () => pm.expect(b.role_id).to.eql(3));
+      pm.test('Đúng MSSV và lớp', () => {
+        pm.expect(b.student_code).to.eql(pm.variables.get('svpm_code'));
+        pm.expect(b.class_id).to.eql(pm.variables.get('seed_class'));
+      });
+      pm.test('user_id là UUID do server sinh (khác MSSV)', () => pm.expect(b.user_id).to.match(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i));
+      pm.test('Không trả mật khẩu', () => pm.expect(b).to.not.have.any.keys('password', 'temporary_password', 'hashed_password'));
+      pm.collectionVariables.set('svpm_id', b.user_id);
+    language: text/javascript

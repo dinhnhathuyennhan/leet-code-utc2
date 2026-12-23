@@ -1,0 +1,9 @@
+$kind: http-request
+name: "[404 USER_NOT_FOUND] Khoá với id không phải UUID"
+method: POST
+url: "{{base_url}}/users/KHONGPHAIUUID/lock"
+order: 11000
+auth:
+  type: bearer
+  credentials:
+    token: "{{admin_token}}"

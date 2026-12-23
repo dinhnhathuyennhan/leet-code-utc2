@@ -1,0 +1,21 @@
+$kind: http-request
+name: "[403 FORBIDDEN] Teacher khác thêm testcase"
+method: POST
+url: "{{base_url}}/courses/PT-{{run}}/lessons/{{p7_lesson}}/problems/{{p7_problem}}/testcases"
+order: 17000
+auth:
+  type: bearer
+  credentials:
+    token: "{{teacher2_token}}"
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "input": [
+        1,
+        1
+      ],
+      "expected_output": 2
+    }

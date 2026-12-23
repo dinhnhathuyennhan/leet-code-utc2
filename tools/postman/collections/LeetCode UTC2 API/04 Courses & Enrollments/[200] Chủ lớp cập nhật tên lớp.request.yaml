@@ -1,0 +1,20 @@
+$kind: http-request
+method: PATCH
+url: "{{base_url}}/courses/PM-{{run}}"
+order: 17000
+auth:
+  type: bearer
+  credentials:
+    token: "{{teacher_token}}"
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "course_name": "Lớp Postman (đã sửa)"
+    }
+scripts:
+  - type: afterResponse
+    code: pm.test('Tên mới', () => pm.expect(pm.response.json().course_name).to.eql('Lớp Postman (đã sửa)'));
+    language: text/javascript

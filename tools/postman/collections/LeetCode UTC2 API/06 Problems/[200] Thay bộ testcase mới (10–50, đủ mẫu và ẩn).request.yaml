@@ -1,0 +1,36 @@
+$kind: http-request
+name: "[200] Thay bộ testcase mới (10–50, đủ mẫu và ẩn)"
+method: PATCH
+url: "{{base_url}}/courses/PB-{{run}}/lessons/{{p6_lesson}}/problems/{{p6_new_id}}"
+order: 81000
+auth:
+  type: bearer
+  credentials:
+    token: "{{teacher_token}}"
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "testcases": [
+        {"input": [3, 3], "expected_output": 6, "is_sample": true},
+        {"input": [4, 5], "expected_output": 9, "is_sample": true},
+        {"input": [5, 7], "expected_output": 12, "is_sample": true},
+        {"input": [6, 9], "expected_output": 15, "is_sample": true},
+        {"input": [7, 11], "expected_output": 18, "is_sample": false},
+        {"input": [8, 13], "expected_output": 21, "is_sample": false},
+        {"input": [9, 15], "expected_output": 24, "is_sample": false},
+        {"input": [10, 17], "expected_output": 27, "is_sample": false},
+        {"input": [11, 19], "expected_output": 30, "is_sample": false},
+        {"input": [12, 21], "expected_output": 33, "is_sample": false},
+        {"input": [13, 23], "expected_output": 36, "is_sample": false},
+        {"input": [14, 25], "expected_output": 39, "is_sample": false}
+      ]
+    }
+scripts:
+  - type: afterResponse
+    code: |-
+      const b = pm.response.json();
+      pm.test('12 testcase, 4 mẫu', () => { pm.expect(b.testcases).to.have.lengthOf(12); pm.expect(b.total_number_testcase).to.eql(12); pm.expect(b.testcases.filter((t) => t.is_sample)).to.have.lengthOf(4); });
+    language: text/javascript

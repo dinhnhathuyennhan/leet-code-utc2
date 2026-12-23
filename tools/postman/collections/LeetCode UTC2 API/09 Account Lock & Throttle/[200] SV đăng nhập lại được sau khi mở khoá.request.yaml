@@ -1,0 +1,21 @@
+$kind: http-request
+name: "[200] SV đăng nhập lại được sau khi mở khoá"
+method: POST
+url: "{{base_url}}/auth/login"
+order: 22000
+auth:
+  type: noauth
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "email": "{{lk_email}}",
+      "password": "{{lk_code}}"
+    }
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.collectionVariables.set('lk_token', pm.response.json().access_token);
+    language: text/javascript

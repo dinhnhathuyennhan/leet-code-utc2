@@ -1,0 +1,9 @@
+$kind: http-request
+name: "[409 CONFLICT] Chấm lại bài không bị lỗi hệ thống chấm"
+method: POST
+url: "{{base_url}}/submissions/{{p10_sub}}/regrade"
+order: 24000
+auth:
+  type: bearer
+  credentials:
+    token: "{{teacher_token}}"

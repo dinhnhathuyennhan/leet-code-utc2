@@ -1,0 +1,12 @@
+$kind: http-request
+method: GET
+url: "{{base_url}}/courses"
+order: 8000
+auth:
+  type: bearer
+  credentials:
+    token: "{{admin_token}}"
+scripts:
+  - type: afterResponse
+    code: pm.test('Có lớp của nhiều giáo viên', () => pm.expect(pm.response.json().map((c) => c.course_id)).to.include.members([pm.variables.get('seed_course_gv01'), pm.variables.get('seed_course_gv02')]));
+    language: text/javascript

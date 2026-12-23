@@ -1,0 +1,9 @@
+$kind: http-request
+name: "[204] Admin xoá bài bank chưa có bài nộp"
+method: DELETE
+url: "{{base_url}}/problems/{{p6_bank_del_id}}"
+order: 67000
+auth:
+  type: bearer
+  credentials:
+    token: "{{admin_token}}"

@@ -1,0 +1,9 @@
+$kind: http-request
+name: "[404 NOT_FOUND] SV khác xem kết quả chấm"
+method: GET
+url: "{{base_url}}/submissions/{{p10_sub}}/result"
+order: 22000
+auth:
+  type: bearer
+  credentials:
+    token: "{{student2_token}}"

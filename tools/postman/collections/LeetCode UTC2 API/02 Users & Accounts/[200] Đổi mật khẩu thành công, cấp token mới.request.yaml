@@ -1,0 +1,27 @@
+$kind: http-request
+name: "[200] Đổi mật khẩu thành công, cấp token mới"
+url: "{{base_url}}/auth/change-password"
+method: POST
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "current_password": "{{svpm_code}}",
+      "new_password": "MatKhau@Moi1",
+      "confirm_password": "MatKhau@Moi1"
+    }
+auth:
+  type: bearer
+  credentials:
+    token: "{{svpm_token}}"
+order: 35000
+scripts:
+  - type: afterResponse
+    code: |-
+      const b = pm.response.json();
+      pm.test('must_change_password = false', () => pm.expect(b.user.must_change_password).to.be.false);
+      pm.collectionVariables.set('svpm_old_token', pm.variables.get('svpm_token'));
+      pm.collectionVariables.set('svpm_token', b.access_token);
+    language: text/javascript

@@ -1,0 +1,9 @@
+$kind: http-request
+name: "[403 FORBIDDEN] GV02 xuất bảng điểm lớp của GV01"
+method: GET
+url: "{{base_url}}/courses/{{seed_course_gv01}}/grades/export"
+order: 19000
+auth:
+  type: bearer
+  credentials:
+    token: "{{teacher2_token}}"

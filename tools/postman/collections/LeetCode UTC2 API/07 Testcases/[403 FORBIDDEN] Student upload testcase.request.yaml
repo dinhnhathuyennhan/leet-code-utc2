@@ -1,0 +1,15 @@
+$kind: http-request
+name: "[403 FORBIDDEN] Student upload testcase"
+method: POST
+url: "{{base_url}}/courses/{{seed_course_gv01}}/lessons/{{seed_lesson_1}}/problems/{{seed_problem_1}}/testcases/upload"
+order: 61000
+auth:
+  type: bearer
+  credentials:
+    token: "{{student_token}}"
+body:
+  type: formdata
+  content:
+    - type: file
+      key: file
+      src: postman/fixtures/testcases-valid-10.json

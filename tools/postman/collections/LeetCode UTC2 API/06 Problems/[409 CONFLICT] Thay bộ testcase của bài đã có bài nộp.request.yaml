@@ -1,0 +1,28 @@
+$kind: http-request
+name: "[409 CONFLICT] Thay bộ testcase của bài đã có bài nộp"
+method: PATCH
+url: "{{base_url}}/courses/{{seed_course_gv01}}/lessons/{{seed_lesson_1}}/problems/{{seed_problem_1}}"
+order: 97000
+auth:
+  type: bearer
+  credentials:
+    token: "{{teacher_token}}"
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "testcases": [
+        {"input": [5, 5], "expected_output": 10, "is_sample": true},
+        {"input": [6, 7], "expected_output": 13, "is_sample": true},
+        {"input": [7, 9], "expected_output": 16, "is_sample": true},
+        {"input": [8, 11], "expected_output": 19, "is_sample": false},
+        {"input": [9, 13], "expected_output": 22, "is_sample": false},
+        {"input": [10, 15], "expected_output": 25, "is_sample": false},
+        {"input": [11, 17], "expected_output": 28, "is_sample": false},
+        {"input": [12, 19], "expected_output": 31, "is_sample": false},
+        {"input": [13, 21], "expected_output": 34, "is_sample": false},
+        {"input": [14, 23], "expected_output": 37, "is_sample": false}
+      ]
+    }

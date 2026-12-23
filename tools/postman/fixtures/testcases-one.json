@@ -1,0 +1,5 @@
+{
+  "testcases": [
+    {"input": [100, 200], "expected_output": 300, "is_sample": true}
+  ]
+}

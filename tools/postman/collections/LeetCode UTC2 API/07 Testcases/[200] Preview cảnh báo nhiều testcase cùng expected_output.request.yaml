@@ -1,0 +1,34 @@
+$kind: http-request
+name: "[200] Preview cảnh báo nhiều testcase cùng expected_output"
+method: POST
+url: "{{base_url}}/courses/PT-{{run}}/lessons/{{p7_lesson}}/problems/{{p7_problem}}/testcases/preview"
+order: 38000
+auth:
+  type: bearer
+  credentials:
+    token: "{{teacher_token}}"
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "testcases": [
+        {"input": [0, 0], "expected_output": 0, "is_sample": true},
+        {"input": [1, -1], "expected_output": 0, "is_sample": true},
+        {"input": [2, -2], "expected_output": 0, "is_sample": true},
+        {"input": [3, -3], "expected_output": 0, "is_sample": false},
+        {"input": [4, -4], "expected_output": 0, "is_sample": false},
+        {"input": [5, -5], "expected_output": 0, "is_sample": false},
+        {"input": [6, -6], "expected_output": 0, "is_sample": false},
+        {"input": [7, -7], "expected_output": 0, "is_sample": false},
+        {"input": [8, -8], "expected_output": 0, "is_sample": false},
+        {"input": [9, -9], "expected_output": 0, "is_sample": false}
+      ]
+    }
+scripts:
+  - type: afterResponse
+    code: |-
+      const b = pm.response.json();
+      pm.test('valid nhưng có cảnh báo', () => { pm.expect(b.valid).to.be.true; pm.expect(b.warnings.map((w) => w.message).join(' ')).to.include('cùng expected_output'); });
+    language: text/javascript

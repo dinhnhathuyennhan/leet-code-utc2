@@ -1,0 +1,61 @@
+$kind: http-request
+name: "[201] (chuẩn bị) GV01 tạo bài 10 testcase (3 mẫu, 7 ẩn)"
+method: POST
+url: "{{base_url}}/courses/PT-{{run}}/lessons/{{p7_lesson}}/problems/new"
+order: 3000
+auth:
+  type: bearer
+  credentials:
+    token: "{{teacher_token}}"
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "title": "PT{{run}} Cộng hai số",
+      "signature": {
+        "function_name": "addTwo",
+        "params": [
+          {
+            "name": "a",
+            "type": "int"
+          },
+          {
+            "name": "b",
+            "type": "int"
+          }
+        ],
+        "return_type": "int"
+      },
+      "description": "Trả về tổng a + b.",
+      "constraints": "-10^9 <= a, b <= 10^9",
+      "level": "easy",
+      "time_limit_seconds": 1,
+      "start_datetime": "2026-09-01T00:00:00+07:00",
+      "end_datetime": "2027-06-30T23:59:59+07:00",
+      "testcases": [
+        {"input": [1, 2], "expected_output": 3, "is_sample": true},
+        {"input": [5, 7], "expected_output": 12, "is_sample": true},
+        {"input": [-3, 3], "expected_output": 0, "is_sample": true},
+        {"input": [0, 0], "expected_output": 0, "is_sample": false},
+        {"input": [10, 20], "expected_output": 30, "is_sample": false},
+        {"input": [-5, -6], "expected_output": -11, "is_sample": false},
+        {"input": [100, 200], "expected_output": 300, "is_sample": false},
+        {"input": [123, 456], "expected_output": 579, "is_sample": false},
+        {"input": [-1000, 1], "expected_output": -999, "is_sample": false},
+        {"input": [2147483000, 600], "expected_output": 2147483600, "is_sample": false}
+      ]
+    }
+scripts:
+  - type: afterResponse
+    code: |-
+      const b = pm.response.json();
+      pm.test('10 testcase', () => pm.expect(b.testcases).to.have.lengthOf(10));
+      pm.collectionVariables.set('p7_problem', b.id);
+      pm.collectionVariables.set('p7_sample_ids', JSON.stringify(b.testcases.filter((t) => t.is_sample).map((t) => t.id)));
+      pm.collectionVariables.set('p7_hidden_ids', JSON.stringify(b.testcases.filter((t) => !t.is_sample).map((t) => t.id)));
+      pm.collectionVariables.set('p7_tc_first', b.testcases.filter((t) => t.is_sample)[0].id);
+      pm.collectionVariables.set('p7_tc_hidden', b.testcases.filter((t) => !t.is_sample)[0].id);
+      pm.collectionVariables.set('p7_hidden4', JSON.stringify(b.testcases.filter((t) => !t.is_sample).slice(0, 4).map((t) => t.id)));
+    language: text/javascript

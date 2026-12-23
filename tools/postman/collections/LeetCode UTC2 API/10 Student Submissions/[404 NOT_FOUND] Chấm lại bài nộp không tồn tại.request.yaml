@@ -1,0 +1,9 @@
+$kind: http-request
+name: "[404 NOT_FOUND] Chấm lại bài nộp không tồn tại"
+method: POST
+url: "{{base_url}}/submissions/999999999/regrade"
+order: 28000
+auth:
+  type: bearer
+  credentials:
+    token: "{{teacher_token}}"

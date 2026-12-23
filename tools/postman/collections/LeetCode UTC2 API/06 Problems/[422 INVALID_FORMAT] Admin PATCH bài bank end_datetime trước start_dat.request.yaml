@@ -1,0 +1,17 @@
+$kind: http-request
+name: "[422 INVALID_FORMAT] Admin PATCH bài bank end_datetime trước start_datetime"
+method: PATCH
+url: "{{base_url}}/problems/{{p6_bank_id}}"
+order: 64000
+auth:
+  type: bearer
+  credentials:
+    token: "{{admin_token}}"
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "end_datetime": "2026-08-01T00:00:00+07:00"
+    }

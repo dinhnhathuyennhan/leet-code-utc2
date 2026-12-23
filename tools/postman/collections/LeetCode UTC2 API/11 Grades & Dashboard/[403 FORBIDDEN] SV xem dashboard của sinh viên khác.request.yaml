@@ -1,0 +1,9 @@
+$kind: http-request
+name: "[403 FORBIDDEN] SV xem dashboard của sinh viên khác"
+method: GET
+url: "{{base_url}}/students/{{seed_student_id}}/dashboard"
+order: 15000
+auth:
+  type: bearer
+  credentials:
+    token: "{{student2_token}}"

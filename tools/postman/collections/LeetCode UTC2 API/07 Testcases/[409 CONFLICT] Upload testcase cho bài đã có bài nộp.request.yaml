@@ -1,0 +1,15 @@
+$kind: http-request
+name: "[409 CONFLICT] Upload testcase cho bài đã có bài nộp"
+method: POST
+url: "{{base_url}}/courses/{{seed_course_gv01}}/lessons/{{seed_lesson_1}}/problems/{{seed_problem_1}}/testcases/upload"
+order: 62000
+auth:
+  type: bearer
+  credentials:
+    token: "{{teacher_token}}"
+body:
+  type: formdata
+  content:
+    - type: file
+      key: file
+      src: postman/fixtures/testcases-valid-10.json

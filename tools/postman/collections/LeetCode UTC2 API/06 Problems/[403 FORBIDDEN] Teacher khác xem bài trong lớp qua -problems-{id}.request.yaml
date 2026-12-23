@@ -1,0 +1,9 @@
+$kind: http-request
+name: "[403 FORBIDDEN] Teacher khác xem bài trong lớp qua /problems/{id}"
+method: GET
+url: "{{base_url}}/problems/{{p6_new_id}}"
+order: 60000
+auth:
+  type: bearer
+  credentials:
+    token: "{{teacher2_token}}"

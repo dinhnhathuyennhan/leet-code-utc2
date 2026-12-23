@@ -1,0 +1,21 @@
+$kind: http-request
+name: "[201] (chuẩn bị) GV01 tạo lớp PB-{{run}}"
+method: POST
+url: "{{base_url}}/courses"
+order: 1000
+auth:
+  type: bearer
+  credentials:
+    token: "{{teacher_token}}"
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "course_id": "PB-{{run}}",
+      "course_name": "Lớp Postman Problems",
+      "term": "HK1 2026-2027",
+      "start_date": "2026-09-01T00:00:00+07:00",
+      "end_date": "2027-06-30T00:00:00+07:00"
+    }

@@ -1,0 +1,14 @@
+$kind: http-request
+method: POST
+url: "{{base_url}}/students/import"
+order: 41000
+auth:
+  type: bearer
+  credentials:
+    token: "{{student_token}}"
+body:
+  type: formdata
+  content:
+    - type: file
+      key: file
+      src: postman/fixtures/students-valid.xlsx

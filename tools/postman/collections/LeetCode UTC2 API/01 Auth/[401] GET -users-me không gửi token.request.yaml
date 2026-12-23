@@ -1,0 +1,7 @@
+$kind: http-request
+name: "[401] GET /users/me không gửi token"
+method: GET
+url: "{{base_url}}/users/me"
+order: 8000
+auth:
+  type: noauth

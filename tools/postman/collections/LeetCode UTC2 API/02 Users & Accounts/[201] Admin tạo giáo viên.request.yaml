@@ -1,0 +1,40 @@
+$kind: http-request
+method: POST
+url: "{{base_url}}/teachers"
+order: 1000
+auth:
+  type: bearer
+  credentials:
+    token: "{{admin_token}}"
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "full_name": "Giáo Viên Postman",
+      "email": "gvpm{{run}}@st.utc2.edu.vn"
+    }
+scripts:
+  - type: beforeRequest
+    code: |-
+      // MSSV phải đúng 10 chữ số: sinh 9 chữ số theo thời gian cho mỗi lần chạy.
+      // SV chính = "7" + pm_seq; các test lỗi dùng tiền tố 8/9 để không trùng.
+      const seq = String(Date.now()).slice(-9);
+      pm.collectionVariables.set('pm_seq', seq);
+      pm.collectionVariables.set('svpm_code', '7' + seq);
+    language: text/javascript
+  - type: afterResponse
+    code: |-
+      const b = pm.response.json();
+      pm.test('role_id = 2', () => pm.expect(b.role_id).to.eql(2));
+      pm.test('user_id là UUID do server sinh', () => pm.expect(b.user_id).to.match(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i));
+      pm.test('student_code, class_id = null; is_active = true', () => {
+        pm.expect(b.student_code).to.be.null;
+        pm.expect(b.class_id).to.be.null;
+        pm.expect(b.is_active).to.be.true;
+      });
+      pm.test('Không trả mật khẩu', () => pm.expect(b).to.not.have.any.keys('password', 'temporary_password', 'hashed_password'));
+      pm.collectionVariables.set('gvpm_id', b.user_id);
+      pm.collectionVariables.set('gvpm_email', b.email);
+    language: text/javascript

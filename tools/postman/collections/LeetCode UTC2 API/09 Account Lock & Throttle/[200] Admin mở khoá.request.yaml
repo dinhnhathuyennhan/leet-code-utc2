@@ -1,0 +1,14 @@
+$kind: http-request
+name: "[200] Admin mở khoá"
+method: POST
+url: "{{base_url}}/users/{{lk_id}}/unlock"
+order: 19000
+auth:
+  type: bearer
+  credentials:
+    token: "{{admin_token}}"
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('is_active = true', () => pm.expect(pm.response.json().is_active).to.be.true);
+    language: text/javascript

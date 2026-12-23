@@ -1,0 +1,4 @@
+$kind: collection
+name: 04 Courses & Enrollments
+description: Lớp học và sinh viên trong lớp (docs/api-design-course.md).
+order: 5000

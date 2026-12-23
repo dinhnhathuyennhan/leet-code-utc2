@@ -1,0 +1,11 @@
+$kind: http-request
+name: "[422 INVALID_FORMAT] Lọc level không hợp lệ"
+method: GET
+url: "{{base_url}}/problems?level=extreme"
+queryParams:
+  level: "extreme"
+order: 56000
+auth:
+  type: bearer
+  credentials:
+    token: "{{teacher_token}}"

@@ -1,0 +1,27 @@
+$kind: http-request
+name: "[200] Chủ lớp sửa tiêu đề và tag bài"
+method: PATCH
+url: "{{base_url}}/courses/PB-{{run}}/lessons/{{p6_lesson}}/problems/{{p6_bank_copy_id}}"
+order: 78000
+auth:
+  type: bearer
+  credentials:
+    token: "{{teacher_token}}"
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "title": "PB{{run}} Cộng hai số (sửa)",
+      "tags": [
+        "math"
+      ],
+      "hint": "Dùng phép cộng."
+    }
+scripts:
+  - type: afterResponse
+    code: |-
+      const b = pm.response.json();
+      pm.test('Tiêu đề, tag, hint mới', () => { pm.expect(b.title).to.include('(sửa)'); pm.expect(b.tags.map((t) => t.slug)).to.eql(['math']); pm.expect(b.hint).to.eql('Dùng phép cộng.'); });
+    language: text/javascript

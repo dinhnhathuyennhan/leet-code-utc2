@@ -1,0 +1,12 @@
+$kind: http-request
+method: GET
+url: "{{base_url}}/courses/PM-{{run}}"
+order: 27000
+auth:
+  type: bearer
+  credentials:
+    token: "{{teacher_token}}"
+scripts:
+  - type: afterResponse
+    code: pm.test('total_number_student = 1', () => pm.expect(pm.response.json().total_number_student).to.eql(1));
+    language: text/javascript

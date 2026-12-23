@@ -1,0 +1,15 @@
+$kind: http-request
+name: "[200] Admin thấy mọi lớp của SV"
+method: GET
+url: "{{base_url}}/students/{{seed_student_id}}/courses"
+order: 3000
+auth:
+  type: bearer
+  credentials:
+    token: "{{admin_token}}"
+scripts:
+  - type: afterResponse
+    code: |-
+      const ids = pm.response.json().map((c) => c.course_id);
+      pm.test('Có CS101, CS102, CS301', () => pm.expect(ids).to.include.members(['CS101-2026A', 'CS102-2026A', 'CS301-2026A']));
+    language: text/javascript

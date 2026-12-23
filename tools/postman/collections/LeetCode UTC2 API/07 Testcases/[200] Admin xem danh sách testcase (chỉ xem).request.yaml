@@ -1,0 +1,14 @@
+$kind: http-request
+name: "[200] Admin xem danh sách testcase (chỉ xem)"
+method: GET
+url: "{{base_url}}/courses/PT-{{run}}/lessons/{{p7_lesson}}/problems/{{p7_problem}}/testcases"
+order: 6000
+auth:
+  type: bearer
+  credentials:
+    token: "{{admin_token}}"
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('Admin thấy đủ 10', () => pm.expect(pm.response.json().testcases).to.have.lengthOf(10));
+    language: text/javascript

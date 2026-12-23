@@ -1,0 +1,17 @@
+$kind: http-request
+name: "[200] Chủ lớp xem chi tiết bản sao: thấy cả testcase ẩn"
+method: GET
+url: "{{base_url}}/courses/PB-{{run}}/lessons/{{p6_lesson}}/problems/{{p6_bank_copy_id}}"
+order: 72000
+auth:
+  type: bearer
+  credentials:
+    token: "{{teacher_token}}"
+scripts:
+  - type: afterResponse
+    code: |-
+      const b = pm.response.json();
+      pm.test('10 testcase (3 mẫu, 7 ẩn)', () => { pm.expect(b.testcases).to.have.lengthOf(10); pm.expect(b.testcases.filter((t) => !t.is_sample)).to.have.lengthOf(7); });
+      pm.test('Sao chép cả chữ ký, tag và code', () => { pm.expect(b.signature.function_name).to.eql('addTwo'); pm.expect(b.tags.map((t) => t.slug)).to.eql(['array', 'math']); pm.expect(b.code).to.eql('PB' + pm.variables.get('run') + '-01'); });
+      pm.test('submitted_count = 0', () => pm.expect(b.submitted_count).to.eql(0));
+    language: text/javascript

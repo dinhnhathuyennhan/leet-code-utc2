@@ -1,0 +1,9 @@
+$kind: http-request
+name: "[403 FORBIDDEN] Teacher khác xem testcase"
+method: GET
+url: "{{base_url}}/courses/PT-{{run}}/lessons/{{p7_lesson}}/problems/{{p7_problem}}/testcases"
+order: 8000
+auth:
+  type: bearer
+  credentials:
+    token: "{{teacher2_token}}"

@@ -1,0 +1,9 @@
+$kind: http-request
+name: "[401 UNAUTHORIZED] Token cấp trước khi khoá vẫn bị thu hồi sau khi mở khoá"
+method: GET
+url: "{{base_url}}/users/me"
+order: 21000
+auth:
+  type: bearer
+  credentials:
+    token: "{{lk_token}}"

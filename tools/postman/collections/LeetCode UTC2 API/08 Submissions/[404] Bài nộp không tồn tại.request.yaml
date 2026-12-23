@@ -1,0 +1,8 @@
+$kind: http-request
+method: GET
+url: "{{base_url}}/submissions/999999"
+order: 11000
+auth:
+  type: bearer
+  credentials:
+    token: "{{teacher_token}}"

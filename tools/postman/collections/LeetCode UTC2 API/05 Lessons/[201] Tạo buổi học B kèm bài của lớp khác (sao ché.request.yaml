@@ -1,0 +1,30 @@
+$kind: http-request
+name: "[201] Tạo buổi học B kèm bài của lớp khác (sao chép)"
+url: "{{base_url}}/courses/PM-{{run}}/lessons"
+method: POST
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "lesson_name": "Buổi B",
+      "start_date": "2026-11-16",
+      "end_date": "2026-11-30",
+      "problem_ids": [
+        {{seed_problem_1}}
+      ]
+    }
+auth:
+  type: bearer
+  credentials:
+    token: "{{teacher_token}}"
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.collectionVariables.set('lesson_b', Math.max(...pm.response.json().sessions.map((s) => s.id)));
+      const b = pm.response.json().sessions.find((s) => s.id === Number(pm.collectionVariables.get('lesson_b')));
+      pm.test('Buổi B có 1 bài là bản sao (id khác bài gốc)', () => { pm.expect(b.problems).to.have.lengthOf(1); pm.expect(b.problems[0].id).to.not.eql(Number(pm.variables.get('seed_problem_1'))); });
+      pm.collectionVariables.set('copied_problem_id', b.problems[0].id);
+    language: text/javascript
+order: 2000

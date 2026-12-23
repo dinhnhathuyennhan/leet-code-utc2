@@ -1,0 +1,18 @@
+$kind: http-request
+name: "[422 INVALID_FORMAT] Ngôn ngữ không hỗ trợ"
+method: POST
+url: "{{base_url}}/courses/{{seed_course_gv01}}/lessons/{{seed_lesson_1}}/problems/{{seed_problem_1}}/submissions"
+order: 12000
+auth:
+  type: bearer
+  credentials:
+    token: "{{student_token}}"
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "language": "ruby",
+      "code": "puts 1"
+    }

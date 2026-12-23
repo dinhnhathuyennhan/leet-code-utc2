@@ -1,0 +1,16 @@
+$kind: http-request
+method: POST
+url: "{{base_url}}/courses/PM-{{run}}/enrollments"
+order: 31000
+auth:
+  type: bearer
+  credentials:
+    token: "{{teacher2_token}}"
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "student_id": "{{seed_student2_id}}"
+    }

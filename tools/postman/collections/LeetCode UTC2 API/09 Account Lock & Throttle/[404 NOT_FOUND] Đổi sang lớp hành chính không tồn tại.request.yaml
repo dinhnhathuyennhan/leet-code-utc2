@@ -1,0 +1,17 @@
+$kind: http-request
+name: "[404 NOT_FOUND] Đổi sang lớp hành chính không tồn tại"
+method: PATCH
+url: "{{base_url}}/users/{{lk_id}}"
+order: 32000
+auth:
+  type: bearer
+  credentials:
+    token: "{{admin_token}}"
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "class_id": "CQ.1.KHONGCO"
+    }

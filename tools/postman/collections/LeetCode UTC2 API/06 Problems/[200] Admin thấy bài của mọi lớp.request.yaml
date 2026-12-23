@@ -1,0 +1,17 @@
+$kind: http-request
+name: "[200] Admin thấy bài của mọi lớp"
+method: GET
+url: "{{base_url}}/problems?q=Setup%20{{run}}&page_size=100"
+queryParams:
+  q: "Setup%20{{run}}"
+  page_size: "100"
+order: 52000
+auth:
+  type: bearer
+  credentials:
+    token: "{{admin_token}}"
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('Có bài GV01 và GV02', () => pm.expect(pm.response.json().items.map((p) => p.id)).to.include.members([Number(pm.variables.get('seed_problem_1')), Number(pm.variables.get('seed_problem_gv02'))]));
+    language: text/javascript

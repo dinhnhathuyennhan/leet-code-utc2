@@ -1,0 +1,17 @@
+$kind: http-request
+name: "[200] SV xem lịch sử bài nộp của mình"
+method: GET
+url: "{{base_url}}/submissions/mine"
+order: 15000
+auth:
+  type: bearer
+  credentials:
+    token: "{{student_token}}"
+scripts:
+  - type: afterResponse
+    code: |-
+      const b = pm.response.json();
+      const ids = b.items.map((s) => s.id);
+      pm.test('Có 2 bài nộp của 00 Setup', () => pm.expect(ids).to.include.members([Number(pm.variables.get('seed_submission_1')), Number(pm.variables.get('seed_submission_2'))]));
+      pm.test('total khớp số item', () => pm.expect(b.total).to.eql(b.items.length));
+    language: text/javascript

@@ -1,0 +1,17 @@
+$kind: http-request
+name: "[422 INVALID_FORMAT] PATCH end_date trước start_date đang lưu"
+url: "{{base_url}}/courses/PM-{{run}}"
+method: PATCH
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "end_date": "2026-08-01T00:00:00+07:00"
+    }
+auth:
+  type: bearer
+  credentials:
+    token: "{{teacher_token}}"
+order: 22000

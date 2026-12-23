@@ -1,0 +1,8 @@
+$kind: http-request
+method: POST
+url: "{{base_url}}/users/KHONGTONTAI{{run}}/reset-password"
+order: 29000
+auth:
+  type: bearer
+  credentials:
+    token: "{{admin_token}}"

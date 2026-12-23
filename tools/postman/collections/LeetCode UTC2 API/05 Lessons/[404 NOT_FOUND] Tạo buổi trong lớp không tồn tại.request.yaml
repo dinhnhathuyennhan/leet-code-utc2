@@ -1,0 +1,18 @@
+$kind: http-request
+method: POST
+url: "{{base_url}}/courses/KHONGCO-{{run}}/lessons"
+order: 8000
+auth:
+  type: bearer
+  credentials:
+    token: "{{teacher_token}}"
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "lesson_name": "X",
+      "start_date": "2026-11-01",
+      "end_date": "2026-11-15"
+    }

@@ -1,0 +1,26 @@
+$kind: http-request
+method: POST
+url: "{{base_url}}/classes"
+order: 1000
+auth:
+  type: bearer
+  credentials:
+    token: "{{admin_token}}"
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "type": "CQ",
+      "course_number": 99,
+      "department": "PM{{run}}",
+      "class_id": "HACK.1.X"
+    }
+scripts:
+  - type: afterResponse
+    code: |-
+      const b = pm.response.json();
+      pm.test('class_id = CQ.99.PM<run> (bỏ qua class_id client gửi)', () => pm.expect(b.class_id).to.eql('CQ.99.PM' + pm.variables.get('run')));
+      pm.test('student_count = 0', () => pm.expect(b.student_count).to.eql(0));
+    language: text/javascript

@@ -1,0 +1,17 @@
+$kind: http-request
+name: "[422 FIELD_NOT_EDITABLE] Sửa email sinh viên"
+method: PATCH
+url: "{{base_url}}/users/{{lk_id}}"
+order: 26000
+auth:
+  type: bearer
+  credentials:
+    token: "{{admin_token}}"
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "email": "doi{{lk_code}}@st.utc2.edu.vn"
+    }

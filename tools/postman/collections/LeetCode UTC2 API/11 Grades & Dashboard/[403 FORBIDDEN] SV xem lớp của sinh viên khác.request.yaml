@@ -1,0 +1,9 @@
+$kind: http-request
+name: "[403 FORBIDDEN] SV xem lớp của sinh viên khác"
+method: GET
+url: "{{base_url}}/students/{{seed_student2_id}}/courses"
+order: 4000
+auth:
+  type: bearer
+  credentials:
+    token: "{{student_token}}"

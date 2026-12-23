@@ -1,0 +1,20 @@
+$kind: http-request
+name: "[403 FORBIDDEN] Teacher khác đổi mẫu hàng loạt"
+method: PATCH
+url: "{{base_url}}/courses/PT-{{run}}/lessons/{{p7_lesson}}/problems/{{p7_problem}}/testcases/batch"
+order: 33000
+auth:
+  type: bearer
+  credentials:
+    token: "{{teacher2_token}}"
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "testcase_ids": [
+        {{tc_new}}
+      ],
+      "is_sample": true
+    }

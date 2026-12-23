@@ -1,0 +1,16 @@
+$kind: http-request
+name: "[429 LOGIN_RATE_LIMITED] Sai mật khẩu lần thứ 5 bị chặn"
+method: POST
+url: "{{base_url}}/auth/login"
+order: 37000
+auth:
+  type: noauth
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "email": "{{lk_email}}",
+      "password": "SaiMatKhau123"
+    }

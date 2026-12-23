@@ -1,0 +1,25 @@
+$kind: http-request
+method: POST
+url: "{{base_url}}/auth/login"
+order: 1000
+auth:
+  type: noauth
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "email": "{{admin_email}}",
+      "password": "{{seed_password}}"
+    }
+scripts:
+  - type: afterResponse
+    code: |-
+      const b = pm.response.json();
+      pm.test('token_type = bearer', () => pm.expect(b.token_type).to.eql('bearer'));
+      pm.test('user đủ field', () => pm.expect(b.user).to.include.all.keys('user_id', 'full_name', 'email', 'role_id', 'must_change_password'));
+      pm.test('Set cookie refresh_token', () => pm.expect(pm.cookies.has('refresh_token')).to.be.true);
+      pm.collectionVariables.set('admin_token', b.access_token);
+      pm.collectionVariables.set('admin_refresh', pm.cookies.get('refresh_token'));
+    language: text/javascript

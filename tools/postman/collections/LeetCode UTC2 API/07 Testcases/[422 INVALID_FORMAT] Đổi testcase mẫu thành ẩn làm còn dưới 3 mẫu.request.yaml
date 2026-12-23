@@ -1,0 +1,17 @@
+$kind: http-request
+name: "[422 INVALID_FORMAT] Đổi testcase mẫu thành ẩn làm còn dưới 3 mẫu"
+method: PATCH
+url: "{{base_url}}/courses/PT-{{run}}/lessons/{{p7_lesson}}/problems/{{p7_problem}}/testcases/{{p7_tc_first}}"
+order: 29000
+auth:
+  type: bearer
+  credentials:
+    token: "{{teacher_token}}"
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "is_sample": false
+    }

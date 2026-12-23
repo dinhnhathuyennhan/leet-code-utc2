@@ -1,0 +1,8 @@
+$kind: http-request
+method: GET
+url: "{{base_url}}/users/me"
+order: 22000
+auth:
+  type: bearer
+  credentials:
+    token: "{{svpm_token}}"

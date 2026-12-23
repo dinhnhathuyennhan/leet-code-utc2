@@ -1,0 +1,18 @@
+$kind: http-request
+method: POST
+url: "{{base_url}}/courses/PM-{{run}}/lessons"
+order: 4000
+auth:
+  type: bearer
+  credentials:
+    token: "{{teacher_token}}"
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "lesson_name": "Sai ngày",
+      "start_date": "2026-11-15",
+      "end_date": "2026-11-01"
+    }

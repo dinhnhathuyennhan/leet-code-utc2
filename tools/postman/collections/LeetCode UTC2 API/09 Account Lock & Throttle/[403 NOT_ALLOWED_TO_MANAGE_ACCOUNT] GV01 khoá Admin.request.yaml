@@ -1,0 +1,9 @@
+$kind: http-request
+name: "[403 NOT_ALLOWED_TO_MANAGE_ACCOUNT] GV01 khoá Admin"
+method: POST
+url: "{{base_url}}/users/{{seed_admin_id}}/lock"
+order: 8000
+auth:
+  type: bearer
+  credentials:
+    token: "{{teacher_token}}"

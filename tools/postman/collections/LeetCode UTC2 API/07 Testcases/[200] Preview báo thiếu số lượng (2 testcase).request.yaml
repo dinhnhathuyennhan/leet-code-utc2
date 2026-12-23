@@ -1,0 +1,26 @@
+$kind: http-request
+name: "[200] Preview báo thiếu số lượng (2 testcase)"
+method: POST
+url: "{{base_url}}/courses/PT-{{run}}/lessons/{{p7_lesson}}/problems/{{p7_problem}}/testcases/preview"
+order: 37000
+auth:
+  type: bearer
+  credentials:
+    token: "{{teacher_token}}"
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "testcases": [
+        {"input": [80, 80], "expected_output": 160, "is_sample": true},
+        {"input": [81, 82], "expected_output": 163, "is_sample": false}
+      ]
+    }
+scripts:
+  - type: afterResponse
+    code: |-
+      const b = pm.response.json();
+      pm.test('valid = false, lỗi tổng 10–50', () => { pm.expect(b.valid).to.be.false; pm.expect(b.errors.map((e) => e.message).join(' ')).to.include('10'); });
+    language: text/javascript

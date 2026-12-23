@@ -1,0 +1,8 @@
+$kind: http-request
+method: POST
+url: "{{base_url}}/auth/refresh-access-token"
+order: 12000
+auth:
+  type: noauth
+headers:
+  Cookie: refresh_token=token-rac

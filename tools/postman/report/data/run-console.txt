@@ -1,0 +1,3559 @@
+Running your collection...
+postman
+
+LeetCode UTC2 API
+
+Folder 00 Setup
+Sub-folder [200] Login Admin
+
+  POST http://localhost:8000/auth/login [200 OK, 908 B, 265 ms]
+  Pass  Status 200
+  Pass  Không trả hashed_password
+  Pass  role_id = 1
+
+Sub-folder [200] Login Teacher GV01 (chủ CS101, CS102)
+
+  POST http://localhost:8000/auth/login [200 OK, 910 B, 258 ms]
+  Pass  Status 200
+  Pass  Không trả hashed_password
+  Pass  role_id = 2
+
+Sub-folder [200] Login Teacher GV02 (chủ CS201, CS202)
+
+  POST http://localhost:8000/auth/login [200 OK, 912 B, 258 ms]
+  Pass  Status 200
+  Pass  Không trả hashed_password
+  Pass  role_id = 2
+
+Sub-folder [200] Login Student 6251071001 (học CS101, CS102, CS301)
+
+  POST http://localhost:8000/auth/login [200 OK, 919 B, 246 ms]
+  Pass  Status 200
+  Pass  Không trả hashed_password
+  Pass  role_id = 3
+
+Sub-folder [200] Login Student 6651071001 (chưa học lớp nào)
+
+  POST http://localhost:8000/auth/login [200 OK, 916 B, 258 ms]
+  Pass  Status 200
+  Pass  Không trả hashed_password
+  Pass  role_id = 3
+
+Sub-folder [200] Login Student 6651071002 (dùng để ghi danh thử)
+
+  POST http://localhost:8000/auth/login [200 OK, 916 B, 252 ms]
+  Pass  Status 200
+  Pass  Không trả hashed_password
+  Pass  role_id = 3
+
+Sub-folder [201] GV01 tạo buổi học đang mở trong CS101
+
+  POST http://localhost:8000/courses/CS101-2026A/lessons [201 Created, 34.64 KB, 78 ms]
+  Pass  Status 201
+  Pass  Không trả hashed_password
+
+Sub-folder [201] GV02 tạo buổi học đang mở trong CS201
+
+  POST http://localhost:8000/courses/CS201-2026A/lessons [201 Created, 15.21 KB, 52 ms]
+  Pass  Status 201
+  Pass  Không trả hashed_password
+
+Sub-folder [201] GV01 tạo đề 1 trong buổi Setup CS101
+
+  POST http://localhost:8000/courses/CS101-2026A/lessons/121/problems/new [201 Created, 2.48 KB, 48 ms]
+  Pass  Status 201
+  Pass  Không trả hashed_password
+  Pass  Có 10 testcase (3 mẫu)
+
+Sub-folder [201] GV01 tạo đề 2 trong buổi Setup CS101
+
+  POST http://localhost:8000/courses/CS101-2026A/lessons/121/problems/new [201 Created, 2.49 KB, 31 ms]
+  Pass  Status 201
+  Pass  Không trả hashed_password
+  Pass  Có 10 testcase (3 mẫu)
+
+Sub-folder [201] GV02 tạo đề trong buổi Setup CS201
+
+  POST http://localhost:8000/courses/CS201-2026A/lessons/122/problems/new [201 Created, 2.49 KB, 27 ms]
+  Pass  Status 201
+  Pass  Không trả hashed_password
+  Pass  Có 10 testcase (3 mẫu)
+
+Sub-folder [202] SV 6251071001 nộp bài đề 1
+
+  POST http://localhost:8000/courses/CS101-2026A/lessons/121/problems/153/submissions [202 Accepted, 170 B, 30 ms]
+  Pass  Status 202
+  Pass  Không trả hashed_password
+  Pass  Bài nộp ở trạng thái pending
+
+Sub-folder [202] SV 6251071001 nộp bài đề 2
+
+  POST http://localhost:8000/courses/CS101-2026A/lessons/121/problems/154/submissions [202 Accepted, 170 B, 21 ms]
+  Pass  Status 202
+  Pass  Không trả hashed_password
+  Pass  Bài nộp ở trạng thái pending
+
+Folder 01 Auth
+Sub-folder [200] Login trả token, user và cookie refresh_token
+
+  POST http://localhost:8000/auth/login [200 OK, 908 B, 250 ms]
+  Pass  Status 200
+  Pass  Không trả hashed_password
+  Pass  token_type = bearer
+  Pass  user đủ field
+  Pass  Set cookie refresh_token
+
+Sub-folder [401 INVALID_CREDENTIALS] Login sai mật khẩu
+
+  POST http://localhost:8000/auth/login [401 Unauthorized, 223 B, 240 ms]
+  Pass  Status 401
+  Pass  error_code = INVALID_CREDENTIALS
+  Pass  Lỗi có dạng {error_code, message}
+  Pass  Không trả hashed_password
+  Pass  Thông báo chung
+
+Sub-folder [401 INVALID_CREDENTIALS] Login email không tồn tại trả cùng thông báo
+
+  POST http://localhost:8000/auth/login [401 Unauthorized, 223 B, 246 ms]
+  Pass  Status 401
+  Pass  error_code = INVALID_CREDENTIALS
+  Pass  Lỗi có dạng {error_code, message}
+  Pass  Không trả hashed_password
+  Pass  Không lộ email có tồn tại hay không
+
+Sub-folder [422 INVALID_FORMAT] Login email sai định dạng
+
+  POST http://localhost:8000/auth/login [422 Unprocessable Entity, 221 B, 2 ms]
+  Pass  Status 422
+  Pass  error_code = INVALID_FORMAT
+  Pass  Lỗi có dạng {error_code, message}
+  Pass  Không trả hashed_password
+
+Sub-folder [422 VALIDATION_ERROR] Login thiếu password
+
+  POST http://localhost:8000/auth/login [422 Unprocessable Entity, 203 B, 3 ms]
+  Pass  Status 422
+  Pass  error_code = VALIDATION_ERROR
+  Pass  Lỗi có dạng {error_code, message}
+  Pass  Không trả hashed_password
+
+Sub-folder [200] Refresh bằng cookie refresh_token
+
+  POST http://localhost:8000/auth/refresh-access-token [200 OK, 414 B, 10 ms]
+  Pass  Status 200
+  Pass  Không trả hashed_password
+  Pass  Có access_token mới
+
+Sub-folder [200] GET /users/me với access token hợp lệ
+
+  GET http://localhost:8000/users/me [200 OK, 307 B, 8 ms]
+  Pass  Status 200
+  Pass  Không trả hashed_password
+  Pass  Đúng tài khoản Admin
+
+Sub-folder [401] GET /users/me không gửi token
+
+  GET http://localhost:8000/users/me [401 Unauthorized, 220 B, 1 ms]
+  Pass  Status 401
+  Pass  Lỗi có dạng {error_code, message}
+  Pass  Không trả hashed_password
+
+Sub-folder [401 UNAUTHORIZED] GET /users/me với token rác
+
+  GET http://localhost:8000/users/me [401 Unauthorized, 200 B, 3 ms]
+  Pass  Status 401
+  Pass  error_code = UNAUTHORIZED
+  Pass  Lỗi có dạng {error_code, message}
+  Pass  Không trả hashed_password
+
+Sub-folder [200] (chuẩn bị) Login Student2 để thử đăng xuất
+
+  POST http://localhost:8000/auth/login [200 OK, 916 B, 250 ms]
+  Pass  Status 200
+  Pass  Không trả hashed_password
+
+Sub-folder [204] Logout xoá cookie refresh_token
+
+  POST http://localhost:8000/auth/logout [204 No Content, 228 B, 12 ms]
+  Pass  Status 204
+  Pass  Không trả hashed_password
+  Pass  Set-Cookie xoá refresh_token
+
+Sub-folder [401 SESSION_EXPIRED] Refresh khi không có cookie
+
+  POST http://localhost:8000/auth/refresh-access-token [401 Unauthorized, 332 B, 3 ms]
+  Pass  Status 401
+  Pass  error_code = SESSION_EXPIRED
+  Pass  Lỗi có dạng {error_code, message}
+  Pass  Không trả hashed_password
+
+Sub-folder [401 SESSION_EXPIRED] Refresh với cookie không hợp lệ
+
+  POST http://localhost:8000/auth/refresh-access-token [401 Unauthorized, 332 B, 3 ms]
+  Pass  Status 401
+  Pass  error_code = SESSION_EXPIRED
+  Pass  Lỗi có dạng {error_code, message}
+  Pass  Không trả hashed_password
+
+Sub-folder [401 UNAUTHORIZED] Logout thu hồi mọi phiên: access token cũ bị từ chối
+
+  GET http://localhost:8000/users/me [401 Unauthorized, 214 B, 7 ms]
+  Pass  Status 401
+  Pass  error_code = UNAUTHORIZED
+  Pass  Lỗi có dạng {error_code, message}
+  Pass  Không trả hashed_password
+
+Sub-folder [200] (chuẩn bị) Login lại Student2 sau khi thử đăng xuất
+
+  POST http://localhost:8000/auth/login [200 OK, 916 B, 260 ms]
+  Pass  Status 200
+  Pass  Không trả hashed_password
+
+Folder 02 Users & Accounts
+Sub-folder [201] Admin tạo giáo viên
+
+  POST http://localhost:8000/teachers [201 Created, 318 B, 272 ms]
+  Pass  Status 201
+  Pass  Không trả hashed_password
+  Pass  role_id = 2
+  Pass  user_id là UUID do server sinh
+  Pass  student_code, class_id = null; is_active = true
+  Pass  Không trả mật khẩu
+
+Sub-folder [201] role_id gửi từ client bị bỏ qua khi tạo giáo viên
+
+  POST http://localhost:8000/teachers [201 Created, 316 B, 249 ms]
+  Pass  Status 201
+  Pass  Không trả hashed_password
+  Pass  Vẫn là Teacher (role_id = 2), không thành Admin
+
+Sub-folder [200] (kiểm tra) GV mới đăng nhập bằng mật khẩu tạm = email, vẫn phải đổi mật khẩu
+
+  POST http://localhost:8000/auth/login [200 OK, 909 B, 262 ms]
+  Pass  Status 200
+  Pass  Không trả hashed_password
+  Pass  role_id = 2 (role_id client gửi bị bỏ qua)
+  Pass  must_change_password = true (client không ghi đè được)
+
+Sub-folder [409 CONFLICT] Tạo giáo viên trùng email
+
+  POST http://localhost:8000/teachers [409 Conflict, 199 B, 11 ms]
+  Pass  Status 409
+  Pass  error_code = CONFLICT
+  Pass  Lỗi có dạng {error_code, message}
+  Pass  Không trả hashed_password
+
+Sub-folder [422 INVALID_FORMAT] Tạo giáo viên email không có đuôi @st.utc2.edu.vn
+
+  POST http://localhost:8000/teachers [422 Unprocessable Entity, 227 B, 8 ms]
+  Pass  Status 422
+  Pass  error_code = INVALID_FORMAT
+  Pass  Lỗi có dạng {error_code, message}
+  Pass  Không trả hashed_password
+
+Sub-folder [422 INVALID_FORMAT] Tạo giáo viên email sai định dạng
+
+  POST http://localhost:8000/teachers [422 Unprocessable Entity, 221 B, 13 ms]
+  Pass  Status 422
+  Pass  error_code = INVALID_FORMAT
+  Pass  Lỗi có dạng {error_code, message}
+  Pass  Không trả hashed_password
+
+Sub-folder [403 FORBIDDEN] Teacher tạo giáo viên
+
+  POST http://localhost:8000/teachers [403 Forbidden, 228 B, 13 ms]
+  Pass  Status 403
+  Pass  error_code = FORBIDDEN
+  Pass  Lỗi có dạng {error_code, message}
+  Pass  Không trả hashed_password
+
+Sub-folder [403 FORBIDDEN] Student tạo giáo viên
+
+  POST http://localhost:8000/teachers [403 Forbidden, 228 B, 10 ms]
+  Pass  Status 403
+  Pass  error_code = FORBIDDEN
+  Pass  Lỗi có dạng {error_code, message}
+  Pass  Không trả hashed_password
+
+Sub-folder [201] Teacher tạo sinh viên
+
+  POST http://localhost:8000/students [201 Created, 331 B, 253 ms]
+  Pass  Status 201
+  Pass  Không trả hashed_password
+  Pass  role_id = 3
+  Pass  Đúng MSSV và lớp
+  Pass  user_id là UUID do server sinh (khác MSSV)
+  Pass  Không trả mật khẩu
+
+Sub-folder [404 NOT_FOUND] Tạo sinh viên vào lớp không tồn tại
+
+  POST http://localhost:8000/students [404 Not Found, 222 B, 16 ms]
+  Pass  Status 404
+  Pass  error_code = NOT_FOUND
+  Pass  Lỗi có dạng {error_code, message}
+  Pass  Không trả hashed_password
+
+Sub-folder [422 INVALID_FORMAT] Tạo sinh viên MSSV không đủ 10 chữ số
+
+  POST http://localhost:8000/students [422 Unprocessable Entity, 235 B, 10 ms]
+  Pass  Status 422
+  Pass  error_code = INVALID_FORMAT
+  Pass  Lỗi có dạng {error_code, message}
+  Pass  Không trả hashed_password
+
+Sub-folder [409 CONFLICT] Tạo sinh viên trùng email
+
+  POST http://localhost:8000/students [409 Conflict, 199 B, 10 ms]
+  Pass  Status 409
+  Pass  error_code = CONFLICT
+  Pass  Lỗi có dạng {error_code, message}
+  Pass  Không trả hashed_password
+
+Sub-folder [409 CONFLICT] Tạo sinh viên trùng MSSV
+
+  POST http://localhost:8000/students [409 Conflict, 209 B, 11 ms]
+  Pass  Status 409
+  Pass  error_code = CONFLICT
+  Pass  Lỗi có dạng {error_code, message}
+  Pass  Không trả hashed_password
+  Pass  Báo trùng MSSV
+
+Sub-folder [403 FORBIDDEN] Student tạo sinh viên
+
+  POST http://localhost:8000/students [403 Forbidden, 228 B, 7 ms]
+  Pass  Status 403
+  Pass  error_code = FORBIDDEN
+  Pass  Lỗi có dạng {error_code, message}
+  Pass  Không trả hashed_password
+
+Sub-folder [200] Admin xem danh sách tài khoản
+
+  GET http://localhost:8000/users?page_size=100 [200 OK, 9.69 KB, 18 ms]
+  Pass  Status 200
+  Pass  Không trả hashed_password
+  Pass  Có items và total
+
+Sub-folder [200] Admin lọc tài khoản theo role_id=2
+
+  GET http://localhost:8000/users?role_id=2&page_size=100 [200 OK, 4.18 KB, 20 ms]
+  Pass  Status 200
+  Pass  Không trả hashed_password
+  Pass  Có giáo viên trong kết quả
+  Pass  Chỉ có Teacher
+
+Sub-folder [200] Teacher chỉ thấy sinh viên học khoá của mình
+
+  GET http://localhost:8000/users?page_size=100 [200 OK, 1.33 KB, 14 ms]
+  Pass  Status 200
+  Pass  Không trả hashed_password
+  Pass  Chỉ có Student
+  Pass  Thấy SV học CS101 (6251071001)
+  Pass  Không thấy SV chỉ học lớp của GV khác (6551071001)
+  Pass  Không thấy SV chưa học lớp nào (6651071001)
+
+Sub-folder [200] Lọc theo class_id chỉ trả sinh viên của lớp đó
+
+  GET http://localhost:8000/users?class_id=CQ.62.CNTT&page_size=100 [200 OK, 3.35 KB, 11 ms]
+  Pass  Status 200
+  Pass  Không trả hashed_password
+  Pass  Có sinh viên trong kết quả
+  Pass  Đúng lớp
+
+Sub-folder [422 INVALID_FORMAT] Lọc role_id không hợp lệ
+
+  GET http://localhost:8000/users?role_id=99 [422 Unprocessable Entity, 212 B, 7 ms]
+  Pass  Status 422
+  Pass  error_code = INVALID_FORMAT
+  Pass  Lỗi có dạng {error_code, message}
+  Pass  Không trả hashed_password
+
+Sub-folder [403 FORBIDDEN] Student xem danh sách tài khoản
+
+  GET http://localhost:8000/users [403 Forbidden, 228 B, 8 ms]
+  Pass  Status 403
+  Pass  error_code = FORBIDDEN
+  Pass  Lỗi có dạng {error_code, message}
+  Pass  Không trả hashed_password
+
+Sub-folder [201] (chuẩn bị) GV01 thêm SV mới vào lớp CS101
+
+  POST http://localhost:8000/courses/CS101-2026A/enrollments [201 Created, 257 B, 21 ms]
+  Pass  Status 201
+  Pass  Không trả hashed_password
+
+Sub-folder [200] (chuẩn bị) Login SV mới bằng mật khẩu tạm = MSSV
+
+  POST http://localhost:8000/auth/login [200 OK, 916 B, 263 ms]
+  Pass  Status 200
+  Pass  Không trả hashed_password
+  Pass  must_change_password = true
+  Pass  user.student_code = MSSV
+
+Sub-folder [403 NOT_ALLOWED_TO_RESET] GV02 reset SV đang học khoá của GV01
+
+  POST http://localhost:8000/users/70681556-b3c4-425f-b86b-9d8adb15c690/reset-password [403 Forbidden, 255 B, 14 ms]
+  Pass  Status 403
+  Pass  error_code = NOT_ALLOWED_TO_RESET
+  Pass  Lỗi có dạng {error_code, message}
+  Pass  Không trả hashed_password
+  Pass  Không trả mật khẩu tạm
+
+Sub-folder [200] Teacher reset SV đang học khoá mình tạo
+
+  POST http://localhost:8000/users/70681556-b3c4-425f-b86b-9d8adb15c690/reset-password [200 OK, 209 B, 253 ms]
+  Pass  Status 200
+  Pass  Không trả hashed_password
+  Pass  Mật khẩu tạm của SV = MSSV
+  Pass  user_id = UUID của SV
+
+Sub-folder [401 UNAUTHORIZED] Token cũ của SV bị thu hồi sau khi reset
+
+  GET http://localhost:8000/users/me [401 Unauthorized, 214 B, 7 ms]
+  Pass  Status 401
+  Pass  error_code = UNAUTHORIZED
+  Pass  Lỗi có dạng {error_code, message}
+  Pass  Không trả hashed_password
+
+Sub-folder [401 SESSION_REVOKED] Refresh token cũ của SV bị thu hồi sau khi reset
+
+  POST http://localhost:8000/auth/refresh-access-token [401 Unauthorized, 338 B, 10 ms]
+  Pass  Status 401
+  Pass  error_code = SESSION_REVOKED
+  Pass  Lỗi có dạng {error_code, message}
+  Pass  Không trả hashed_password
+
+Sub-folder [200] Admin reset giáo viên: mật khẩu tạm = email
+
+  POST http://localhost:8000/users/cc909080-faad-49d7-84b1-c0d4b146d5d6/reset-password [200 OK, 227 B, 287 ms]
+  Pass  Status 200
+  Pass  Không trả hashed_password
+  Pass  Mật khẩu tạm = email giáo viên
+
+Sub-folder [403 NOT_ALLOWED_TO_RESET] Teacher reset giáo viên khác
+
+  POST http://localhost:8000/users/cc909080-faad-49d7-84b1-c0d4b146d5d6/reset-password [403 Forbidden, 255 B, 9 ms]
+  Pass  Status 403
+  Pass  error_code = NOT_ALLOWED_TO_RESET
+  Pass  Lỗi có dạng {error_code, message}
+  Pass  Không trả hashed_password
+
+Sub-folder [403 NOT_ALLOWED_TO_RESET] Teacher reset Admin
+
+  POST http://localhost:8000/users/03b11b2f-f1f3-4f98-976c-af8cfbaa0aa3/reset-password [403 Forbidden, 255 B, 11 ms]
+  Pass  Status 403
+  Pass  error_code = NOT_ALLOWED_TO_RESET
+  Pass  Lỗi có dạng {error_code, message}
+  Pass  Không trả hashed_password
+
+Sub-folder [403 NOT_ALLOWED_TO_RESET] Teacher reset SV không học khoá nào của mình
+
+  POST http://localhost:8000/users/9c7fba84-a035-4bb7-b6cb-cc7987117ca4/reset-password [403 Forbidden, 255 B, 11 ms]
+  Pass  Status 403
+  Pass  error_code = NOT_ALLOWED_TO_RESET
+  Pass  Lỗi có dạng {error_code, message}
+  Pass  Không trả hashed_password
+
+Sub-folder [403 NOT_ALLOWED_TO_RESET] Student tự reset chính mình
+
+  POST http://localhost:8000/users/9c7fba84-a035-4bb7-b6cb-cc7987117ca4/reset-password [403 Forbidden, 255 B, 7 ms]
+  Pass  Status 403
+  Pass  error_code = NOT_ALLOWED_TO_RESET
+  Pass  Lỗi có dạng {error_code, message}
+  Pass  Không trả hashed_password
+
+Sub-folder [404 USER_NOT_FOUND] Reset tài khoản không tồn tại
+
+  POST http://localhost:8000/users/KHONGTONTAIMXY7EQ7Z/reset-password [404 Not Found, 207 B, 7 ms]
+  Pass  Status 404
+  Pass  error_code = USER_NOT_FOUND
+  Pass  Lỗi có dạng {error_code, message}
+  Pass  Không trả hashed_password
+
+Sub-folder [404 USER_NOT_FOUND] Reset UUID hợp lệ nhưng không tồn tại
+
+  POST http://localhost:8000/users/00000000-0000-4000-8000-000000000000/reset-password [404 Not Found, 207 B, 9 ms]
+  Pass  Status 404
+  Pass  error_code = USER_NOT_FOUND
+  Pass  Lỗi có dạng {error_code, message}
+  Pass  Không trả hashed_password
+
+Sub-folder [200] (chuẩn bị) Login SV mới bằng mật khẩu tạm sau reset
+
+  POST http://localhost:8000/auth/login [200 OK, 916 B, 249 ms]
+  Pass  Status 200
+  Pass  Không trả hashed_password
+  Pass  Sau reset: must_change_password = true
+
+Sub-folder [422 PASSWORD_MISMATCH] Đổi mật khẩu: xác nhận không khớp
+
+  POST http://localhost:8000/auth/change-password [422 Unprocessable Entity, 254 B, 7 ms]
+  Pass  Status 422
+  Pass  error_code = PASSWORD_MISMATCH
+  Pass  Lỗi có dạng {error_code, message}
+  Pass  Không trả hashed_password
+
+Sub-folder [422 WEAK_PASSWORD] Đổi mật khẩu: mật khẩu mới dưới 8 ký tự
+
+  POST http://localhost:8000/auth/change-password [422 Unprocessable Entity, 237 B, 7 ms]
+  Pass  Status 422
+  Pass  error_code = WEAK_PASSWORD
+  Pass  Lỗi có dạng {error_code, message}
+  Pass  Không trả hashed_password
+
+Sub-folder [401 WRONG_PASSWORD] Đổi mật khẩu: mật khẩu hiện tại sai
+
+  POST http://localhost:8000/auth/change-password [401 Unauthorized, 218 B, 234 ms]
+  Pass  Status 401
+  Pass  error_code = WRONG_PASSWORD
+  Pass  Lỗi có dạng {error_code, message}
+  Pass  Không trả hashed_password
+
+Sub-folder [422 WEAK_PASSWORD] Đổi mật khẩu: mật khẩu mới chứa MSSV
+
+  POST http://localhost:8000/auth/change-password [422 Unprocessable Entity, 256 B, 238 ms]
+  Pass  Status 422
+  Pass  error_code = WEAK_PASSWORD
+  Pass  Lỗi có dạng {error_code, message}
+  Pass  Không trả hashed_password
+
+Sub-folder [200] Đổi mật khẩu thành công, cấp token mới
+
+  POST http://localhost:8000/auth/change-password [200 OK, 919 B, 486 ms]
+  Pass  Status 200
+  Pass  Không trả hashed_password
+  Pass  must_change_password = false
+
+Sub-folder [401 UNAUTHORIZED] Token trước khi đổi mật khẩu bị thu hồi
+
+  GET http://localhost:8000/users/me [401 Unauthorized, 214 B, 7 ms]
+  Pass  Status 401
+  Pass  error_code = UNAUTHORIZED
+  Pass  Lỗi có dạng {error_code, message}
+  Pass  Không trả hashed_password
+
+Sub-folder [200] Token mới sau khi đổi mật khẩu dùng được
+
+  GET http://localhost:8000/users/me [200 OK, 326 B, 7 ms]
+  Pass  Status 200
+  Pass  Không trả hashed_password
+
+Sub-folder [400 SAME_PASSWORD] Đổi mật khẩu: mật khẩu mới trùng mật khẩu hiện tại
+
+  POST http://localhost:8000/auth/change-password [400 Bad Request, 235 B, 239 ms]
+  Pass  Status 400
+  Pass  error_code = SAME_PASSWORD
+  Pass  Lỗi có dạng {error_code, message}
+  Pass  Không trả hashed_password
+
+Sub-folder [200] Login bằng mật khẩu mới
+
+  POST http://localhost:8000/auth/login [200 OK, 919 B, 264 ms]
+  Pass  Status 200
+  Pass  Không trả hashed_password
+  Pass  must_change_password = false
+
+Sub-folder [201] Import Excel: SV hợp lệ được tạo hoặc bỏ qua nếu đã có
+
+  POST http://localhost:8000/students/import [201 Created, 708 B, 21 ms]
+  Pass  Status 201
+  Pass  Không trả hashed_password
+  Pass  Cả 2 MSSV hợp lệ được xử lý (tạo mới hoặc bỏ qua)
+  Pass  created (chỉ có ở lần chạy đầu): mật khẩu tạm = MSSV, email = MSSV@st.utc2.edu.vn, user_id là UUID
+  Pass  Mỗi MSSV hợp lệ nằm đúng 1 trong created/skipped
+  Pass  skipped không trả mật khẩu
+  Pass  Dòng thiếu MSSV nằm trong errors
+  Pass  Dòng MSSV có chữ nằm trong errors
+
+Sub-folder [422 INVALID_EXCEL_FORMAT] Import file giả đuôi .xlsx
+
+  POST http://localhost:8000/students/import [422 Unprocessable Entity, 226 B, 7 ms]
+  Pass  Status 422
+  Pass  error_code = INVALID_EXCEL_FORMAT
+  Pass  Lỗi có dạng {error_code, message}
+  Pass  Không trả hashed_password
+
+Sub-folder [403 FORBIDDEN] Student import Excel
+
+  POST http://localhost:8000/students/import [403 Forbidden, 228 B, 11 ms]
+  Pass  Status 403
+  Pass  error_code = FORBIDDEN
+  Pass  Lỗi có dạng {error_code, message}
+  Pass  Không trả hashed_password
+
+Sub-folder [204] (dọn dẹp) GV01 xoá SV mới khỏi lớp CS101
+
+  DELETE http://localhost:8000/courses/CS101-2026A/enrollments/70681556-b3c4-425f-b86b-9d8adb15c690 [204 No Content, 113 B, 16 ms]
+  Pass  Status 204
+  Pass  Không trả hashed_password
+
+Folder 03 Classes
+Sub-folder [201] Admin tạo lớp, server tự ghép class_id
+
+  POST http://localhost:8000/classes [201 Created, 237 B, 20 ms]
+  Pass  Status 201
+  Pass  Không trả hashed_password
+  Pass  class_id = CQ.99.PM<run> (bỏ qua class_id client gửi)
+  Pass  student_count = 0
+
+Sub-folder [201] Teacher tạo lớp, course_number "098" hiểu là 98
+
+  POST http://localhost:8000/classes [201 Created, 237 B, 14 ms]
+  Pass  Status 201
+  Pass  Không trả hashed_password
+  Pass  Trim và ghép thành CQ.98.PT<run>
+
+Sub-folder [409 CONFLICT] Tạo lớp đã tồn tại
+
+  POST http://localhost:8000/classes [409 Conflict, 208 B, 10 ms]
+  Pass  Status 409
+  Pass  error_code = CONFLICT
+  Pass  Lỗi có dạng {error_code, message}
+  Pass  Không trả hashed_password
+
+Sub-folder [422 EMPTY_FIELD] Hệ đào tạo chỉ có khoảng trắng
+
+  POST http://localhost:8000/classes [422 Unprocessable Entity, 224 B, 7 ms]
+  Pass  Status 422
+  Pass  error_code = EMPTY_FIELD
+  Pass  Lỗi có dạng {error_code, message}
+  Pass  Không trả hashed_password
+
+Sub-folder [422 EMPTY_FIELD] Ngành rỗng
+
+  POST http://localhost:8000/classes [422 Unprocessable Entity, 214 B, 10 ms]
+  Pass  Status 422
+  Pass  error_code = EMPTY_FIELD
+  Pass  Lỗi có dạng {error_code, message}
+  Pass  Không trả hashed_password
+
+Sub-folder [422 INVALID_FORMAT] Hệ đào tạo có số (CQ1)
+
+  POST http://localhost:8000/classes [422 Unprocessable Entity, 249 B, 9 ms]
+  Pass  Status 422
+  Pass  error_code = INVALID_FORMAT
+  Pass  Lỗi có dạng {error_code, message}
+  Pass  Không trả hashed_password
+
+Sub-folder [422 INVALID_FORMAT] Ngành có ký tự / (CNTT/1)
+
+  POST http://localhost:8000/classes [422 Unprocessable Entity, 343 B, 11 ms]
+  Pass  Status 422
+  Pass  error_code = INVALID_FORMAT
+  Pass  Lỗi có dạng {error_code, message}
+  Pass  Không trả hashed_password
+
+Sub-folder [422 INVALID_FORMAT] Ngành có dấu chấm liền nhau
+
+  POST http://localhost:8000/classes [422 Unprocessable Entity, 343 B, 9 ms]
+  Pass  Status 422
+  Pass  error_code = INVALID_FORMAT
+  Pass  Lỗi có dạng {error_code, message}
+  Pass  Không trả hashed_password
+
+Sub-folder [422 INVALID_FORMAT] Ngành không phải chuỗi
+
+  POST http://localhost:8000/classes [422 Unprocessable Entity, 212 B, 11 ms]
+  Pass  Status 422
+  Pass  error_code = INVALID_FORMAT
+  Pass  Lỗi có dạng {error_code, message}
+  Pass  Không trả hashed_password
+
+Sub-folder [422 INVALID_FORMAT] Khoá bằng 0
+
+  POST http://localhost:8000/classes [422 Unprocessable Entity, 224 B, 7 ms]
+  Pass  Status 422
+  Pass  error_code = INVALID_FORMAT
+  Pass  Lỗi có dạng {error_code, message}
+  Pass  Không trả hashed_password
+
+Sub-folder [422 INVALID_FORMAT] Khoá là boolean
+
+  POST http://localhost:8000/classes [422 Unprocessable Entity, 224 B, 6 ms]
+  Pass  Status 422
+  Pass  error_code = INVALID_FORMAT
+  Pass  Lỗi có dạng {error_code, message}
+  Pass  Không trả hashed_password
+
+Sub-folder [422 INVALID_FORMAT] class_id ghép ra dài quá 50 ký tự
+
+  POST http://localhost:8000/classes [422 Unprocessable Entity, 234 B, 11 ms]
+  Pass  Status 422
+  Pass  error_code = INVALID_FORMAT
+  Pass  Lỗi có dạng {error_code, message}
+  Pass  Không trả hashed_password
+
+Sub-folder [422 VALIDATION_ERROR] Thiếu course_number
+
+  POST http://localhost:8000/classes [422 Unprocessable Entity, 203 B, 7 ms]
+  Pass  Status 422
+  Pass  error_code = VALIDATION_ERROR
+  Pass  Lỗi có dạng {error_code, message}
+  Pass  Không trả hashed_password
+
+Sub-folder [403 FORBIDDEN] Student tạo lớp
+
+  POST http://localhost:8000/classes [403 Forbidden, 228 B, 10 ms]
+  Pass  Status 403
+  Pass  error_code = FORBIDDEN
+  Pass  Lỗi có dạng {error_code, message}
+  Pass  Không trả hashed_password
+
+Sub-folder [200] Admin xem danh sách lớp, sắp xếp theo class_id
+
+  GET http://localhost:8000/classes [200 OK, 1019 B, 10 ms]
+  Pass  Status 200
+  Pass  Không trả hashed_password
+  Pass  Có lớp vừa tạo
+  Pass  Sắp xếp tăng dần
+
+Sub-folder [200] Teacher xem toàn bộ danh sách lớp
+
+  GET http://localhost:8000/classes [200 OK, 1019 B, 10 ms]
+  Pass  Status 200
+  Pass  Không trả hashed_password
+  Pass  Thấy cả lớp không có SV của mình
+
+Sub-folder [403 FORBIDDEN] Student xem danh sách lớp
+
+  GET http://localhost:8000/classes [403 Forbidden, 228 B, 7 ms]
+  Pass  Status 403
+  Pass  error_code = FORBIDDEN
+  Pass  Lỗi có dạng {error_code, message}
+  Pass  Không trả hashed_password
+
+Sub-folder [200] Xem chi tiết lớp
+
+  GET http://localhost:8000/classes/CQ.62.CNTT [200 OK, 220 B, 9 ms]
+  Pass  Status 200
+  Pass  Không trả hashed_password
+  Pass  student_count > 0
+
+Sub-folder [404 NOT_FOUND] Xem lớp không tồn tại
+
+  GET http://localhost:8000/classes/CQ.1.KHONGCO [404 Not Found, 208 B, 11 ms]
+  Pass  Status 404
+  Pass  error_code = NOT_FOUND
+  Pass  Lỗi có dạng {error_code, message}
+  Pass  Không trả hashed_password
+
+Sub-folder [403 FORBIDDEN] Student xem chi tiết lớp
+
+  GET http://localhost:8000/classes/CQ.62.CNTT [403 Forbidden, 228 B, 7 ms]
+  Pass  Status 403
+  Pass  error_code = FORBIDDEN
+  Pass  Lỗi có dạng {error_code, message}
+  Pass  Không trả hashed_password
+
+Sub-folder [403 FORBIDDEN] Teacher xoá lớp
+
+  DELETE http://localhost:8000/classes/CQ.98.PTMXY7EQ7Z [403 Forbidden, 228 B, 7 ms]
+  Pass  Status 403
+  Pass  error_code = FORBIDDEN
+  Pass  Lỗi có dạng {error_code, message}
+  Pass  Không trả hashed_password
+
+Sub-folder [409 CONFLICT] Xoá lớp còn sinh viên
+
+  DELETE http://localhost:8000/classes/CQ.62.CNTT [409 Conflict, 228 B, 14 ms]
+  Pass  Status 409
+  Pass  error_code = CONFLICT
+  Pass  Lỗi có dạng {error_code, message}
+  Pass  Không trả hashed_password
+
+Sub-folder [204] Admin xoá lớp trống CQ.99
+
+  DELETE http://localhost:8000/classes/CQ.99.PMMXY7EQ7Z [204 No Content, 113 B, 15 ms]
+  Pass  Status 204
+  Pass  Không trả hashed_password
+
+Sub-folder [204] Admin xoá lớp trống CQ.98
+
+  DELETE http://localhost:8000/classes/CQ.98.PTMXY7EQ7Z [204 No Content, 113 B, 12 ms]
+  Pass  Status 204
+  Pass  Không trả hashed_password
+
+Sub-folder [404 NOT_FOUND] Xoá lớp đã xoá
+
+  DELETE http://localhost:8000/classes/CQ.99.PMMXY7EQ7Z [404 Not Found, 212 B, 8 ms]
+  Pass  Status 404
+  Pass  error_code = NOT_FOUND
+  Pass  Lỗi có dạng {error_code, message}
+  Pass  Không trả hashed_password
+
+Folder 04 Courses & Enrollments
+Sub-folder [201] Teacher tạo lớp học, created_by lấy từ token
+
+  POST http://localhost:8000/courses [201 Created, 444 B, 13 ms]
+  Pass  Status 201
+  Pass  Không trả hashed_password
+  Pass  created_by = GV01, bỏ qua giá trị client gửi
+  Pass  total_number_student = 0
+  Pass  Trả giờ Việt Nam +07:00
+
+Sub-folder [409 CONFLICT] Tạo lớp học trùng course_id
+
+  POST http://localhost:8000/courses [409 Conflict, 201 B, 9 ms]
+  Pass  Status 409
+  Pass  error_code = CONFLICT
+  Pass  Lỗi có dạng {error_code, message}
+  Pass  Không trả hashed_password
+
+Sub-folder [422 EMPTY_FIELD] course_name chỉ có khoảng trắng
+
+  POST http://localhost:8000/courses [422 Unprocessable Entity, 225 B, 9 ms]
+  Pass  Status 422
+  Pass  error_code = EMPTY_FIELD
+  Pass  Lỗi có dạng {error_code, message}
+  Pass  Không trả hashed_password
+
+Sub-folder [422 VALIDATION_ERROR] course_id rỗng
+
+  POST http://localhost:8000/courses [422 Unprocessable Entity, 228 B, 10 ms]
+  Pass  Status 422
+  Pass  error_code = VALIDATION_ERROR
+  Pass  Lỗi có dạng {error_code, message}
+  Pass  Không trả hashed_password
+
+Sub-folder [422 VALIDATION_ERROR] course_id dài quá 50 ký tự
+
+  POST http://localhost:8000/courses [422 Unprocessable Entity, 229 B, 11 ms]
+  Pass  Status 422
+  Pass  error_code = VALIDATION_ERROR
+  Pass  Lỗi có dạng {error_code, message}
+  Pass  Không trả hashed_password
+
+Sub-folder [422 INVALID_FORMAT] start_date không trước end_date
+
+  POST http://localhost:8000/courses [422 Unprocessable Entity, 222 B, 9 ms]
+  Pass  Status 422
+  Pass  error_code = INVALID_FORMAT
+  Pass  Lỗi có dạng {error_code, message}
+  Pass  Không trả hashed_password
+
+Sub-folder [403 FORBIDDEN] Student tạo lớp học
+
+  POST http://localhost:8000/courses [403 Forbidden, 228 B, 10 ms]
+  Pass  Status 403
+  Pass  error_code = FORBIDDEN
+  Pass  Lỗi có dạng {error_code, message}
+  Pass  Không trả hashed_password
+
+Sub-folder [200] Admin thấy toàn bộ lớp học
+
+  GET http://localhost:8000/courses [200 OK, 84.02 KB, 305 ms]
+  Pass  Status 200
+  Pass  Không trả hashed_password
+  Pass  Có lớp của nhiều giáo viên
+
+Sub-folder [200] Teacher chỉ thấy lớp mình tạo
+
+  GET http://localhost:8000/courses [200 OK, 62.96 KB, 236 ms]
+  Pass  Status 200
+  Pass  Không trả hashed_password
+  Pass  Mọi lớp có created_by = GV01
+
+Sub-folder [200] Student chỉ thấy lớp mình được thêm vào
+
+  GET http://localhost:8000/courses [200 OK, 19.96 KB, 36 ms]
+  Pass  Status 200
+  Pass  Không trả hashed_password
+  Pass  Đúng 3 lớp CS101, CS102, CS301
+
+Sub-folder [200] Student chưa học lớp nào nhận mảng rỗng
+
+  GET http://localhost:8000/courses [200 OK, 126 B, 9 ms]
+  Pass  Status 200
+  Pass  Không trả hashed_password
+  Pass  []
+
+Sub-folder [200] Teacher xem chi tiết lớp mình tạo
+
+  GET http://localhost:8000/courses/PM-MXY7EQ7Z [200 OK, 439 B, 14 ms]
+  Pass  Status 200
+  Pass  Không trả hashed_password
+
+Sub-folder [403 FORBIDDEN] Teacher xem lớp của giáo viên khác
+
+  GET http://localhost:8000/courses/PM-MXY7EQ7Z [403 Forbidden, 216 B, 7 ms]
+  Pass  Status 403
+  Pass  error_code = FORBIDDEN
+  Pass  Lỗi có dạng {error_code, message}
+  Pass  Không trả hashed_password
+
+Sub-folder [200] Student xem lớp mình đang học
+
+  GET http://localhost:8000/courses/CS101-2026A [200 OK, 18.15 KB, 26 ms]
+  Pass  Status 200
+  Pass  Không trả hashed_password
+
+Sub-folder [403 FORBIDDEN] Student xem lớp chưa được thêm vào
+
+  GET http://localhost:8000/courses/CS201-2026A [403 Forbidden, 216 B, 13 ms]
+  Pass  Status 403
+  Pass  error_code = FORBIDDEN
+  Pass  Lỗi có dạng {error_code, message}
+  Pass  Không trả hashed_password
+
+Sub-folder [404 NOT_FOUND] Xem lớp học không tồn tại
+
+  GET http://localhost:8000/courses/KHONGCO-MXY7EQ7Z [404 Not Found, 201 B, 9 ms]
+  Pass  Status 404
+  Pass  error_code = NOT_FOUND
+  Pass  Lỗi có dạng {error_code, message}
+  Pass  Không trả hashed_password
+
+Sub-folder [200] Chủ lớp cập nhật tên lớp
+
+  PATCH http://localhost:8000/courses/PM-MXY7EQ7Z [200 OK, 452 B, 28 ms]
+  Pass  Status 200
+  Pass  Không trả hashed_password
+  Pass  Tên mới
+
+Sub-folder [200] PATCH body rỗng không đổi gì
+
+  PATCH http://localhost:8000/courses/PM-MXY7EQ7Z [200 OK, 452 B, 10 ms]
+  Pass  Status 200
+  Pass  Không trả hashed_password
+  Pass  Giữ tên cũ
+
+Sub-folder [200] PATCH gửi null bị bỏ qua
+
+  PATCH http://localhost:8000/courses/PM-MXY7EQ7Z [200 OK, 452 B, 11 ms]
+  Pass  Status 200
+  Pass  Không trả hashed_password
+  Pass  Giữ tên cũ
+
+Sub-folder [200] PATCH không sửa được created_by
+
+  PATCH http://localhost:8000/courses/PM-MXY7EQ7Z [200 OK, 452 B, 8 ms]
+  Pass  Status 200
+  Pass  Không trả hashed_password
+  Pass  created_by vẫn là GV01
+
+Sub-folder [422 EMPTY_FIELD] PATCH term rỗng
+
+  PATCH http://localhost:8000/courses/PM-MXY7EQ7Z [422 Unprocessable Entity, 218 B, 10 ms]
+  Pass  Status 422
+  Pass  error_code = EMPTY_FIELD
+  Pass  Lỗi có dạng {error_code, message}
+  Pass  Không trả hashed_password
+
+Sub-folder [422 INVALID_FORMAT] PATCH end_date trước start_date đang lưu
+
+  PATCH http://localhost:8000/courses/PM-MXY7EQ7Z [422 Unprocessable Entity, 222 B, 9 ms]
+  Pass  Status 422
+  Pass  error_code = INVALID_FORMAT
+  Pass  Lỗi có dạng {error_code, message}
+  Pass  Không trả hashed_password
+
+Sub-folder [403 FORBIDDEN] Teacher khác cập nhật lớp
+
+  PATCH http://localhost:8000/courses/PM-MXY7EQ7Z [403 Forbidden, 228 B, 8 ms]
+  Pass  Status 403
+  Pass  error_code = FORBIDDEN
+  Pass  Lỗi có dạng {error_code, message}
+  Pass  Không trả hashed_password
+
+Sub-folder [403 FORBIDDEN] Student cập nhật lớp
+
+  PATCH http://localhost:8000/courses/PM-MXY7EQ7Z [403 Forbidden, 228 B, 11 ms]
+  Pass  Status 403
+  Pass  error_code = FORBIDDEN
+  Pass  Lỗi có dạng {error_code, message}
+  Pass  Không trả hashed_password
+
+Sub-folder [404 NOT_FOUND] Cập nhật lớp không tồn tại
+
+  PATCH http://localhost:8000/courses/KHONGCO-MXY7EQ7Z [404 Not Found, 201 B, 13 ms]
+  Pass  Status 404
+  Pass  error_code = NOT_FOUND
+  Pass  Lỗi có dạng {error_code, message}
+  Pass  Không trả hashed_password
+
+Sub-folder [403 FORBIDDEN] Admin cập nhật lớp (Admin chỉ xem)
+
+  PATCH http://localhost:8000/courses/PM-MXY7EQ7Z [403 Forbidden, 228 B, 12 ms]
+  Pass  Status 403
+  Pass  error_code = FORBIDDEN
+  Pass  Lỗi có dạng {error_code, message}
+  Pass  Không trả hashed_password
+
+Sub-folder [201] Chủ lớp thêm sinh viên vào lớp
+
+  POST http://localhost:8000/courses/PM-MXY7EQ7Z/enrollments [201 Created, 257 B, 33 ms]
+  Pass  Status 201
+  Pass  Không trả hashed_password
+  Pass  Đúng SV
+
+Sub-folder [200] total_number_student tăng lên 1
+
+  GET http://localhost:8000/courses/PM-MXY7EQ7Z [200 OK, 648 B, 13 ms]
+  Pass  Status 200
+  Pass  Không trả hashed_password
+  Pass  total_number_student = 1
+
+Sub-folder [409 CONFLICT] Thêm sinh viên đã có trong lớp
+
+  POST http://localhost:8000/courses/PM-MXY7EQ7Z/enrollments [409 Conflict, 206 B, 13 ms]
+  Pass  Status 409
+  Pass  error_code = CONFLICT
+  Pass  Lỗi có dạng {error_code, message}
+  Pass  Không trả hashed_password
+
+Sub-folder [404 NOT_FOUND] Thêm sinh viên không tồn tại
+
+  POST http://localhost:8000/courses/PM-MXY7EQ7Z/enrollments [404 Not Found, 200 B, 11 ms]
+  Pass  Status 404
+  Pass  error_code = NOT_FOUND
+  Pass  Lỗi có dạng {error_code, message}
+  Pass  Không trả hashed_password
+
+Sub-folder [404 NOT_FOUND] Thêm tài khoản giáo viên như sinh viên
+
+  POST http://localhost:8000/courses/PM-MXY7EQ7Z/enrollments [404 Not Found, 200 B, 12 ms]
+  Pass  Status 404
+  Pass  error_code = NOT_FOUND
+  Pass  Lỗi có dạng {error_code, message}
+  Pass  Không trả hashed_password
+
+Sub-folder [403 FORBIDDEN] Teacher khác thêm SV vào lớp
+
+  POST http://localhost:8000/courses/PM-MXY7EQ7Z/enrollments [403 Forbidden, 228 B, 12 ms]
+  Pass  Status 403
+  Pass  error_code = FORBIDDEN
+  Pass  Lỗi có dạng {error_code, message}
+  Pass  Không trả hashed_password
+
+Sub-folder [403 FORBIDDEN] Student thêm SV vào lớp
+
+  POST http://localhost:8000/courses/PM-MXY7EQ7Z/enrollments [403 Forbidden, 228 B, 9 ms]
+  Pass  Status 403
+  Pass  error_code = FORBIDDEN
+  Pass  Lỗi có dạng {error_code, message}
+  Pass  Không trả hashed_password
+
+Sub-folder [404 NOT_FOUND] Thêm SV vào lớp không tồn tại
+
+  POST http://localhost:8000/courses/KHONGCO-MXY7EQ7Z/enrollments [404 Not Found, 201 B, 13 ms]
+  Pass  Status 404
+  Pass  error_code = NOT_FOUND
+  Pass  Lỗi có dạng {error_code, message}
+  Pass  Không trả hashed_password
+
+Sub-folder [403 FORBIDDEN] Admin thêm SV vào lớp (Admin chỉ xem)
+
+  POST http://localhost:8000/courses/PM-MXY7EQ7Z/enrollments [403 Forbidden, 228 B, 7 ms]
+  Pass  Status 403
+  Pass  error_code = FORBIDDEN
+  Pass  Lỗi có dạng {error_code, message}
+  Pass  Không trả hashed_password
+
+Sub-folder [200] Chủ lớp xem danh sách SV trong lớp
+
+  GET http://localhost:8000/courses/PM-MXY7EQ7Z/enrollments [200 OK, 335 B, 14 ms]
+  Pass  Status 200
+  Pass  Không trả hashed_password
+  Pass  Có SV vừa thêm
+
+Sub-folder [200] Student xem danh sách lớp mình học
+
+  GET http://localhost:8000/courses/CS101-2026A/enrollments [200 OK, 925 B, 13 ms]
+  Pass  Status 200
+  Pass  Không trả hashed_password
+
+Sub-folder [403 FORBIDDEN] Student xem danh sách lớp không học
+
+  GET http://localhost:8000/courses/CS201-2026A/enrollments [403 Forbidden, 216 B, 14 ms]
+  Pass  Status 403
+  Pass  error_code = FORBIDDEN
+  Pass  Lỗi có dạng {error_code, message}
+  Pass  Không trả hashed_password
+
+Sub-folder [403 FORBIDDEN] Teacher khác xem danh sách SV
+
+  GET http://localhost:8000/courses/PM-MXY7EQ7Z/enrollments [403 Forbidden, 216 B, 11 ms]
+  Pass  Status 403
+  Pass  error_code = FORBIDDEN
+  Pass  Lỗi có dạng {error_code, message}
+  Pass  Không trả hashed_password
+
+Sub-folder [403 FORBIDDEN] Teacher khác xoá SV khỏi lớp
+
+  DELETE http://localhost:8000/courses/PM-MXY7EQ7Z/enrollments/eb4a8d50-17f7-4c09-a8f1-eaa755e87f5e [403 Forbidden, 228 B, 9 ms]
+  Pass  Status 403
+  Pass  error_code = FORBIDDEN
+  Pass  Lỗi có dạng {error_code, message}
+  Pass  Không trả hashed_password
+
+Sub-folder [404 NOT_FOUND] Xoá SV không thuộc lớp
+
+  DELETE http://localhost:8000/courses/PM-MXY7EQ7Z/enrollments/9c7fba84-a035-4bb7-b6cb-cc7987117ca4 [404 Not Found, 213 B, 13 ms]
+  Pass  Status 404
+  Pass  error_code = NOT_FOUND
+  Pass  Lỗi có dạng {error_code, message}
+  Pass  Không trả hashed_password
+
+Sub-folder [204] Chủ lớp xoá SV khỏi lớp
+
+  DELETE http://localhost:8000/courses/PM-MXY7EQ7Z/enrollments/eb4a8d50-17f7-4c09-a8f1-eaa755e87f5e [204 No Content, 113 B, 14 ms]
+  Pass  Status 204
+  Pass  Không trả hashed_password
+
+Sub-folder [200] total_number_student giảm về 0
+
+  GET http://localhost:8000/courses/PM-MXY7EQ7Z [200 OK, 452 B, 14 ms]
+  Pass  Status 200
+  Pass  Không trả hashed_password
+  Pass  total_number_student = 0
+
+Folder 05 Lessons
+Sub-folder [201] Chủ lớp tạo buổi học A
+
+  POST http://localhost:8000/courses/PM-MXY7EQ7Z/lessons [201 Created, 635 B, 34 ms]
+  Pass  Status 201
+  Pass  Không trả hashed_password
+
+Sub-folder [201] Tạo buổi học B kèm bài của lớp khác (sao chép)
+
+  POST http://localhost:8000/courses/PM-MXY7EQ7Z/lessons [201 Created, 1016 B, 42 ms]
+  Pass  Status 201
+  Pass  Không trả hashed_password
+  Pass  Buổi B có 1 bài là bản sao (id khác bài gốc)
+
+Sub-folder [422] Tên buổi học chỉ có khoảng trắng
+
+  POST http://localhost:8000/courses/PM-MXY7EQ7Z/lessons [422 Unprocessable Entity, 225 B, 12 ms]
+  Pass  Status 422
+  Pass  Lỗi có dạng {error_code, message}
+  Pass  Không trả hashed_password
+
+Sub-folder [422] start_date sau end_date
+
+  POST http://localhost:8000/courses/PM-MXY7EQ7Z/lessons [422 Unprocessable Entity, 236 B, 8 ms]
+  Pass  Status 422
+  Pass  Lỗi có dạng {error_code, message}
+  Pass  Không trả hashed_password
+
+Sub-folder [404] Tạo buổi kèm bài không tồn tại
+
+  POST http://localhost:8000/courses/PM-MXY7EQ7Z/lessons [404 Not Found, 221 B, 14 ms]
+  Pass  Status 404
+  Pass  Lỗi có dạng {error_code, message}
+  Pass  Không trả hashed_password
+
+Sub-folder [403 FORBIDDEN] Teacher khác tạo buổi học
+
+  POST http://localhost:8000/courses/PM-MXY7EQ7Z/lessons [403 Forbidden, 214 B, 8 ms]
+  Pass  Status 403
+  Pass  error_code = FORBIDDEN
+  Pass  Lỗi có dạng {error_code, message}
+  Pass  Không trả hashed_password
+
+Sub-folder [403 FORBIDDEN] Student tạo buổi học
+
+  POST http://localhost:8000/courses/PM-MXY7EQ7Z/lessons [403 Forbidden, 228 B, 7 ms]
+  Pass  Status 403
+  Pass  error_code = FORBIDDEN
+  Pass  Lỗi có dạng {error_code, message}
+  Pass  Không trả hashed_password
+
+Sub-folder [404 NOT_FOUND] Tạo buổi trong lớp không tồn tại
+
+  POST http://localhost:8000/courses/KHONGCO-MXY7EQ7Z/lessons [404 Not Found, 201 B, 8 ms]
+  Pass  Status 404
+  Pass  error_code = NOT_FOUND
+  Pass  Lỗi có dạng {error_code, message}
+  Pass  Không trả hashed_password
+
+Sub-folder [403 FORBIDDEN] Admin tạo buổi học (Admin chỉ xem)
+
+  POST http://localhost:8000/courses/PM-MXY7EQ7Z/lessons [403 Forbidden, 228 B, 6 ms]
+  Pass  Status 403
+  Pass  error_code = FORBIDDEN
+  Pass  Lỗi có dạng {error_code, message}
+  Pass  Không trả hashed_password
+
+Sub-folder [200] Chủ lớp xem chi tiết buổi học
+
+  GET http://localhost:8000/courses/PM-MXY7EQ7Z/lessons/123 [200 OK, 591 B, 15 ms]
+  Pass  Status 200
+  Pass  Không trả hashed_password
+  Pass  Đúng buổi A
+
+Sub-folder [200] Student xem buổi học: ẩn thống kê
+
+  GET http://localhost:8000/courses/CS101-2026A/lessons/121 [200 OK, 3.25 KB, 20 ms]
+  Pass  Status 200
+  Pass  Không trả hashed_password
+  Pass  Không có dữ liệu thống kê
+  Pass  Không có submitted_count trong bài
+
+Sub-folder [403 FORBIDDEN] Student xem buổi của lớp không học
+
+  GET http://localhost:8000/courses/CS201-2026A/lessons/122 [403 Forbidden, 216 B, 10 ms]
+  Pass  Status 403
+  Pass  error_code = FORBIDDEN
+  Pass  Lỗi có dạng {error_code, message}
+  Pass  Không trả hashed_password
+
+Sub-folder [404] Buổi học không thuộc lớp
+
+  GET http://localhost:8000/courses/CS101-2026A/lessons/122 [404 Not Found, 202 B, 14 ms]
+  Pass  Status 404
+  Pass  Lỗi có dạng {error_code, message}
+  Pass  Không trả hashed_password
+
+Sub-folder [200] Chủ lớp đổi tên buổi học
+
+  PATCH http://localhost:8000/courses/PM-MXY7EQ7Z/lessons/123 [200 OK, 1019 B, 25 ms]
+  Pass  Status 200
+  Pass  Không trả hashed_password
+
+Sub-folder [422] PATCH buổi học start_date sau end_date
+
+  PATCH http://localhost:8000/courses/PM-MXY7EQ7Z/lessons/123 [422 Unprocessable Entity, 236 B, 16 ms]
+  Pass  Status 422
+  Pass  Lỗi có dạng {error_code, message}
+  Pass  Không trả hashed_password
+
+Sub-folder [403 FORBIDDEN] Teacher khác cập nhật buổi học
+
+  PATCH http://localhost:8000/courses/PM-MXY7EQ7Z/lessons/123 [403 Forbidden, 214 B, 9 ms]
+  Pass  Status 403
+  Pass  error_code = FORBIDDEN
+  Pass  Lỗi có dạng {error_code, message}
+  Pass  Không trả hashed_password
+
+Sub-folder [200] Gắn bài từ lớp khác của chính mình vào buổi A
+
+  POST http://localhost:8000/courses/PM-MXY7EQ7Z/lessons/123/problems [200 OK, 1.2 KB, 37 ms]
+  Pass  Status 200
+  Pass  Không trả hashed_password
+  Pass  Buổi A có 1 bài
+
+Sub-folder [422] Gắn danh sách bài rỗng
+
+  POST http://localhost:8000/courses/PM-MXY7EQ7Z/lessons/123/problems [422 Unprocessable Entity, 228 B, 11 ms]
+  Pass  Status 422
+  Pass  Lỗi có dạng {error_code, message}
+  Pass  Không trả hashed_password
+
+Sub-folder [403] Teacher sao chép bài thuộc lớp của giáo viên khác
+
+  POST http://localhost:8000/courses/PM-MXY7EQ7Z/lessons/123/problems [403 Forbidden, 221 B, 14 ms]
+  Pass  Status 403
+  Pass  Lỗi có dạng {error_code, message}
+  Pass  Không trả hashed_password
+
+Sub-folder [404] Gắn bài không tồn tại
+
+  POST http://localhost:8000/courses/PM-MXY7EQ7Z/lessons/123/problems [404 Not Found, 221 B, 14 ms]
+  Pass  Status 404
+  Pass  Lỗi có dạng {error_code, message}
+  Pass  Không trả hashed_password
+
+Sub-folder [200] Sắp xếp lại thứ tự buổi học
+
+  PATCH http://localhost:8000/courses/PM-MXY7EQ7Z/lessons/reorder [200 OK, 1.2 KB, 25 ms]
+  Pass  Status 200
+  Pass  Không trả hashed_password
+  Pass  Buổi B đứng đầu
+
+Sub-folder [422] Sắp xếp thiếu buổi học
+
+  PATCH http://localhost:8000/courses/PM-MXY7EQ7Z/lessons/reorder [422 Unprocessable Entity, 228 B, 10 ms]
+  Pass  Status 422
+  Pass  Lỗi có dạng {error_code, message}
+  Pass  Không trả hashed_password
+
+Sub-folder [422] Sắp xếp trùng buổi học
+
+  PATCH http://localhost:8000/courses/PM-MXY7EQ7Z/lessons/reorder [422 Unprocessable Entity, 228 B, 9 ms]
+  Pass  Status 422
+  Pass  Lỗi có dạng {error_code, message}
+  Pass  Không trả hashed_password
+
+Sub-folder [201] Nhân bản buổi A
+
+  POST http://localhost:8000/courses/PM-MXY7EQ7Z/lessons/123/duplicate [201 Created, 1.59 KB, 46 ms]
+  Pass  Status 201
+  Pass  Không trả hashed_password
+  Pass  Lớp có 3 buổi
+
+Sub-folder [422] Nhân bản với ngày bắt đầu sau ngày kết thúc
+
+  POST http://localhost:8000/courses/PM-MXY7EQ7Z/lessons/123/duplicate [422 Unprocessable Entity, 236 B, 9 ms]
+  Pass  Status 422
+  Pass  Lỗi có dạng {error_code, message}
+  Pass  Không trả hashed_password
+
+Sub-folder [403] Teacher khác nhân bản buổi học
+
+  POST http://localhost:8000/courses/PM-MXY7EQ7Z/lessons/123/duplicate [403 Forbidden, 216 B, 10 ms]
+  Pass  Status 403
+  Pass  Lỗi có dạng {error_code, message}
+  Pass  Không trả hashed_password
+
+Sub-folder [409] Xoá buổi học còn bài tập
+
+  DELETE http://localhost:8000/courses/PM-MXY7EQ7Z/lessons/124 [409 Conflict, 219 B, 16 ms]
+  Pass  Status 409
+  Pass  Lỗi có dạng {error_code, message}
+  Pass  Không trả hashed_password
+
+Sub-folder [201] (chuẩn bị) Tạo buổi C rỗng để xoá
+
+  POST http://localhost:8000/courses/PM-MXY7EQ7Z/lessons [201 Created, 1.76 KB, 32 ms]
+  Pass  Status 201
+  Pass  Không trả hashed_password
+
+Sub-folder [403] Teacher khác xoá buổi học
+
+  DELETE http://localhost:8000/courses/PM-MXY7EQ7Z/lessons/127 [403 Forbidden, 213 B, 10 ms]
+  Pass  Status 403
+  Pass  Lỗi có dạng {error_code, message}
+  Pass  Không trả hashed_password
+
+Sub-folder [204] Xoá buổi học rỗng
+
+  DELETE http://localhost:8000/courses/PM-MXY7EQ7Z/lessons/127 [204 No Content, 113 B, 15 ms]
+  Pass  Status 204
+  Pass  Không trả hashed_password
+
+Sub-folder [404] Xoá buổi học đã xoá
+
+  DELETE http://localhost:8000/courses/PM-MXY7EQ7Z/lessons/127 [404 Not Found, 202 B, 11 ms]
+  Pass  Status 404
+  Pass  Lỗi có dạng {error_code, message}
+  Pass  Không trả hashed_password
+
+Folder 06 Problems
+Sub-folder [201] (chuẩn bị) GV01 tạo lớp PB-{{run}}
+
+  POST http://localhost:8000/courses [201 Created, 453 B, 16 ms]
+  Pass  Status 201
+  Pass  Không trả hashed_password
+
+Sub-folder [201] (chuẩn bị) GV01 tạo buổi học đang mở trong PB-{{run}}
+
+  POST http://localhost:8000/courses/PB-MXY7EQ7Z/lessons [201 Created, 639 B, 24 ms]
+  Pass  Status 201
+  Pass  Không trả hashed_password
+
+Sub-folder [201] (chuẩn bị) GV01 tạo buổi học thứ hai trong PB-{{run}}
+
+  POST http://localhost:8000/courses/PB-MXY7EQ7Z/lessons [201 Created, 836 B, 25 ms]
+  Pass  Status 201
+  Pass  Không trả hashed_password
+
+Sub-folder [200] Teacher xem trước starter code từ chữ ký
+
+  POST http://localhost:8000/problems/signature/preview [200 OK, 848 B, 6 ms]
+  Pass  Status 200
+  Pass  Không trả hashed_password
+  Pass  Hỗ trợ đủ 5 ngôn ngữ
+  Pass  Starter Python giống LeetCode
+  Pass  Starter C có returnSize
+
+Sub-folder [200] Chữ ký có kiểu any chỉ hỗ trợ Python và JavaScript
+
+  POST http://localhost:8000/problems/signature/preview [200 OK, 375 B, 7 ms]
+  Pass  Status 200
+  Pass  Không trả hashed_password
+  Pass  supported_languages = python, javascript
+
+Sub-folder [422 INVALID_FORMAT] Xem trước chữ ký có kiểu không hỗ trợ (int[][][])
+
+  POST http://localhost:8000/problems/signature/preview [422 Unprocessable Entity, 380 B, 9 ms]
+  Pass  Status 422
+  Pass  error_code = INVALID_FORMAT
+  Pass  Lỗi có dạng {error_code, message}
+  Pass  Không trả hashed_password
+  Pass  Message chỉ rõ field
+
+Sub-folder [403 FORBIDDEN] Student xem trước starter code
+
+  POST http://localhost:8000/problems/signature/preview [403 Forbidden, 228 B, 12 ms]
+  Pass  Status 403
+  Pass  error_code = FORBIDDEN
+  Pass  Lỗi có dạng {error_code, message}
+  Pass  Không trả hashed_password
+
+Sub-folder [201] Admin tạo bài trong bank
+
+  POST http://localhost:8000/problems [201 Created, 2.52 KB, 27 ms]
+  Pass  Status 201
+  Pass  Không trả hashed_password
+  Pass  Bài bank: lesson_id, course_id = null
+  Pass  signature được lưu, function_name = signature.function_name
+  Pass  Starter code sinh cho đủ 5 ngôn ngữ
+  Pass  starter_code = starter Python
+  Pass  10 testcase (3 mẫu), input là mảng đối số
+  Pass  code = report, tag math
+
+Sub-folder [201] (chuẩn bị) Admin tạo bài bank mức medium để xoá
+
+  POST http://localhost:8000/problems [201 Created, 2.48 KB, 30 ms]
+  Pass  Status 201
+  Pass  Không trả hashed_password
+
+Sub-folder [403 FORBIDDEN] Teacher tạo bài trong bank (bank chỉ Admin ghi)
+
+  POST http://localhost:8000/problems [403 Forbidden, 228 B, 6 ms]
+  Pass  Status 403
+  Pass  error_code = FORBIDDEN
+  Pass  Lỗi có dạng {error_code, message}
+  Pass  Không trả hashed_password
+
+Sub-folder [403 FORBIDDEN] Student tạo bài trong bank
+
+  POST http://localhost:8000/problems [403 Forbidden, 228 B, 8 ms]
+  Pass  Status 403
+  Pass  error_code = FORBIDDEN
+  Pass  Lỗi có dạng {error_code, message}
+  Pass  Không trả hashed_password
+
+Sub-folder [422 INVALID_FORMAT] Gửi field cũ function_name
+
+  POST http://localhost:8000/problems [422 Unprocessable Entity, 296 B, 8 ms]
+  Pass  Status 422
+  Pass  error_code = INVALID_FORMAT
+  Pass  Lỗi có dạng {error_code, message}
+  Pass  Không trả hashed_password
+  Pass  Message nhắc field không còn hỗ trợ
+
+Sub-folder [422 INVALID_FORMAT] Gửi field cũ starter_codes
+
+  POST http://localhost:8000/problems [422 Unprocessable Entity, 296 B, 12 ms]
+  Pass  Status 422
+  Pass  error_code = INVALID_FORMAT
+  Pass  Lỗi có dạng {error_code, message}
+  Pass  Không trả hashed_password
+  Pass  Message nhắc starter_codes
+
+Sub-folder [422 VALIDATION_ERROR] Thiếu signature
+
+  POST http://localhost:8000/problems [422 Unprocessable Entity, 203 B, 7 ms]
+  Pass  Status 422
+  Pass  error_code = VALIDATION_ERROR
+  Pass  Lỗi có dạng {error_code, message}
+  Pass  Không trả hashed_password
+
+Sub-folder [422 INVALID_FORMAT] signature.function_name không phải identifier
+
+  POST http://localhost:8000/problems [422 Unprocessable Entity, 295 B, 10 ms]
+  Pass  Status 422
+  Pass  error_code = INVALID_FORMAT
+  Pass  Lỗi có dạng {error_code, message}
+  Pass  Không trả hashed_password
+
+Sub-folder [422 INVALID_FORMAT] signature.function_name là từ khoá (class)
+
+  POST http://localhost:8000/problems [422 Unprocessable Entity, 279 B, 25 ms]
+  Pass  Status 422
+  Pass  error_code = INVALID_FORMAT
+  Pass  Lỗi có dạng {error_code, message}
+  Pass  Không trả hashed_password
+
+Sub-folder [422 INVALID_FORMAT] signature thiếu return_type
+
+  POST http://localhost:8000/problems [422 Unprocessable Entity, 267 B, 7 ms]
+  Pass  Status 422
+  Pass  error_code = INVALID_FORMAT
+  Pass  Lỗi có dạng {error_code, message}
+  Pass  Không trả hashed_password
+
+Sub-folder [422 INVALID_FORMAT] signature có tham số trùng tên
+
+  POST http://localhost:8000/problems [422 Unprocessable Entity, 227 B, 6 ms]
+  Pass  Status 422
+  Pass  error_code = INVALID_FORMAT
+  Pass  Lỗi có dạng {error_code, message}
+  Pass  Không trả hashed_password
+
+Sub-folder [422 INVALID_FORMAT] level ngoài easy/medium/hard
+
+  POST http://localhost:8000/problems [422 Unprocessable Entity, 263 B, 5 ms]
+  Pass  Status 422
+  Pass  error_code = INVALID_FORMAT
+  Pass  Lỗi có dạng {error_code, message}
+  Pass  Không trả hashed_password
+
+Sub-folder [422 VALIDATION_ERROR] time_limit_seconds = 0
+
+  POST http://localhost:8000/problems [422 Unprocessable Entity, 231 B, 6 ms]
+  Pass  Status 422
+  Pass  error_code = VALIDATION_ERROR
+  Pass  Lỗi có dạng {error_code, message}
+  Pass  Không trả hashed_password
+
+Sub-folder [422 INVALID_FORMAT] end_datetime trước start_datetime
+
+  POST http://localhost:8000/problems [422 Unprocessable Entity, 231 B, 5 ms]
+  Pass  Status 422
+  Pass  error_code = INVALID_FORMAT
+  Pass  Lỗi có dạng {error_code, message}
+  Pass  Không trả hashed_password
+
+Sub-folder [422 INVALID_FORMAT] Datetime thiếu UTC offset
+
+  POST http://localhost:8000/problems [422 Unprocessable Entity, 256 B, 7 ms]
+  Pass  Status 422
+  Pass  error_code = INVALID_FORMAT
+  Pass  Lỗi có dạng {error_code, message}
+  Pass  Không trả hashed_password
+
+Sub-folder [422 VALIDATION_ERROR] Không có testcase
+
+  POST http://localhost:8000/problems [422 Unprocessable Entity, 248 B, 7 ms]
+  Pass  Status 422
+  Pass  error_code = VALIDATION_ERROR
+  Pass  Lỗi có dạng {error_code, message}
+  Pass  Không trả hashed_password
+
+Sub-folder [422 VALIDATION_ERROR] 9 testcase (dưới 10)
+
+  POST http://localhost:8000/problems [422 Unprocessable Entity, 248 B, 6 ms]
+  Pass  Status 422
+  Pass  error_code = VALIDATION_ERROR
+  Pass  Lỗi có dạng {error_code, message}
+  Pass  Không trả hashed_password
+
+Sub-folder [422 VALIDATION_ERROR] 51 testcase (trên 50)
+
+  POST http://localhost:8000/problems [422 Unprocessable Entity, 248 B, 6 ms]
+  Pass  Status 422
+  Pass  error_code = VALIDATION_ERROR
+  Pass  Lỗi có dạng {error_code, message}
+  Pass  Không trả hashed_password
+
+Sub-folder [422 INVALID_FORMAT] Chỉ 2 testcase mẫu (cần ít nhất 3)
+
+  POST http://localhost:8000/problems [422 Unprocessable Entity, 246 B, 5 ms]
+  Pass  Status 422
+  Pass  error_code = INVALID_FORMAT
+  Pass  Lỗi có dạng {error_code, message}
+  Pass  Không trả hashed_password
+  Pass  Message nói về testcase mẫu
+
+Sub-folder [422 INVALID_FORMAT] Chỉ 4 testcase ẩn (cần ít nhất 5)
+
+  POST http://localhost:8000/problems [422 Unprocessable Entity, 248 B, 9 ms]
+  Pass  Status 422
+  Pass  error_code = INVALID_FORMAT
+  Pass  Lỗi có dạng {error_code, message}
+  Pass  Không trả hashed_password
+  Pass  Message nói về hidden testcase
+
+Sub-folder [422 INVALID_FORMAT] Testcase input không phải mảng
+
+  POST http://localhost:8000/problems [422 Unprocessable Entity, 240 B, 6 ms]
+  Pass  Status 422
+  Pass  error_code = INVALID_FORMAT
+  Pass  Lỗi có dạng {error_code, message}
+  Pass  Không trả hashed_password
+  Pass  Message có vị trí Testcase #2
+
+Sub-folder [422 INVALID_FORMAT] Testcase sai số đối số theo chữ ký
+
+  POST http://localhost:8000/problems [422 Unprocessable Entity, 251 B, 9 ms]
+  Pass  Status 422
+  Pass  error_code = INVALID_FORMAT
+  Pass  Lỗi có dạng {error_code, message}
+  Pass  Không trả hashed_password
+  Pass  Message có vị trí Testcase #3
+
+Sub-folder [422 INVALID_FORMAT] Testcase đối số sai kiểu int
+
+  POST http://localhost:8000/problems [422 Unprocessable Entity, 292 B, 7 ms]
+  Pass  Status 422
+  Pass  error_code = INVALID_FORMAT
+  Pass  Lỗi có dạng {error_code, message}
+  Pass  Không trả hashed_password
+  Pass  Message chỉ rõ Testcase #3, tham số b
+
+Sub-folder [422 INVALID_FORMAT] expected_output sai kiểu return_type
+
+  POST http://localhost:8000/problems [422 Unprocessable Entity, 296 B, 7 ms]
+  Pass  Status 422
+  Pass  error_code = INVALID_FORMAT
+  Pass  Lỗi có dạng {error_code, message}
+  Pass  Không trả hashed_password
+  Pass  Message chỉ rõ expected_output
+
+Sub-folder [422 INVALID_FORMAT] Tag không tồn tại
+
+  POST http://localhost:8000/problems [422 Unprocessable Entity, 224 B, 14 ms]
+  Pass  Status 422
+  Pass  error_code = INVALID_FORMAT
+  Pass  Lỗi có dạng {error_code, message}
+  Pass  Không trả hashed_password
+
+Sub-folder [403 FORBIDDEN] Teacher import bài vào bank
+
+  POST http://localhost:8000/problems/import [403 Forbidden, 228 B, 8 ms]
+  Pass  Status 403
+  Pass  error_code = FORBIDDEN
+  Pass  Lỗi có dạng {error_code, message}
+  Pass  Không trả hashed_password
+
+Sub-folder [403 FORBIDDEN] Teacher preview import bài
+
+  POST http://localhost:8000/problems/import/preview [403 Forbidden, 228 B, 8 ms]
+  Pass  Status 403
+  Pass  error_code = FORBIDDEN
+  Pass  Lỗi có dạng {error_code, message}
+  Pass  Không trả hashed_password
+
+Sub-folder [422 INVALID_FORMAT] Admin import file không phải .json
+
+  POST http://localhost:8000/problems/import [422 Unprocessable Entity, 238 B, 12 ms]
+  Pass  Status 422
+  Pass  error_code = INVALID_FORMAT
+  Pass  Lỗi có dạng {error_code, message}
+  Pass  Không trả hashed_password
+
+Sub-folder [422 INVALID_FORMAT] Admin import file định dạng cũ (function_name, starter_codes)
+
+  POST http://localhost:8000/problems/import [422 Unprocessable Entity, 323 B, 10 ms]
+  Pass  Status 422
+  Pass  error_code = INVALID_FORMAT
+  Pass  Lỗi có dạng {error_code, message}
+  Pass  Không trả hashed_password
+
+Sub-folder [200] Admin preview import file định dạng cũ báo lỗi, không ghi DB
+
+  POST http://localhost:8000/problems/import/preview [200 OK, 437 B, 12 ms]
+  Pass  Status 200
+  Pass  Không trả hashed_password
+  Pass  valid = false, 0 bài sẵn sàng
+  Pass  Issue chỉ ra field cũ
+
+Sub-folder [201] GV01 tạo bài mới trong buổi học (không vào bank)
+
+  POST http://localhost:8000/courses/PB-MXY7EQ7Z/lessons/128/problems/new [201 Created, 2.49 KB, 33 ms]
+  Pass  Status 201
+  Pass  Không trả hashed_password
+  Pass  Gắn vào buổi và lớp đích
+  Pass  Lịch lấy theo buổi học, bỏ qua lịch trong body
+  Pass  Có 10 testcase, chưa có bài nộp
+
+Sub-folder [403 FORBIDDEN] Admin tạo bài trong buổi học (Admin chỉ xem)
+
+  POST http://localhost:8000/courses/PB-MXY7EQ7Z/lessons/128/problems/new [403 Forbidden, 228 B, 7 ms]
+  Pass  Status 403
+  Pass  error_code = FORBIDDEN
+  Pass  Lỗi có dạng {error_code, message}
+  Pass  Không trả hashed_password
+
+Sub-folder [403 FORBIDDEN] Teacher khác tạo bài trong buổi học
+
+  POST http://localhost:8000/courses/PB-MXY7EQ7Z/lessons/128/problems/new [403 Forbidden, 214 B, 10 ms]
+  Pass  Status 403
+  Pass  error_code = FORBIDDEN
+  Pass  Lỗi có dạng {error_code, message}
+  Pass  Không trả hashed_password
+
+Sub-folder [403 FORBIDDEN] Student tạo bài trong buổi học
+
+  POST http://localhost:8000/courses/PB-MXY7EQ7Z/lessons/128/problems/new [403 Forbidden, 228 B, 9 ms]
+  Pass  Status 403
+  Pass  error_code = FORBIDDEN
+  Pass  Lỗi có dạng {error_code, message}
+  Pass  Không trả hashed_password
+
+Sub-folder [404 NOT_FOUND] Tạo bài trong buổi không thuộc lớp
+
+  POST http://localhost:8000/courses/PB-MXY7EQ7Z/lessons/122/problems/new [404 Not Found, 202 B, 10 ms]
+  Pass  Status 404
+  Pass  error_code = NOT_FOUND
+  Pass  Lỗi có dạng {error_code, message}
+  Pass  Không trả hashed_password
+
+Sub-folder [422 INVALID_FORMAT] Tạo bài trong buổi gửi field cũ starter_code
+
+  POST http://localhost:8000/courses/PB-MXY7EQ7Z/lessons/128/problems/new [422 Unprocessable Entity, 295 B, 8 ms]
+  Pass  Status 422
+  Pass  error_code = INVALID_FORMAT
+  Pass  Lỗi có dạng {error_code, message}
+  Pass  Không trả hashed_password
+
+Sub-folder [422 INVALID_FORMAT] Tạo bài trong buổi thiếu testcase ẩn
+
+  POST http://localhost:8000/courses/PB-MXY7EQ7Z/lessons/128/problems/new [422 Unprocessable Entity, 248 B, 10 ms]
+  Pass  Status 422
+  Pass  error_code = INVALID_FORMAT
+  Pass  Lỗi có dạng {error_code, message}
+  Pass  Không trả hashed_password
+
+Sub-folder [200] Teacher tìm bài theo tên
+
+  GET http://localhost:8000/problems?q=PBMXY7EQ7Z&page_size=100 [200 OK, 826 B, 15 ms]
+  Pass  Status 200
+  Pass  Không trả hashed_password
+  Pass  Có bài bank và bài trong buổi của mình
+  Pass  Có phân trang
+  Pass  Item có tags và supported_languages
+
+Sub-folder [200] Tìm theo mã bài (code)
+
+  GET http://localhost:8000/problems?q=PBMXY7EQ7Z-01 [200 OK, 424 B, 17 ms]
+  Pass  Status 200
+  Pass  Không trả hashed_password
+  Pass  Tìm thấy bài bank theo code
+
+Sub-folder [200] bank_only=true không gồm bài GV tạo trong buổi
+
+  GET http://localhost:8000/problems?q=PBMXY7EQ7Z&bank_only=true&page_size=100 [200 OK, 624 B, 15 ms]
+  Pass  Status 200
+  Pass  Không trả hashed_password
+  Pass  Mọi bài đều lesson_id = null
+  Pass  Có bài bank, không có bài tạo trong buổi
+
+Sub-folder [200] Lọc theo level=easy
+
+  GET http://localhost:8000/problems?q=PBMXY7EQ7Z&level=easy&page_size=100 [200 OK, 627 B, 15 ms]
+  Pass  Status 200
+  Pass  Không trả hashed_password
+  Pass  Mọi bài đều easy
+  Pass  Không có bài medium
+
+Sub-folder [200] Lọc theo tag=math
+
+  GET http://localhost:8000/problems?q=PBMXY7EQ7Z&tag=math [200 OK, 424 B, 17 ms]
+  Pass  Status 200
+  Pass  Không trả hashed_password
+  Pass  Chỉ bài có tag math
+
+Sub-folder [200] Lọc theo course_id không gồm bài bank
+
+  GET http://localhost:8000/problems?course_id=PB-MXY7EQ7Z&page_size=100 [200 OK, 374 B, 16 ms]
+  Pass  Status 200
+  Pass  Không trả hashed_password
+  Pass  Không có bài lesson_id = null
+  Pass  Có bài tạo trong buổi
+
+Sub-folder [200] Teacher không thấy bài của lớp giáo viên khác
+
+  GET http://localhost:8000/problems?q=Setup%20MXY7EQ7Z&page_size=100 [200 OK, 1.13 KB, 13 ms]
+  Pass  Status 200
+  Pass  Không trả hashed_password
+  Pass  Thấy bài lớp mình
+  Pass  Không có bài GV02
+
+Sub-folder [200] Admin thấy bài của mọi lớp
+
+  GET http://localhost:8000/problems?q=Setup%20MXY7EQ7Z&page_size=100 [200 OK, 1.33 KB, 14 ms]
+  Pass  Status 200
+  Pass  Không trả hashed_password
+  Pass  Có bài GV01 và GV02
+
+Sub-folder [403 FORBIDDEN] Student tìm bài
+
+  GET http://localhost:8000/problems [403 Forbidden, 228 B, 7 ms]
+  Pass  Status 403
+  Pass  error_code = FORBIDDEN
+  Pass  Lỗi có dạng {error_code, message}
+  Pass  Không trả hashed_password
+
+Sub-folder [422 VALIDATION_ERROR] page = 0
+
+  GET http://localhost:8000/problems?page=0 [422 Unprocessable Entity, 231 B, 6 ms]
+  Pass  Status 422
+  Pass  error_code = VALIDATION_ERROR
+  Pass  Lỗi có dạng {error_code, message}
+  Pass  Không trả hashed_password
+
+Sub-folder [422 VALIDATION_ERROR] page_size = 101
+
+  GET http://localhost:8000/problems?page_size=101 [422 Unprocessable Entity, 230 B, 11 ms]
+  Pass  Status 422
+  Pass  error_code = VALIDATION_ERROR
+  Pass  Lỗi có dạng {error_code, message}
+  Pass  Không trả hashed_password
+
+Sub-folder [422 INVALID_FORMAT] Lọc level không hợp lệ
+
+  GET http://localhost:8000/problems?level=extreme [422 Unprocessable Entity, 263 B, 12 ms]
+  Pass  Status 422
+  Pass  error_code = INVALID_FORMAT
+  Pass  Lỗi có dạng {error_code, message}
+  Pass  Không trả hashed_password
+
+Sub-folder [422 INVALID_FORMAT] Lọc tag không tồn tại
+
+  GET http://localhost:8000/problems?tag=khong-ton-tai [422 Unprocessable Entity, 224 B, 9 ms]
+  Pass  Status 422
+  Pass  error_code = INVALID_FORMAT
+  Pass  Lỗi có dạng {error_code, message}
+  Pass  Không trả hashed_password
+
+Sub-folder [200] Teacher xem chi tiết bài bank
+
+  GET http://localhost:8000/problems/159 [200 OK, 2.52 KB, 13 ms]
+  Pass  Status 200
+  Pass  Không trả hashed_password
+  Pass  Bài bank đủ 10 testcase
+
+Sub-folder [403 FORBIDDEN] Student xem chi tiết bài bank
+
+  GET http://localhost:8000/problems/159 [403 Forbidden, 228 B, 7 ms]
+  Pass  Status 403
+  Pass  error_code = FORBIDDEN
+  Pass  Lỗi có dạng {error_code, message}
+  Pass  Không trả hashed_password
+
+Sub-folder [403 FORBIDDEN] Teacher khác xem bài trong lớp qua /problems/{id}
+
+  GET http://localhost:8000/problems/161 [403 Forbidden, 216 B, 11 ms]
+  Pass  Status 403
+  Pass  error_code = FORBIDDEN
+  Pass  Lỗi có dạng {error_code, message}
+  Pass  Không trả hashed_password
+
+Sub-folder [404 NOT_FOUND] Xem bài bank không tồn tại
+
+  GET http://localhost:8000/problems/999999999 [404 Not Found, 208 B, 9 ms]
+  Pass  Status 404
+  Pass  error_code = NOT_FOUND
+  Pass  Lỗi có dạng {error_code, message}
+  Pass  Không trả hashed_password
+
+Sub-folder [200] Admin sửa tiêu đề và tag bài bank
+
+  PATCH http://localhost:8000/problems/159 [200 OK, 2.58 KB, 23 ms]
+  Pass  Status 200
+  Pass  Không trả hashed_password
+  Pass  Tiêu đề mới
+  Pass  Tag theo sort_order
+
+Sub-folder [403 FORBIDDEN] Teacher sửa bài bank
+
+  PATCH http://localhost:8000/problems/159 [403 Forbidden, 228 B, 11 ms]
+  Pass  Status 403
+  Pass  error_code = FORBIDDEN
+  Pass  Lỗi có dạng {error_code, message}
+  Pass  Không trả hashed_password
+
+Sub-folder [422 INVALID_FORMAT] Admin PATCH bài bank end_datetime trước start_datetime
+
+  PATCH http://localhost:8000/problems/159 [422 Unprocessable Entity, 231 B, 9 ms]
+  Pass  Status 422
+  Pass  error_code = INVALID_FORMAT
+  Pass  Lỗi có dạng {error_code, message}
+  Pass  Không trả hashed_password
+
+Sub-folder [404 NOT_FOUND] Admin PATCH /problems/{id} với bài đã gắn buổi học
+
+  PATCH http://localhost:8000/problems/161 [404 Not Found, 208 B, 10 ms]
+  Pass  Status 404
+  Pass  error_code = NOT_FOUND
+  Pass  Lỗi có dạng {error_code, message}
+  Pass  Không trả hashed_password
+
+Sub-folder [403 FORBIDDEN] Teacher xoá bài bank
+
+  DELETE http://localhost:8000/problems/160 [403 Forbidden, 228 B, 8 ms]
+  Pass  Status 403
+  Pass  error_code = FORBIDDEN
+  Pass  Lỗi có dạng {error_code, message}
+  Pass  Không trả hashed_password
+
+Sub-folder [204] Admin xoá bài bank chưa có bài nộp
+
+  DELETE http://localhost:8000/problems/160 [204 No Content, 113 B, 26 ms]
+  Pass  Status 204
+  Pass  Không trả hashed_password
+
+Sub-folder [404 NOT_FOUND] Xoá bài bank đã xoá
+
+  DELETE http://localhost:8000/problems/160 [404 Not Found, 208 B, 6 ms]
+  Pass  Status 404
+  Pass  error_code = NOT_FOUND
+  Pass  Lỗi có dạng {error_code, message}
+  Pass  Không trả hashed_password
+
+Sub-folder [200] Gắn bài bank vào buổi học tạo bản sao
+
+  POST http://localhost:8000/courses/PB-MXY7EQ7Z/lessons/128/problems [200 OK, 1.23 KB, 30 ms]
+  Pass  Status 200
+  Pass  Không trả hashed_password
+  Pass  Buổi có 2 bài: bài GV tạo và bản sao id mới
+
+Sub-folder [403 FORBIDDEN] Teacher khác gắn bài vào buổi của GV01
+
+  POST http://localhost:8000/courses/PB-MXY7EQ7Z/lessons/128/problems [403 Forbidden, 214 B, 7 ms]
+  Pass  Status 403
+  Pass  error_code = FORBIDDEN
+  Pass  Lỗi có dạng {error_code, message}
+  Pass  Không trả hashed_password
+
+Sub-folder [200] Bài gốc vẫn nằm trong bank sau khi gắn
+
+  GET http://localhost:8000/problems?q=PBMXY7EQ7Z&page_size=100 [200 OK, 1013 B, 11 ms]
+  Pass  Status 200
+  Pass  Không trả hashed_password
+  Pass  Bài gốc lesson_id = null
+  Pass  Bản sao thuộc buổi P6
+
+Sub-folder [200] Chủ lớp xem chi tiết bản sao: thấy cả testcase ẩn
+
+  GET http://localhost:8000/courses/PB-MXY7EQ7Z/lessons/128/problems/162 [200 OK, 2.6 KB, 14 ms]
+  Pass  Status 200
+  Pass  Không trả hashed_password
+  Pass  10 testcase (3 mẫu, 7 ẩn)
+  Pass  Sao chép cả chữ ký, tag và code
+  Pass  submitted_count = 0
+
+Sub-folder [200] Admin xem chi tiết bài trong lớp (chỉ xem)
+
+  GET http://localhost:8000/courses/PB-MXY7EQ7Z/lessons/128/problems/162 [200 OK, 2.6 KB, 20 ms]
+  Pass  Status 200
+  Pass  Không trả hashed_password
+  Pass  Admin thấy cả testcase ẩn
+
+Sub-folder [200] Student xem bài: chỉ thấy testcase mẫu
+
+  GET http://localhost:8000/courses/CS101-2026A/lessons/121/problems/153 [200 OK, 1.62 KB, 15 ms]
+  Pass  Status 200
+  Pass  Không trả hashed_password
+  Pass  Chỉ 3 testcase mẫu
+  Pass  Student không thấy submitted_count
+  Pass  Có starter code sinh từ chữ ký
+
+Sub-folder [403 FORBIDDEN] Teacher khác xem bài trong lớp không phải của mình
+
+  GET http://localhost:8000/courses/PB-MXY7EQ7Z/lessons/128/problems/162 [403 Forbidden, 216 B, 10 ms]
+  Pass  Status 403
+  Pass  error_code = FORBIDDEN
+  Pass  Lỗi có dạng {error_code, message}
+  Pass  Không trả hashed_password
+
+Sub-folder [403 FORBIDDEN] Student chưa ghi danh xem bài
+
+  GET http://localhost:8000/courses/CS101-2026A/lessons/121/problems/153 [403 Forbidden, 216 B, 13 ms]
+  Pass  Status 403
+  Pass  error_code = FORBIDDEN
+  Pass  Lỗi có dạng {error_code, message}
+  Pass  Không trả hashed_password
+
+Sub-folder [404 NOT_FOUND] Bài không thuộc buổi học
+
+  GET http://localhost:8000/courses/PB-MXY7EQ7Z/lessons/129/problems/161 [404 Not Found, 219 B, 16 ms]
+  Pass  Status 404
+  Pass  error_code = NOT_FOUND
+  Pass  Lỗi có dạng {error_code, message}
+  Pass  Không trả hashed_password
+
+Sub-folder [200] Chủ lớp sửa tiêu đề và tag bài
+
+  PATCH http://localhost:8000/courses/PB-MXY7EQ7Z/lessons/128/problems/162 [200 OK, 2.56 KB, 33 ms]
+  Pass  Status 200
+  Pass  Không trả hashed_password
+  Pass  Tiêu đề, tag, hint mới
+
+Sub-folder [200] Lịch gửi qua PATCH bị bỏ qua, lịch theo buổi học
+
+  PATCH http://localhost:8000/courses/PB-MXY7EQ7Z/lessons/128/problems/162 [200 OK, 2.56 KB, 23 ms]
+  Pass  Status 200
+  Pass  Không trả hashed_password
+  Pass  start/end vẫn theo buổi học
+
+Sub-folder [200] Đổi chữ ký (tên hàm), testcase đang lưu vẫn khớp
+
+  PATCH http://localhost:8000/courses/PB-MXY7EQ7Z/lessons/128/problems/161 [200 OK, 2.49 KB, 27 ms]
+  Pass  Status 200
+  Pass  Không trả hashed_password
+  Pass  function_name theo chữ ký mới
+  Pass  Starter code sinh lại
+  Pass  Giữ nguyên 10 testcase
+
+Sub-folder [200] Thay bộ testcase mới (10–50, đủ mẫu và ẩn)
+
+  PATCH http://localhost:8000/courses/PB-MXY7EQ7Z/lessons/128/problems/161 [200 OK, 2.7 KB, 33 ms]
+  Pass  Status 200
+  Pass  Không trả hashed_password
+  Pass  12 testcase, 4 mẫu
+
+Sub-folder [422 INVALID_FORMAT] Chữ ký mới không khớp testcase đang lưu
+
+  PATCH http://localhost:8000/courses/PB-MXY7EQ7Z/lessons/128/problems/161 [422 Unprocessable Entity, 235 B, 13 ms]
+  Pass  Status 422
+  Pass  error_code = INVALID_FORMAT
+  Pass  Lỗi có dạng {error_code, message}
+  Pass  Không trả hashed_password
+  Pass  Message có vị trí testcase
+
+Sub-folder [422 INVALID_FORMAT] PATCH testcase sai số đối số
+
+  PATCH http://localhost:8000/courses/PB-MXY7EQ7Z/lessons/128/problems/161 [422 Unprocessable Entity, 251 B, 12 ms]
+  Pass  Status 422
+  Pass  error_code = INVALID_FORMAT
+  Pass  Lỗi có dạng {error_code, message}
+  Pass  Không trả hashed_password
+  Pass  Message có vị trí Testcase #5
+
+Sub-folder [422 INVALID_FORMAT] PATCH level không hợp lệ
+
+  PATCH http://localhost:8000/courses/PB-MXY7EQ7Z/lessons/128/problems/162 [422 Unprocessable Entity, 263 B, 8 ms]
+  Pass  Status 422
+  Pass  error_code = INVALID_FORMAT
+  Pass  Lỗi có dạng {error_code, message}
+  Pass  Không trả hashed_password
+
+Sub-folder [422 VALIDATION_ERROR] PATCH time_limit_seconds = 0
+
+  PATCH http://localhost:8000/courses/PB-MXY7EQ7Z/lessons/128/problems/162 [422 Unprocessable Entity, 231 B, 7 ms]
+  Pass  Status 422
+  Pass  error_code = VALIDATION_ERROR
+  Pass  Lỗi có dạng {error_code, message}
+  Pass  Không trả hashed_password
+
+Sub-folder [422 VALIDATION_ERROR] PATCH xoá hết testcase
+
+  PATCH http://localhost:8000/courses/PB-MXY7EQ7Z/lessons/128/problems/162 [422 Unprocessable Entity, 248 B, 10 ms]
+  Pass  Status 422
+  Pass  error_code = VALIDATION_ERROR
+  Pass  Lỗi có dạng {error_code, message}
+  Pass  Không trả hashed_password
+
+Sub-folder [422 INVALID_FORMAT] PATCH bộ testcase chỉ 2 mẫu
+
+  PATCH http://localhost:8000/courses/PB-MXY7EQ7Z/lessons/128/problems/162 [422 Unprocessable Entity, 246 B, 23 ms]
+  Pass  Status 422
+  Pass  error_code = INVALID_FORMAT
+  Pass  Lỗi có dạng {error_code, message}
+  Pass  Không trả hashed_password
+
+Sub-folder [422 INVALID_FORMAT] PATCH gửi field cũ starter_codes
+
+  PATCH http://localhost:8000/courses/PB-MXY7EQ7Z/lessons/128/problems/162 [422 Unprocessable Entity, 296 B, 7 ms]
+  Pass  Status 422
+  Pass  error_code = INVALID_FORMAT
+  Pass  Lỗi có dạng {error_code, message}
+  Pass  Không trả hashed_password
+
+Sub-folder [422 INVALID_FORMAT] PATCH tag không tồn tại
+
+  PATCH http://localhost:8000/courses/PB-MXY7EQ7Z/lessons/128/problems/162 [422 Unprocessable Entity, 224 B, 12 ms]
+  Pass  Status 422
+  Pass  error_code = INVALID_FORMAT
+  Pass  Lỗi có dạng {error_code, message}
+  Pass  Không trả hashed_password
+
+Sub-folder [403 FORBIDDEN] Teacher khác sửa bài
+
+  PATCH http://localhost:8000/courses/PB-MXY7EQ7Z/lessons/128/problems/162 [403 Forbidden, 212 B, 8 ms]
+  Pass  Status 403
+  Pass  error_code = FORBIDDEN
+  Pass  Lỗi có dạng {error_code, message}
+  Pass  Không trả hashed_password
+
+Sub-folder [403 FORBIDDEN] Admin sửa bài trong buổi học (Admin chỉ xem)
+
+  PATCH http://localhost:8000/courses/PB-MXY7EQ7Z/lessons/128/problems/162 [403 Forbidden, 228 B, 6 ms]
+  Pass  Status 403
+  Pass  error_code = FORBIDDEN
+  Pass  Lỗi có dạng {error_code, message}
+  Pass  Không trả hashed_password
+
+Sub-folder [403 FORBIDDEN] Student sửa bài
+
+  PATCH http://localhost:8000/courses/CS101-2026A/lessons/121/problems/153 [403 Forbidden, 228 B, 7 ms]
+  Pass  Status 403
+  Pass  error_code = FORBIDDEN
+  Pass  Lỗi có dạng {error_code, message}
+  Pass  Không trả hashed_password
+
+Sub-folder [200] Bài đã có bài nộp vẫn sửa được nội dung đề
+
+  PATCH http://localhost:8000/courses/CS101-2026A/lessons/121/problems/153 [200 OK, 2.49 KB, 25 ms]
+  Pass  Status 200
+  Pass  Không trả hashed_password
+  Pass  hint mới
+
+Sub-folder [200] Gửi lại nguyên time_limit, chữ ký của bài đã có bài nộp không bị chặn
+
+  PATCH http://localhost:8000/courses/CS101-2026A/lessons/121/problems/153 [200 OK, 2.49 KB, 29 ms]
+  Pass  Status 200
+  Pass  Không trả hashed_password
+  Pass  time_limit_seconds giữ nguyên 1
+
+Sub-folder [409 CONFLICT] Đổi time_limit của bài đã có bài nộp
+
+  PATCH http://localhost:8000/courses/CS101-2026A/lessons/121/problems/153 [409 Conflict, 254 B, 14 ms]
+  Pass  Status 409
+  Pass  error_code = CONFLICT
+  Pass  Lỗi có dạng {error_code, message}
+  Pass  Không trả hashed_password
+
+Sub-folder [409 CONFLICT] Đổi chữ ký của bài đã có bài nộp
+
+  PATCH http://localhost:8000/courses/CS101-2026A/lessons/121/problems/153 [409 Conflict, 254 B, 13 ms]
+  Pass  Status 409
+  Pass  error_code = CONFLICT
+  Pass  Lỗi có dạng {error_code, message}
+  Pass  Không trả hashed_password
+
+Sub-folder [409 CONFLICT] Thay bộ testcase của bài đã có bài nộp
+
+  PATCH http://localhost:8000/courses/CS101-2026A/lessons/121/problems/153 [409 Conflict, 254 B, 19 ms]
+  Pass  Status 409
+  Pass  error_code = CONFLICT
+  Pass  Lỗi có dạng {error_code, message}
+  Pass  Không trả hashed_password
+
+Sub-folder [403 FORBIDDEN] Teacher khác xoá bài
+
+  DELETE http://localhost:8000/courses/PB-MXY7EQ7Z/lessons/128/problems/162 [403 Forbidden, 211 B, 10 ms]
+  Pass  Status 403
+  Pass  error_code = FORBIDDEN
+  Pass  Lỗi có dạng {error_code, message}
+  Pass  Không trả hashed_password
+
+Sub-folder [403 FORBIDDEN] Admin xoá bài trong buổi học (Admin chỉ xem)
+
+  DELETE http://localhost:8000/courses/PB-MXY7EQ7Z/lessons/128/problems/162 [403 Forbidden, 228 B, 8 ms]
+  Pass  Status 403
+  Pass  error_code = FORBIDDEN
+  Pass  Lỗi có dạng {error_code, message}
+  Pass  Không trả hashed_password
+
+Sub-folder [409 CONFLICT] Xoá bài đã có bài nộp
+
+  DELETE http://localhost:8000/courses/CS101-2026A/lessons/121/problems/153 [409 Conflict, 212 B, 16 ms]
+  Pass  Status 409
+  Pass  error_code = CONFLICT
+  Pass  Lỗi có dạng {error_code, message}
+  Pass  Không trả hashed_password
+
+Sub-folder [204] Xoá bản sao chưa có bài nộp
+
+  DELETE http://localhost:8000/courses/PB-MXY7EQ7Z/lessons/128/problems/162 [204 No Content, 113 B, 26 ms]
+  Pass  Status 204
+  Pass  Không trả hashed_password
+
+Sub-folder [404 NOT_FOUND] Xoá bài đã xoá
+
+  DELETE http://localhost:8000/courses/PB-MXY7EQ7Z/lessons/128/problems/162 [404 Not Found, 219 B, 14 ms]
+  Pass  Status 404
+  Pass  error_code = NOT_FOUND
+  Pass  Lỗi có dạng {error_code, message}
+  Pass  Không trả hashed_password
+
+Sub-folder [200] Bài gốc trong bank không bị xoá theo bản sao
+
+  GET http://localhost:8000/problems/159 [200 OK, 2.58 KB, 12 ms]
+  Pass  Status 200
+  Pass  Không trả hashed_password
+  Pass  Bài bank còn nguyên 10 testcase
+
+Folder 07 Testcases
+Sub-folder [201] (chuẩn bị) GV01 tạo lớp PT-{{run}}
+
+  POST http://localhost:8000/courses [201 Created, 454 B, 19 ms]
+  Pass  Status 201
+  Pass  Không trả hashed_password
+
+Sub-folder [201] (chuẩn bị) GV01 tạo buổi học đang mở trong PT-{{run}}
+
+  POST http://localhost:8000/courses/PT-MXY7EQ7Z/lessons [201 Created, 640 B, 24 ms]
+  Pass  Status 201
+  Pass  Không trả hashed_password
+
+Sub-folder [201] (chuẩn bị) GV01 tạo bài 10 testcase (3 mẫu, 7 ẩn)
+
+  POST http://localhost:8000/courses/PT-MXY7EQ7Z/lessons/130/problems/new [201 Created, 2.48 KB, 31 ms]
+  Pass  Status 201
+  Pass  Không trả hashed_password
+  Pass  10 testcase
+
+Sub-folder [200] Chủ lớp xem danh sách testcase
+
+  GET http://localhost:8000/courses/PT-MXY7EQ7Z/lessons/130/problems/163/testcases [200 OK, 1.38 KB, 14 ms]
+  Pass  Status 200
+  Pass  Không trả hashed_password
+  Pass  3 mẫu, 7 ẩn
+  Pass  Testcase dạng JSON args
+
+Sub-folder [200] Lọc is_sample=false
+
+  GET http://localhost:8000/courses/PT-MXY7EQ7Z/lessons/130/problems/163/testcases?is_sample=false [200 OK, 1.03 KB, 14 ms]
+  Pass  Status 200
+  Pass  Không trả hashed_password
+  Pass  Chỉ 7 testcase ẩn
+
+Sub-folder [200] Admin xem danh sách testcase (chỉ xem)
+
+  GET http://localhost:8000/courses/PT-MXY7EQ7Z/lessons/130/problems/163/testcases [200 OK, 1.38 KB, 10 ms]
+  Pass  Status 200
+  Pass  Không trả hashed_password
+  Pass  Admin thấy đủ 10
+
+Sub-folder [200] Student luôn chỉ nhận testcase mẫu dù lọc is_sample=false
+
+  GET http://localhost:8000/courses/CS101-2026A/lessons/121/problems/153/testcases?is_sample=false [200 OK, 531 B, 12 ms]
+  Pass  Status 200
+  Pass  Không trả hashed_password
+  Pass  Không lộ testcase ẩn
+
+Sub-folder [403 FORBIDDEN] Teacher khác xem testcase
+
+  GET http://localhost:8000/courses/PT-MXY7EQ7Z/lessons/130/problems/163/testcases [403 Forbidden, 216 B, 9 ms]
+  Pass  Status 403
+  Pass  error_code = FORBIDDEN
+  Pass  Lỗi có dạng {error_code, message}
+  Pass  Không trả hashed_password
+
+Sub-folder [403 FORBIDDEN] Student chưa ghi danh xem testcase
+
+  GET http://localhost:8000/courses/CS101-2026A/lessons/121/problems/153/testcases [403 Forbidden, 216 B, 8 ms]
+  Pass  Status 403
+  Pass  error_code = FORBIDDEN
+  Pass  Lỗi có dạng {error_code, message}
+  Pass  Không trả hashed_password
+
+Sub-folder [404 NOT_FOUND] Xem testcase của bài không thuộc buổi
+
+  GET http://localhost:8000/courses/PT-MXY7EQ7Z/lessons/130/problems/153/testcases [404 Not Found, 219 B, 10 ms]
+  Pass  Status 404
+  Pass  error_code = NOT_FOUND
+  Pass  Lỗi có dạng {error_code, message}
+  Pass  Không trả hashed_password
+
+Sub-folder [200] Thêm testcase
+
+  POST http://localhost:8000/courses/PT-MXY7EQ7Z/lessons/130/problems/163/testcases [200 OK, 2.59 KB, 46 ms]
+  Pass  Status 200
+  Pass  Không trả hashed_password
+  Pass  Có 11 testcase
+
+Sub-folder [422 VALIDATION_ERROR] Thêm testcase thiếu expected_output
+
+  POST http://localhost:8000/courses/PT-MXY7EQ7Z/lessons/130/problems/163/testcases [422 Unprocessable Entity, 203 B, 10 ms]
+  Pass  Status 422
+  Pass  error_code = VALIDATION_ERROR
+  Pass  Lỗi có dạng {error_code, message}
+  Pass  Không trả hashed_password
+
+Sub-folder [422 INVALID_FORMAT] Thêm testcase input không phải mảng
+
+  POST http://localhost:8000/courses/PT-MXY7EQ7Z/lessons/130/problems/163/testcases [422 Unprocessable Entity, 257 B, 14 ms]
+  Pass  Status 422
+  Pass  error_code = INVALID_FORMAT
+  Pass  Lỗi có dạng {error_code, message}
+  Pass  Không trả hashed_password
+
+Sub-folder [422 INVALID_FORMAT] Thêm testcase sai số đối số
+
+  POST http://localhost:8000/courses/PT-MXY7EQ7Z/lessons/130/problems/163/testcases [422 Unprocessable Entity, 248 B, 14 ms]
+  Pass  Status 422
+  Pass  error_code = INVALID_FORMAT
+  Pass  Lỗi có dạng {error_code, message}
+  Pass  Không trả hashed_password
+  Pass  Message nói số đối số
+
+Sub-folder [422 INVALID_FORMAT] Thêm testcase đối số sai kiểu
+
+  POST http://localhost:8000/courses/PT-MXY7EQ7Z/lessons/130/problems/163/testcases [422 Unprocessable Entity, 290 B, 14 ms]
+  Pass  Status 422
+  Pass  error_code = INVALID_FORMAT
+  Pass  Lỗi có dạng {error_code, message}
+  Pass  Không trả hashed_password
+  Pass  Message chỉ rõ tham số a
+
+Sub-folder [422 INVALID_FORMAT] Thêm testcase số vượt int 32-bit
+
+  POST http://localhost:8000/courses/PT-MXY7EQ7Z/lessons/130/problems/163/testcases [422 Unprocessable Entity, 294 B, 22 ms]
+  Pass  Status 422
+  Pass  error_code = INVALID_FORMAT
+  Pass  Lỗi có dạng {error_code, message}
+  Pass  Không trả hashed_password
+
+Sub-folder [403 FORBIDDEN] Teacher khác thêm testcase
+
+  POST http://localhost:8000/courses/PT-MXY7EQ7Z/lessons/130/problems/163/testcases [403 Forbidden, 228 B, 9 ms]
+  Pass  Status 403
+  Pass  error_code = FORBIDDEN
+  Pass  Lỗi có dạng {error_code, message}
+  Pass  Không trả hashed_password
+
+Sub-folder [403 FORBIDDEN] Admin thêm testcase (Admin chỉ xem)
+
+  POST http://localhost:8000/courses/PT-MXY7EQ7Z/lessons/130/problems/163/testcases [403 Forbidden, 228 B, 9 ms]
+  Pass  Status 403
+  Pass  error_code = FORBIDDEN
+  Pass  Lỗi có dạng {error_code, message}
+  Pass  Không trả hashed_password
+
+Sub-folder [409 CONFLICT] Thêm testcase cho bài đã có bài nộp
+
+  POST http://localhost:8000/courses/CS101-2026A/lessons/121/problems/153/testcases [409 Conflict, 228 B, 14 ms]
+  Pass  Status 409
+  Pass  error_code = CONFLICT
+  Pass  Lỗi có dạng {error_code, message}
+  Pass  Không trả hashed_password
+
+Sub-folder [200] Sửa testcase thành mẫu
+
+  PATCH http://localhost:8000/courses/PT-MXY7EQ7Z/lessons/130/problems/163/testcases/2036 [200 OK, 2.59 KB, 37 ms]
+  Pass  Status 200
+  Pass  Không trả hashed_password
+  Pass  is_sample = true, 4 mẫu
+
+Sub-folder [200] Sửa input và expected_output
+
+  PATCH http://localhost:8000/courses/PT-MXY7EQ7Z/lessons/130/problems/163/testcases/2036 [200 OK, 2.59 KB, 32 ms]
+  Pass  Status 200
+  Pass  Không trả hashed_password
+  Pass  Giá trị mới, giữ is_sample
+
+Sub-folder [422 INVALID_FORMAT] Sửa expected_output thành null (không đúng kiểu int)
+
+  PATCH http://localhost:8000/courses/PT-MXY7EQ7Z/lessons/130/problems/163/testcases/2036 [422 Unprocessable Entity, 292 B, 13 ms]
+  Pass  Status 422
+  Pass  error_code = INVALID_FORMAT
+  Pass  Lỗi có dạng {error_code, message}
+  Pass  Không trả hashed_password
+
+Sub-folder [422 INVALID_FORMAT] Sửa input sai kiểu theo chữ ký
+
+  PATCH http://localhost:8000/courses/PT-MXY7EQ7Z/lessons/130/problems/163/testcases/2036 [422 Unprocessable Entity, 287 B, 15 ms]
+  Pass  Status 422
+  Pass  error_code = INVALID_FORMAT
+  Pass  Lỗi có dạng {error_code, message}
+  Pass  Không trả hashed_password
+
+Sub-folder [404 NOT_FOUND] Sửa testcase không tồn tại
+
+  PATCH http://localhost:8000/courses/PT-MXY7EQ7Z/lessons/130/problems/163/testcases/999999999 [404 Not Found, 198 B, 12 ms]
+  Pass  Status 404
+  Pass  error_code = NOT_FOUND
+  Pass  Lỗi có dạng {error_code, message}
+  Pass  Không trả hashed_password
+
+Sub-folder [404 NOT_FOUND] Sửa testcase của bài khác
+
+  PATCH http://localhost:8000/courses/PT-MXY7EQ7Z/lessons/130/problems/163/testcases/1914 [404 Not Found, 198 B, 15 ms]
+  Pass  Status 404
+  Pass  error_code = NOT_FOUND
+  Pass  Lỗi có dạng {error_code, message}
+  Pass  Không trả hashed_password
+
+Sub-folder [403 FORBIDDEN] Teacher khác sửa testcase
+
+  PATCH http://localhost:8000/courses/PT-MXY7EQ7Z/lessons/130/problems/163/testcases/2036 [403 Forbidden, 228 B, 10 ms]
+  Pass  Status 403
+  Pass  error_code = FORBIDDEN
+  Pass  Lỗi có dạng {error_code, message}
+  Pass  Không trả hashed_password
+
+Sub-folder [409 CONFLICT] Sửa testcase của bài đã có bài nộp
+
+  PATCH http://localhost:8000/courses/CS101-2026A/lessons/121/problems/153/testcases/1914 [409 Conflict, 228 B, 15 ms]
+  Pass  Status 409
+  Pass  error_code = CONFLICT
+  Pass  Lỗi có dạng {error_code, message}
+  Pass  Không trả hashed_password
+
+Sub-folder [200] Đổi trạng thái mẫu hàng loạt
+
+  PATCH http://localhost:8000/courses/PT-MXY7EQ7Z/lessons/130/problems/163/testcases/batch [200 OK, 2.59 KB, 32 ms]
+  Pass  Status 200
+  Pass  Không trả hashed_password
+  Pass  is_sample = false, còn 3 mẫu
+
+Sub-folder [422 INVALID_FORMAT] Đổi testcase mẫu thành ẩn làm còn dưới 3 mẫu
+
+  PATCH http://localhost:8000/courses/PT-MXY7EQ7Z/lessons/130/problems/163/testcases/2026 [422 Unprocessable Entity, 246 B, 17 ms]
+  Pass  Status 422
+  Pass  error_code = INVALID_FORMAT
+  Pass  Lỗi có dạng {error_code, message}
+  Pass  Không trả hashed_password
+
+Sub-folder [422 INVALID_FORMAT] Batch làm còn dưới 5 testcase ẩn
+
+  PATCH http://localhost:8000/courses/PT-MXY7EQ7Z/lessons/130/problems/163/testcases/batch [422 Unprocessable Entity, 248 B, 16 ms]
+  Pass  Status 422
+  Pass  error_code = INVALID_FORMAT
+  Pass  Lỗi có dạng {error_code, message}
+  Pass  Không trả hashed_password
+  Pass  Message nói về hidden testcase
+
+Sub-folder [422 VALIDATION_ERROR] Batch danh sách rỗng
+
+  PATCH http://localhost:8000/courses/PT-MXY7EQ7Z/lessons/130/problems/163/testcases/batch [422 Unprocessable Entity, 231 B, 8 ms]
+  Pass  Status 422
+  Pass  error_code = VALIDATION_ERROR
+  Pass  Lỗi có dạng {error_code, message}
+  Pass  Không trả hashed_password
+
+Sub-folder [404 NOT_FOUND] Batch có testcase của bài khác
+
+  PATCH http://localhost:8000/courses/PT-MXY7EQ7Z/lessons/130/problems/163/testcases/batch [404 Not Found, 242 B, 14 ms]
+  Pass  Status 404
+  Pass  error_code = NOT_FOUND
+  Pass  Lỗi có dạng {error_code, message}
+  Pass  Không trả hashed_password
+
+Sub-folder [403 FORBIDDEN] Teacher khác đổi mẫu hàng loạt
+
+  PATCH http://localhost:8000/courses/PT-MXY7EQ7Z/lessons/130/problems/163/testcases/batch [403 Forbidden, 228 B, 10 ms]
+  Pass  Status 403
+  Pass  error_code = FORBIDDEN
+  Pass  Lỗi có dạng {error_code, message}
+  Pass  Không trả hashed_password
+
+Sub-folder [409 CONFLICT] Batch trên bài đã có bài nộp
+
+  PATCH http://localhost:8000/courses/CS101-2026A/lessons/121/problems/153/testcases/batch [409 Conflict, 228 B, 17 ms]
+  Pass  Status 409
+  Pass  error_code = CONFLICT
+  Pass  Lỗi có dạng {error_code, message}
+  Pass  Không trả hashed_password
+
+Sub-folder [200] Preview payload hợp lệ
+
+  POST http://localhost:8000/courses/PT-MXY7EQ7Z/lessons/130/problems/163/testcases/preview [200 OK, 210 B, 15 ms]
+  Pass  Status 200
+  Pass  Không trả hashed_password
+  Pass  valid, 10 testcase: 3 mẫu, 7 ẩn
+
+Sub-folder [200] Preview báo lỗi từng phần tử theo chữ ký
+
+  POST http://localhost:8000/courses/PT-MXY7EQ7Z/lessons/130/problems/163/testcases/preview [200 OK, 703 B, 13 ms]
+  Pass  Status 200
+  Pass  Không trả hashed_password
+  Pass  valid = false, lỗi ở phần tử 2, 3, 4, 5
+  Pass  Phần tử sai không được đếm
+
+Sub-folder [200] Preview báo thiếu số lượng (2 testcase)
+
+  POST http://localhost:8000/courses/PT-MXY7EQ7Z/lessons/130/problems/163/testcases/preview [200 OK, 416 B, 15 ms]
+  Pass  Status 200
+  Pass  Không trả hashed_password
+  Pass  valid = false, lỗi tổng 10–50
+
+Sub-folder [200] Preview cảnh báo nhiều testcase cùng expected_output
+
+  POST http://localhost:8000/courses/PT-MXY7EQ7Z/lessons/130/problems/163/testcases/preview [200 OK, 285 B, 13 ms]
+  Pass  Status 200
+  Pass  Không trả hashed_password
+  Pass  valid nhưng có cảnh báo
+
+Sub-folder [200] Admin preview testcase (chỉ kiểm tra)
+
+  POST http://localhost:8000/courses/PT-MXY7EQ7Z/lessons/130/problems/163/testcases/preview [200 OK, 210 B, 12 ms]
+  Pass  Status 200
+  Pass  Không trả hashed_password
+  Pass  valid
+
+Sub-folder [200] Preview không ghi database
+
+  GET http://localhost:8000/courses/PT-MXY7EQ7Z/lessons/130/problems/163/testcases [200 OK, 1.5 KB, 15 ms]
+  Pass  Status 200
+  Pass  Không trả hashed_password
+  Pass  Vẫn 11 testcase
+
+Sub-folder [422 VALIDATION_ERROR] Preview danh sách rỗng
+
+  POST http://localhost:8000/courses/PT-MXY7EQ7Z/lessons/130/problems/163/testcases/preview [422 Unprocessable Entity, 228 B, 8 ms]
+  Pass  Status 422
+  Pass  error_code = VALIDATION_ERROR
+  Pass  Lỗi có dạng {error_code, message}
+  Pass  Không trả hashed_password
+
+Sub-folder [403 FORBIDDEN] Student preview testcase
+
+  POST http://localhost:8000/courses/CS101-2026A/lessons/121/problems/153/testcases/preview [403 Forbidden, 228 B, 8 ms]
+  Pass  Status 403
+  Pass  error_code = FORBIDDEN
+  Pass  Lỗi có dạng {error_code, message}
+  Pass  Không trả hashed_password
+
+Sub-folder [403 FORBIDDEN] Teacher khác preview testcase
+
+  POST http://localhost:8000/courses/PT-MXY7EQ7Z/lessons/130/problems/163/testcases/preview [403 Forbidden, 216 B, 11 ms]
+  Pass  Status 403
+  Pass  error_code = FORBIDDEN
+  Pass  Lỗi có dạng {error_code, message}
+  Pass  Không trả hashed_password
+
+Sub-folder [200] Tải testcase dạng JSON
+
+  GET http://localhost:8000/courses/PT-MXY7EQ7Z/lessons/130/problems/163/testcases/download [200 OK, 2.32 KB, 19 ms]
+  Pass  Status 200
+  Pass  Không trả hashed_password
+  Pass  Tên file testcases_<id>.json
+  Pass  Đủ 11 testcase, có cả testcase ẩn
+  Pass  Có marker json_args/json để upload lại
+
+Sub-folder [200] Tải testcase dạng ZIP
+
+  GET http://localhost:8000/courses/PT-MXY7EQ7Z/lessons/130/problems/163/testcases/download?format=zip [200 OK, 640 B, 16 ms]
+  Pass  Status 200
+  Pass  Không trả hashed_password
+  Pass  Tên file .zip
+  Pass  Content-Type application/zip
+
+Sub-folder [200] Admin tải testcase (chỉ xem)
+
+  GET http://localhost:8000/courses/PT-MXY7EQ7Z/lessons/130/problems/163/testcases/download [200 OK, 2.32 KB, 16 ms]
+  Pass  Status 200
+  Pass  Không trả hashed_password
+  Pass  Có 11 testcase
+
+Sub-folder [422 VALIDATION_ERROR] Tải testcase format không hỗ trợ
+
+  GET http://localhost:8000/courses/PT-MXY7EQ7Z/lessons/130/problems/163/testcases/download?format=xml [422 Unprocessable Entity, 226 B, 14 ms]
+  Pass  Status 422
+  Pass  error_code = VALIDATION_ERROR
+  Pass  Lỗi có dạng {error_code, message}
+  Pass  Không trả hashed_password
+
+Sub-folder [403 FORBIDDEN] Student tải testcase
+
+  GET http://localhost:8000/courses/CS101-2026A/lessons/121/problems/153/testcases/download [403 Forbidden, 228 B, 9 ms]
+  Pass  Status 403
+  Pass  error_code = FORBIDDEN
+  Pass  Lỗi có dạng {error_code, message}
+  Pass  Không trả hashed_password
+
+Sub-folder [403 FORBIDDEN] Teacher khác tải testcase
+
+  GET http://localhost:8000/courses/PT-MXY7EQ7Z/lessons/130/problems/163/testcases/download [403 Forbidden, 216 B, 12 ms]
+  Pass  Status 403
+  Pass  error_code = FORBIDDEN
+  Pass  Lỗi có dạng {error_code, message}
+  Pass  Không trả hashed_password
+
+Sub-folder [403 FORBIDDEN] Teacher khác xoá testcase
+
+  DELETE http://localhost:8000/courses/PT-MXY7EQ7Z/lessons/130/problems/163/testcases/2036 [403 Forbidden, 228 B, 12 ms]
+  Pass  Status 403
+  Pass  error_code = FORBIDDEN
+  Pass  Lỗi có dạng {error_code, message}
+  Pass  Không trả hashed_password
+
+Sub-folder [403 FORBIDDEN] Admin xoá testcase (Admin chỉ xem)
+
+  DELETE http://localhost:8000/courses/PT-MXY7EQ7Z/lessons/130/problems/163/testcases/2036 [403 Forbidden, 228 B, 8 ms]
+  Pass  Status 403
+  Pass  error_code = FORBIDDEN
+  Pass  Lỗi có dạng {error_code, message}
+  Pass  Không trả hashed_password
+
+Sub-folder [204] Xoá testcase
+
+  DELETE http://localhost:8000/courses/PT-MXY7EQ7Z/lessons/130/problems/163/testcases/2036 [204 No Content, 113 B, 22 ms]
+  Pass  Status 204
+  Pass  Không trả hashed_password
+
+Sub-folder [404 NOT_FOUND] Xoá testcase đã xoá
+
+  DELETE http://localhost:8000/courses/PT-MXY7EQ7Z/lessons/130/problems/163/testcases/2036 [404 Not Found, 198 B, 15 ms]
+  Pass  Status 404
+  Pass  error_code = NOT_FOUND
+  Pass  Lỗi có dạng {error_code, message}
+  Pass  Không trả hashed_password
+
+Sub-folder [422 INVALID_FORMAT] Xoá testcase làm tổng dưới 10
+
+  DELETE http://localhost:8000/courses/PT-MXY7EQ7Z/lessons/130/problems/163/testcases/2029 [422 Unprocessable Entity, 237 B, 19 ms]
+  Pass  Status 422
+  Pass  error_code = INVALID_FORMAT
+  Pass  Lỗi có dạng {error_code, message}
+  Pass  Không trả hashed_password
+  Pass  Message nói tối thiểu 10
+
+Sub-folder [409 CONFLICT] Xoá testcase của bài đã có bài nộp
+
+  DELETE http://localhost:8000/courses/CS101-2026A/lessons/121/problems/153/testcases/1914 [409 Conflict, 228 B, 21 ms]
+  Pass  Status 409
+  Pass  error_code = CONFLICT
+  Pass  Lỗi có dạng {error_code, message}
+  Pass  Không trả hashed_password
+
+Sub-folder [422 INVALID_FORMAT] Upload file không phải JSON
+
+  POST http://localhost:8000/courses/PT-MXY7EQ7Z/lessons/130/problems/163/testcases/upload [422 Unprocessable Entity, 251 B, 10 ms]
+  Pass  Status 422
+  Pass  error_code = INVALID_FORMAT
+  Pass  Lỗi có dạng {error_code, message}
+  Pass  Không trả hashed_password
+
+Sub-folder [422 INVALID_FORMAT] Upload file chỉ 1 testcase (dưới 10)
+
+  POST http://localhost:8000/courses/PT-MXY7EQ7Z/lessons/130/problems/163/testcases/upload [422 Unprocessable Entity, 237 B, 18 ms]
+  Pass  Status 422
+  Pass  error_code = INVALID_FORMAT
+  Pass  Lỗi có dạng {error_code, message}
+  Pass  Không trả hashed_password
+
+Sub-folder [422 INVALID_FORMAT] Upload file testcase stdin-stdout cũ
+
+  POST http://localhost:8000/courses/PT-MXY7EQ7Z/lessons/130/problems/163/testcases/upload [422 Unprocessable Entity, 286 B, 9 ms]
+  Pass  Status 422
+  Pass  error_code = INVALID_FORMAT
+  Pass  Lỗi có dạng {error_code, message}
+  Pass  Không trả hashed_password
+
+Sub-folder [422 INVALID_FORMAT] Upload file testcase sai kiểu theo chữ ký
+
+  POST http://localhost:8000/courses/PT-MXY7EQ7Z/lessons/130/problems/163/testcases/upload [422 Unprocessable Entity, 294 B, 19 ms]
+  Pass  Status 422
+  Pass  error_code = INVALID_FORMAT
+  Pass  Lỗi có dạng {error_code, message}
+  Pass  Không trả hashed_password
+  Pass  Message có vị trí Testcase #4
+
+Sub-folder [403 FORBIDDEN] Teacher khác upload testcase
+
+  POST http://localhost:8000/courses/PT-MXY7EQ7Z/lessons/130/problems/163/testcases/upload [403 Forbidden, 210 B, 12 ms]
+  Pass  Status 403
+  Pass  error_code = FORBIDDEN
+  Pass  Lỗi có dạng {error_code, message}
+  Pass  Không trả hashed_password
+
+Sub-folder [403 FORBIDDEN] Student upload testcase
+
+  POST http://localhost:8000/courses/CS101-2026A/lessons/121/problems/153/testcases/upload [403 Forbidden, 228 B, 8 ms]
+  Pass  Status 403
+  Pass  error_code = FORBIDDEN
+  Pass  Lỗi có dạng {error_code, message}
+  Pass  Không trả hashed_password
+
+Sub-folder [409 CONFLICT] Upload testcase cho bài đã có bài nộp
+
+  POST http://localhost:8000/courses/CS101-2026A/lessons/121/problems/153/testcases/upload [409 Conflict, 228 B, 15 ms]
+  Pass  Status 409
+  Pass  error_code = CONFLICT
+  Pass  Lỗi có dạng {error_code, message}
+  Pass  Không trả hashed_password
+
+Sub-folder [200] Upload file JSON thay toàn bộ testcase
+
+  POST http://localhost:8000/courses/PT-MXY7EQ7Z/lessons/130/problems/163/testcases/upload [200 OK, 2.48 KB, 38 ms]
+  Pass  Status 200
+  Pass  Không trả hashed_password
+  Pass  Còn đúng 10 testcase của file (4 mẫu)
+  Pass  Testcase cũ bị thay
+
+Sub-folder [201] (chuẩn bị) GV01 tạo bài đủ 50 testcase (biên trên)
+
+  POST http://localhost:8000/courses/PT-MXY7EQ7Z/lessons/130/problems/new [201 Created, 7.23 KB, 34 ms]
+  Pass  Status 201
+  Pass  Không trả hashed_password
+  Pass  Có 50 testcase
+
+Sub-folder [409 CONFLICT] Thêm testcase khi bài đã đủ 50
+
+  POST http://localhost:8000/courses/PT-MXY7EQ7Z/lessons/130/problems/164/testcases [409 Conflict, 217 B, 15 ms]
+  Pass  Status 409
+  Pass  error_code = CONFLICT
+  Pass  Lỗi có dạng {error_code, message}
+  Pass  Không trả hashed_password
+
+Folder 08 Submissions
+Sub-folder [200] Teacher xem bài cần xử lý
+
+  GET http://localhost:8000/submissions/pending [200 OK, 14.65 KB, 17 ms]
+  Pass  Status 200
+  Pass  Không trả hashed_password
+  Pass  Có items, total, counts
+  Pass  counts có đủ 8 nhóm
+  Pass  Có bài nộp Setup của SV 6251071001
+
+Sub-folder [403 FORBIDDEN] Admin xem bài cần xử lý
+
+  GET http://localhost:8000/submissions/pending [403 Forbidden, 228 B, 7 ms]
+  Pass  Status 403
+  Pass  error_code = FORBIDDEN
+  Pass  Lỗi có dạng {error_code, message}
+  Pass  Không trả hashed_password
+
+Sub-folder [403 FORBIDDEN] Admin xem chi tiết bài nộp
+
+  GET http://localhost:8000/submissions/61 [403 Forbidden, 228 B, 7 ms]
+  Pass  Status 403
+  Pass  error_code = FORBIDDEN
+  Pass  Lỗi có dạng {error_code, message}
+  Pass  Không trả hashed_password
+
+Sub-folder [200] Teacher chỉ thấy bài nộp của lớp mình
+
+  GET http://localhost:8000/submissions/pending [200 OK, 14.65 KB, 13 ms]
+  Pass  Status 200
+  Pass  Không trả hashed_password
+  Pass  Chỉ thuộc CS101, CS102
+
+Sub-folder [200] Lọc filter=error chỉ có compile_error
+
+  GET http://localhost:8000/submissions/pending?filter=error [200 OK, 270 B, 11 ms]
+  Pass  Status 200
+  Pass  Không trả hashed_password
+  Pass  Số item = counts.error
+  Pass  Mọi item có status compile_error
+
+Sub-folder [200] limit=1 trả tối đa 1 item
+
+  GET http://localhost:8000/submissions/pending?limit=1 [200 OK, 692 B, 11 ms]
+  Pass  Status 200
+  Pass  Không trả hashed_password
+  Pass  <= 1 item
+
+Sub-folder [422] limit = 0
+
+  GET http://localhost:8000/submissions/pending?limit=0 [422 Unprocessable Entity, 231 B, 7 ms]
+  Pass  Status 422
+  Pass  Lỗi có dạng {error_code, message}
+  Pass  Không trả hashed_password
+
+Sub-folder [422] limit = 501
+
+  GET http://localhost:8000/submissions/pending?limit=501 [422 Unprocessable Entity, 230 B, 7 ms]
+  Pass  Status 422
+  Pass  Lỗi có dạng {error_code, message}
+  Pass  Không trả hashed_password
+
+Sub-folder [403 FORBIDDEN] Student xem bài cần xử lý
+
+  GET http://localhost:8000/submissions/pending [403 Forbidden, 228 B, 7 ms]
+  Pass  Status 403
+  Pass  error_code = FORBIDDEN
+  Pass  Lỗi có dạng {error_code, message}
+  Pass  Không trả hashed_password
+
+Sub-folder [200] Chủ lớp xem chi tiết bài nộp
+
+  GET http://localhost:8000/submissions/61 [200 OK, 1.81 KB, 13 ms]
+  Pass  Status 200
+  Pass  Không trả hashed_password
+  Pass  Có code và testcase
+
+Sub-folder [404] Teacher khác xem bài nộp ngoài phạm vi
+
+  GET http://localhost:8000/submissions/61 [404 Not Found, 200 B, 10 ms]
+  Pass  Status 404
+  Pass  Lỗi có dạng {error_code, message}
+  Pass  Không trả hashed_password
+
+Sub-folder [403 FORBIDDEN] Student xem chi tiết bài nộp
+
+  GET http://localhost:8000/submissions/61 [403 Forbidden, 228 B, 7 ms]
+  Pass  Status 403
+  Pass  error_code = FORBIDDEN
+  Pass  Lỗi có dạng {error_code, message}
+  Pass  Không trả hashed_password
+
+Sub-folder [404] Bài nộp không tồn tại
+
+  GET http://localhost:8000/submissions/999999 [404 Not Found, 200 B, 10 ms]
+  Pass  Status 404
+  Pass  Lỗi có dạng {error_code, message}
+  Pass  Không trả hashed_password
+
+Sub-folder [200] Chủ lớp ghi feedback
+
+  PATCH http://localhost:8000/submissions/62 [200 OK, 1.85 KB, 22 ms]
+  Pass  Status 200
+  Pass  Không trả hashed_password
+  Pass  Lưu feedback
+
+Sub-folder [200] Feedback chỉ có khoảng trắng lưu thành null
+
+  PATCH http://localhost:8000/submissions/62 [200 OK, 1.82 KB, 30 ms]
+  Pass  Status 200
+  Pass  Không trả hashed_password
+  Pass  feedback = null
+
+Sub-folder [422] Status không hợp lệ
+
+  PATCH http://localhost:8000/submissions/62 [422 Unprocessable Entity, 277 B, 11 ms]
+  Pass  Status 422
+  Pass  Lỗi có dạng {error_code, message}
+  Pass  Không trả hashed_password
+
+Sub-folder [422] Feedback dài quá 10.000 ký tự
+
+  PATCH http://localhost:8000/submissions/62 [422 Unprocessable Entity, 232 B, 8 ms]
+  Pass  Status 422
+  Pass  Lỗi có dạng {error_code, message}
+  Pass  Không trả hashed_password
+
+Sub-folder [404] Teacher khác cập nhật bài nộp
+
+  PATCH http://localhost:8000/submissions/62 [404 Not Found, 200 B, 10 ms]
+  Pass  Status 404
+  Pass  Lỗi có dạng {error_code, message}
+  Pass  Không trả hashed_password
+
+Sub-folder [403 FORBIDDEN] Student cập nhật bài nộp
+
+  PATCH http://localhost:8000/submissions/62 [403 Forbidden, 228 B, 8 ms]
+  Pass  Status 403
+  Pass  error_code = FORBIDDEN
+  Pass  Lỗi có dạng {error_code, message}
+  Pass  Không trả hashed_password
+
+Folder 09 Account Lock & Throttle
+Sub-folder [201] (chuẩn bị) GV01 tạo SV dùng thử khoá
+
+  POST http://localhost:8000/students [201 Created, 335 B, 251 ms]
+  Pass  Status 201
+  Pass  Không trả hashed_password
+  Pass  Tài khoản mới đang hoạt động
+
+Sub-folder [201] (chuẩn bị) GV01 thêm SV vào lớp CS101
+
+  POST http://localhost:8000/courses/CS101-2026A/enrollments [201 Created, 257 B, 20 ms]
+  Pass  Status 201
+  Pass  Không trả hashed_password
+
+Sub-folder [201] (chuẩn bị) Admin tạo giáo viên dùng thử
+
+  POST http://localhost:8000/teachers [201 Created, 322 B, 256 ms]
+  Pass  Status 201
+  Pass  Không trả hashed_password
+
+Sub-folder [200] (chuẩn bị) SV đăng nhập bằng mật khẩu tạm
+
+  POST http://localhost:8000/auth/login [200 OK, 920 B, 255 ms]
+  Pass  Status 200
+  Pass  Không trả hashed_password
+
+Sub-folder [403 FORBIDDEN] Student khoá tài khoản khác
+
+  POST http://localhost:8000/users/c7ce5bae-fa7b-4047-ae5a-fbfe5e5a6009/lock [403 Forbidden, 228 B, 11 ms]
+  Pass  Status 403
+  Pass  error_code = FORBIDDEN
+  Pass  Lỗi có dạng {error_code, message}
+  Pass  Không trả hashed_password
+
+Sub-folder [403 NOT_ALLOWED_TO_MANAGE_ACCOUNT] GV02 khoá SV không học lớp nào của mình
+
+  POST http://localhost:8000/users/c7ce5bae-fa7b-4047-ae5a-fbfe5e5a6009/lock [403 Forbidden, 245 B, 14 ms]
+  Pass  Status 403
+  Pass  error_code = NOT_ALLOWED_TO_MANAGE_ACCOUNT
+  Pass  Lỗi có dạng {error_code, message}
+  Pass  Không trả hashed_password
+
+Sub-folder [403 NOT_ALLOWED_TO_MANAGE_ACCOUNT] GV01 khoá giáo viên khác
+
+  POST http://localhost:8000/users/9fb020fb-2bf8-4fe4-af8d-4ef1c6c753ae/lock [403 Forbidden, 245 B, 10 ms]
+  Pass  Status 403
+  Pass  error_code = NOT_ALLOWED_TO_MANAGE_ACCOUNT
+  Pass  Lỗi có dạng {error_code, message}
+  Pass  Không trả hashed_password
+
+Sub-folder [403 NOT_ALLOWED_TO_MANAGE_ACCOUNT] GV01 khoá Admin
+
+  POST http://localhost:8000/users/03b11b2f-f1f3-4f98-976c-af8cfbaa0aa3/lock [403 Forbidden, 245 B, 9 ms]
+  Pass  Status 403
+  Pass  error_code = NOT_ALLOWED_TO_MANAGE_ACCOUNT
+  Pass  Lỗi có dạng {error_code, message}
+  Pass  Không trả hashed_password
+
+Sub-folder [403 NOT_ALLOWED_TO_MANAGE_ACCOUNT] Admin tự khoá chính mình
+
+  POST http://localhost:8000/users/03b11b2f-f1f3-4f98-976c-af8cfbaa0aa3/lock [403 Forbidden, 245 B, 8 ms]
+  Pass  Status 403
+  Pass  error_code = NOT_ALLOWED_TO_MANAGE_ACCOUNT
+  Pass  Lỗi có dạng {error_code, message}
+  Pass  Không trả hashed_password
+
+Sub-folder [404 USER_NOT_FOUND] Khoá tài khoản không tồn tại
+
+  POST http://localhost:8000/users/00000000-0000-4000-8000-000000000000/lock [404 Not Found, 207 B, 8 ms]
+  Pass  Status 404
+  Pass  error_code = USER_NOT_FOUND
+  Pass  Lỗi có dạng {error_code, message}
+  Pass  Không trả hashed_password
+
+Sub-folder [404 USER_NOT_FOUND] Khoá với id không phải UUID
+
+  POST http://localhost:8000/users/KHONGPHAIUUID/lock [404 Not Found, 207 B, 13 ms]
+  Pass  Status 404
+  Pass  error_code = USER_NOT_FOUND
+  Pass  Lỗi có dạng {error_code, message}
+  Pass  Không trả hashed_password
+
+Sub-folder [200] GV01 khoá SV đang học lớp mình
+
+  POST http://localhost:8000/users/c7ce5bae-fa7b-4047-ae5a-fbfe5e5a6009/lock [200 OK, 331 B, 19 ms]
+  Pass  Status 200
+  Pass  Không trả hashed_password
+  Pass  is_active = false
+  Pass  Đúng tài khoản
+
+Sub-folder [403 ACCOUNT_LOCKED] Token đang dùng của SV bị chặn ngay khi khoá
+
+  GET http://localhost:8000/users/me [403 Forbidden, 319 B, 7 ms]
+  Pass  Status 403
+  Pass  error_code = ACCOUNT_LOCKED
+  Pass  Lỗi có dạng {error_code, message}
+  Pass  Không trả hashed_password
+  Pass  Set-Cookie xoá refresh_token
+
+Sub-folder [403 ACCOUNT_LOCKED] SV bị khoá đăng nhập đúng mật khẩu
+
+  POST http://localhost:8000/auth/login [403 Forbidden, 319 B, 248 ms]
+  Pass  Status 403
+  Pass  error_code = ACCOUNT_LOCKED
+  Pass  Lỗi có dạng {error_code, message}
+  Pass  Không trả hashed_password
+  Pass  Không cấp token
+
+Sub-folder [401 INVALID_CREDENTIALS] SV bị khoá nhập sai mật khẩu vẫn nhận lỗi chung
+
+  POST http://localhost:8000/auth/login [401 Unauthorized, 223 B, 244 ms]
+  Pass  Status 401
+  Pass  error_code = INVALID_CREDENTIALS
+  Pass  Lỗi có dạng {error_code, message}
+  Pass  Không trả hashed_password
+  Pass  Thông báo chung, không lộ trạng thái khoá
+
+Sub-folder [200] GV01 khoá lại lần nữa vẫn thành công (idempotent)
+
+  POST http://localhost:8000/users/c7ce5bae-fa7b-4047-ae5a-fbfe5e5a6009/lock [200 OK, 331 B, 15 ms]
+  Pass  Status 200
+  Pass  Không trả hashed_password
+  Pass  Vẫn bị khoá
+
+Sub-folder [200] Admin khoá lại tài khoản GV01 đã khoá
+
+  POST http://localhost:8000/users/c7ce5bae-fa7b-4047-ae5a-fbfe5e5a6009/lock [200 OK, 331 B, 20 ms]
+  Pass  Status 200
+  Pass  Không trả hashed_password
+  Pass  Vẫn bị khoá
+
+Sub-folder [403 NOT_ALLOWED_TO_MANAGE_ACCOUNT] GV01 không mở khoá được tài khoản do Admin khoá
+
+  POST http://localhost:8000/users/c7ce5bae-fa7b-4047-ae5a-fbfe5e5a6009/unlock [403 Forbidden, 260 B, 15 ms]
+  Pass  Status 403
+  Pass  error_code = NOT_ALLOWED_TO_MANAGE_ACCOUNT
+  Pass  Lỗi có dạng {error_code, message}
+  Pass  Không trả hashed_password
+
+Sub-folder [200] Admin mở khoá
+
+  POST http://localhost:8000/users/c7ce5bae-fa7b-4047-ae5a-fbfe5e5a6009/unlock [200 OK, 330 B, 25 ms]
+  Pass  Status 200
+  Pass  Không trả hashed_password
+  Pass  is_active = true
+
+Sub-folder [200] Mở khoá tài khoản đang hoạt động vẫn thành công (idempotent)
+
+  POST http://localhost:8000/users/c7ce5bae-fa7b-4047-ae5a-fbfe5e5a6009/unlock [200 OK, 330 B, 7 ms]
+  Pass  Status 200
+  Pass  Không trả hashed_password
+  Pass  is_active = true
+
+Sub-folder [401 UNAUTHORIZED] Token cấp trước khi khoá vẫn bị thu hồi sau khi mở khoá
+
+  GET http://localhost:8000/users/me [401 Unauthorized, 214 B, 6 ms]
+  Pass  Status 401
+  Pass  error_code = UNAUTHORIZED
+  Pass  Lỗi có dạng {error_code, message}
+  Pass  Không trả hashed_password
+
+Sub-folder [200] SV đăng nhập lại được sau khi mở khoá
+
+  POST http://localhost:8000/auth/login [200 OK, 920 B, 241 ms]
+  Pass  Status 200
+  Pass  Không trả hashed_password
+
+Sub-folder [200] (chuẩn bị) GV01 khoá SV lần nữa
+
+  POST http://localhost:8000/users/c7ce5bae-fa7b-4047-ae5a-fbfe5e5a6009/lock [200 OK, 331 B, 23 ms]
+  Pass  Status 200
+  Pass  Không trả hashed_password
+  Pass  is_active = false
+
+Sub-folder [200] GV01 mở khoá tài khoản do chính GV khoá
+
+  POST http://localhost:8000/users/c7ce5bae-fa7b-4047-ae5a-fbfe5e5a6009/unlock [200 OK, 330 B, 19 ms]
+  Pass  Status 200
+  Pass  Không trả hashed_password
+  Pass  is_active = true
+
+Sub-folder [200] GV01 sửa họ tên SV đang học lớp mình
+
+  PATCH http://localhost:8000/users/c7ce5bae-fa7b-4047-ae5a-fbfe5e5a6009 [200 OK, 335 B, 16 ms]
+  Pass  Status 200
+  Pass  Không trả hashed_password
+  Pass  Họ tên mới
+  Pass  role_id gửi kèm bị bỏ qua, vẫn là Student
+
+Sub-folder [422 FIELD_NOT_EDITABLE] Sửa email sinh viên
+
+  PATCH http://localhost:8000/users/c7ce5bae-fa7b-4047-ae5a-fbfe5e5a6009 [422 Unprocessable Entity, 280 B, 8 ms]
+  Pass  Status 422
+  Pass  error_code = FIELD_NOT_EDITABLE
+  Pass  Lỗi có dạng {error_code, message}
+  Pass  Không trả hashed_password
+
+Sub-folder [422 FIELD_NOT_EDITABLE] Admin sửa mã sinh viên của giáo viên
+
+  PATCH http://localhost:8000/users/9fb020fb-2bf8-4fe4-af8d-4ef1c6c753ae [422 Unprocessable Entity, 269 B, 12 ms]
+  Pass  Status 422
+  Pass  error_code = FIELD_NOT_EDITABLE
+  Pass  Lỗi có dạng {error_code, message}
+  Pass  Không trả hashed_password
+
+Sub-folder [403 NOT_ALLOWED_TO_MANAGE_ACCOUNT] GV01 tự sửa thông tin của mình
+
+  PATCH http://localhost:8000/users/81e4fd13-ccc1-4eb6-b1ad-09555b7ad97f [403 Forbidden, 245 B, 7 ms]
+  Pass  Status 403
+  Pass  error_code = NOT_ALLOWED_TO_MANAGE_ACCOUNT
+  Pass  Lỗi có dạng {error_code, message}
+  Pass  Không trả hashed_password
+
+Sub-folder [403 NOT_ALLOWED_TO_MANAGE_ACCOUNT] GV01 sửa giáo viên khác
+
+  PATCH http://localhost:8000/users/9fb020fb-2bf8-4fe4-af8d-4ef1c6c753ae [403 Forbidden, 245 B, 7 ms]
+  Pass  Status 403
+  Pass  error_code = NOT_ALLOWED_TO_MANAGE_ACCOUNT
+  Pass  Lỗi có dạng {error_code, message}
+  Pass  Không trả hashed_password
+
+Sub-folder [403 FORBIDDEN] Student sửa tài khoản
+
+  PATCH http://localhost:8000/users/c7ce5bae-fa7b-4047-ae5a-fbfe5e5a6009 [403 Forbidden, 228 B, 9 ms]
+  Pass  Status 403
+  Pass  error_code = FORBIDDEN
+  Pass  Lỗi có dạng {error_code, message}
+  Pass  Không trả hashed_password
+
+Sub-folder [409 CONFLICT] Admin đổi email giáo viên trùng email GV01
+
+  PATCH http://localhost:8000/users/9fb020fb-2bf8-4fe4-af8d-4ef1c6c753ae [409 Conflict, 199 B, 13 ms]
+  Pass  Status 409
+  Pass  error_code = CONFLICT
+  Pass  Lỗi có dạng {error_code, message}
+  Pass  Không trả hashed_password
+
+Sub-folder [404 NOT_FOUND] Đổi sang lớp hành chính không tồn tại
+
+  PATCH http://localhost:8000/users/c7ce5bae-fa7b-4047-ae5a-fbfe5e5a6009 [404 Not Found, 222 B, 10 ms]
+  Pass  Status 404
+  Pass  error_code = NOT_FOUND
+  Pass  Lỗi có dạng {error_code, message}
+  Pass  Không trả hashed_password
+
+Sub-folder [401 INVALID_CREDENTIALS] Sai mật khẩu lần 1
+
+  POST http://localhost:8000/auth/login [401 Unauthorized, 223 B, 243 ms]
+  Pass  Status 401
+  Pass  error_code = INVALID_CREDENTIALS
+  Pass  Lỗi có dạng {error_code, message}
+  Pass  Không trả hashed_password
+
+Sub-folder [401 INVALID_CREDENTIALS] Sai mật khẩu lần 2
+
+  POST http://localhost:8000/auth/login [401 Unauthorized, 223 B, 248 ms]
+  Pass  Status 401
+  Pass  error_code = INVALID_CREDENTIALS
+  Pass  Lỗi có dạng {error_code, message}
+  Pass  Không trả hashed_password
+
+Sub-folder [401 INVALID_CREDENTIALS] Sai mật khẩu lần 3
+
+  POST http://localhost:8000/auth/login [401 Unauthorized, 223 B, 250 ms]
+  Pass  Status 401
+  Pass  error_code = INVALID_CREDENTIALS
+  Pass  Lỗi có dạng {error_code, message}
+  Pass  Không trả hashed_password
+
+Sub-folder [401 INVALID_CREDENTIALS] Sai mật khẩu lần 4
+
+  POST http://localhost:8000/auth/login [401 Unauthorized, 223 B, 250 ms]
+  Pass  Status 401
+  Pass  error_code = INVALID_CREDENTIALS
+  Pass  Lỗi có dạng {error_code, message}
+  Pass  Không trả hashed_password
+
+Sub-folder [429 LOGIN_RATE_LIMITED] Sai mật khẩu lần thứ 5 bị chặn
+
+  POST http://localhost:8000/auth/login [429 Too Many Requests, 272 B, 246 ms]
+  Pass  Status 429
+  Pass  error_code = LOGIN_RATE_LIMITED
+  Pass  Lỗi có dạng {error_code, message}
+  Pass  Không trả hashed_password
+
+Sub-folder [429 LOGIN_RATE_LIMITED] Nhập đúng mật khẩu khi đang bị chặn vẫn bị từ chối
+
+  POST http://localhost:8000/auth/login [429 Too Many Requests, 272 B, 18 ms]
+  Pass  Status 429
+  Pass  error_code = LOGIN_RATE_LIMITED
+  Pass  Lỗi có dạng {error_code, message}
+  Pass  Không trả hashed_password
+
+Sub-folder [200] Admin reset mật khẩu SV xoá luôn lượt chặn
+
+  POST http://localhost:8000/users/c7ce5bae-fa7b-4047-ae5a-fbfe5e5a6009/reset-password [200 OK, 209 B, 303 ms]
+  Pass  Status 200
+  Pass  Không trả hashed_password
+  Pass  Mật khẩu tạm = MSSV
+
+Sub-folder [200] SV đăng nhập được ngay sau khi reset
+
+  POST http://localhost:8000/auth/login [200 OK, 925 B, 323 ms]
+  Pass  Status 200
+  Pass  Không trả hashed_password
+  Pass  must_change_password = true
+
+Sub-folder [401 INVALID_CREDENTIALS] Email chưa đăng ký sai lần 1
+
+  POST http://localhost:8000/auth/login [401 Unauthorized, 223 B, 275 ms]
+  Pass  Status 401
+  Pass  error_code = INVALID_CREDENTIALS
+  Pass  Lỗi có dạng {error_code, message}
+  Pass  Không trả hashed_password
+
+Sub-folder [401 INVALID_CREDENTIALS] Email chưa đăng ký sai lần 2
+
+  POST http://localhost:8000/auth/login [401 Unauthorized, 223 B, 229 ms]
+  Pass  Status 401
+  Pass  error_code = INVALID_CREDENTIALS
+  Pass  Lỗi có dạng {error_code, message}
+  Pass  Không trả hashed_password
+
+Sub-folder [401 INVALID_CREDENTIALS] Email chưa đăng ký sai lần 3
+
+  POST http://localhost:8000/auth/login [401 Unauthorized, 223 B, 244 ms]
+  Pass  Status 401
+  Pass  error_code = INVALID_CREDENTIALS
+  Pass  Lỗi có dạng {error_code, message}
+  Pass  Không trả hashed_password
+
+Sub-folder [401 INVALID_CREDENTIALS] Email chưa đăng ký sai lần 4
+
+  POST http://localhost:8000/auth/login [401 Unauthorized, 223 B, 232 ms]
+  Pass  Status 401
+  Pass  error_code = INVALID_CREDENTIALS
+  Pass  Lỗi có dạng {error_code, message}
+  Pass  Không trả hashed_password
+
+Sub-folder [429 LOGIN_RATE_LIMITED] Email chưa đăng ký cũng bị chặn ở lần thứ 5
+
+  POST http://localhost:8000/auth/login [429 Too Many Requests, 272 B, 221 ms]
+  Pass  Status 429
+  Pass  error_code = LOGIN_RATE_LIMITED
+  Pass  Lỗi có dạng {error_code, message}
+  Pass  Không trả hashed_password
+
+Sub-folder [204] (dọn dẹp) GV01 xoá SV khỏi lớp CS101
+
+  DELETE http://localhost:8000/courses/CS101-2026A/enrollments/c7ce5bae-fa7b-4047-ae5a-fbfe5e5a6009 [204 No Content, 113 B, 11 ms]
+  Pass  Status 204
+  Pass  Không trả hashed_password
+
+Folder 10 Student Submissions
+Sub-folder [201] (chuẩn bị) GV01 tạo buổi đã hết hạn trong CS101
+
+  POST http://localhost:8000/courses/CS101-2026A/lessons [201 Created, 36.16 KB, 33 ms]
+  Pass  Status 201
+  Pass  Không trả hashed_password
+
+Sub-folder [201] (chuẩn bị) GV01 tạo đề trong buổi đã hết hạn
+
+  POST http://localhost:8000/courses/CS101-2026A/lessons/131/problems/new [201 Created, 2.47 KB, 21 ms]
+  Pass  Status 201
+  Pass  Không trả hashed_password
+
+Sub-folder [201] (chuẩn bị) GV01 tạo buổi chưa mở trong CS101
+
+  POST http://localhost:8000/courses/CS101-2026A/lessons [201 Created, 37.04 KB, 30 ms]
+  Pass  Status 201
+  Pass  Không trả hashed_password
+
+Sub-folder [201] (chuẩn bị) GV01 tạo đề trong buổi chưa mở
+
+  POST http://localhost:8000/courses/CS101-2026A/lessons/132/problems/new [201 Created, 2.47 KB, 23 ms]
+  Pass  Status 201
+  Pass  Không trả hashed_password
+
+Sub-folder [201] (chuẩn bị) GV01 tạo đề mới trong buổi Setup đang mở
+
+  POST http://localhost:8000/courses/CS101-2026A/lessons/121/problems/new [201 Created, 2.47 KB, 25 ms]
+  Pass  Status 201
+  Pass  Không trả hashed_password
+
+Sub-folder [202] SV nộp bài, nhận submission_id và trạng thái pending
+
+  POST http://localhost:8000/courses/CS101-2026A/lessons/121/problems/167/submissions [202 Accepted, 170 B, 28 ms]
+  Pass  Status 202
+  Pass  Không trả hashed_password
+  Pass  status = pending
+  Pass  submission_id là số
+
+Sub-folder [403 SUBMISSION_CLOSED] Nộp bài sau hạn
+
+  POST http://localhost:8000/courses/CS101-2026A/lessons/131/problems/165/submissions [403 Forbidden, 212 B, 10 ms]
+  Pass  Status 403
+  Pass  error_code = SUBMISSION_CLOSED
+  Pass  Lỗi có dạng {error_code, message}
+  Pass  Không trả hashed_password
+
+Sub-folder [404 NOT_FOUND] Nộp bài chưa mở (SV không thấy đề)
+
+  POST http://localhost:8000/courses/CS101-2026A/lessons/132/problems/166/submissions [404 Not Found, 219 B, 9 ms]
+  Pass  Status 404
+  Pass  error_code = NOT_FOUND
+  Pass  Lỗi có dạng {error_code, message}
+  Pass  Không trả hashed_password
+
+Sub-folder [409 CONFLICT] Nộp lại khi bài trước còn đang chấm
+
+  POST http://localhost:8000/courses/CS101-2026A/lessons/121/problems/167/submissions [409 Conflict, 242 B, 13 ms]
+  Pass  Status 409
+  Pass  error_code = CONFLICT
+  Pass  Lỗi có dạng {error_code, message}
+  Pass  Không trả hashed_password
+
+Sub-folder [403 FORBIDDEN] SV chưa ghi danh nộp bài
+
+  POST http://localhost:8000/courses/CS101-2026A/lessons/121/problems/153/submissions [403 Forbidden, 228 B, 10 ms]
+  Pass  Status 403
+  Pass  error_code = FORBIDDEN
+  Pass  Lỗi có dạng {error_code, message}
+  Pass  Không trả hashed_password
+
+Sub-folder [403 FORBIDDEN] Giáo viên nộp bài
+
+  POST http://localhost:8000/courses/CS101-2026A/lessons/121/problems/153/submissions [403 Forbidden, 228 B, 7 ms]
+  Pass  Status 403
+  Pass  error_code = FORBIDDEN
+  Pass  Lỗi có dạng {error_code, message}
+  Pass  Không trả hashed_password
+
+Sub-folder [422 INVALID_FORMAT] Ngôn ngữ không hỗ trợ
+
+  POST http://localhost:8000/courses/CS101-2026A/lessons/121/problems/153/submissions [422 Unprocessable Entity, 277 B, 6 ms]
+  Pass  Status 422
+  Pass  error_code = INVALID_FORMAT
+  Pass  Lỗi có dạng {error_code, message}
+  Pass  Không trả hashed_password
+
+Sub-folder [422 EMPTY_FIELD] Code chỉ có khoảng trắng
+
+  POST http://localhost:8000/courses/CS101-2026A/lessons/121/problems/153/submissions [422 Unprocessable Entity, 218 B, 6 ms]
+  Pass  Status 422
+  Pass  error_code = EMPTY_FIELD
+  Pass  Lỗi có dạng {error_code, message}
+  Pass  Không trả hashed_password
+
+Sub-folder [404 NOT_FOUND] Nộp đề không thuộc buổi học
+
+  POST http://localhost:8000/courses/CS101-2026A/lessons/121/problems/155/submissions [404 Not Found, 219 B, 12 ms]
+  Pass  Status 404
+  Pass  error_code = NOT_FOUND
+  Pass  Lỗi có dạng {error_code, message}
+  Pass  Không trả hashed_password
+
+Sub-folder [200] SV xem lịch sử bài nộp của mình
+
+  GET http://localhost:8000/submissions/mine [200 OK, 12.68 KB, 13 ms]
+  Pass  Status 200
+  Pass  Không trả hashed_password
+  Pass  Có 2 bài nộp của 00 Setup
+  Pass  total khớp số item
+
+Sub-folder [200] Lọc lịch sử theo problem_id
+
+  GET http://localhost:8000/submissions/mine?problem_id=153 [200 OK, 585 B, 8 ms]
+  Pass  Status 200
+  Pass  Không trả hashed_password
+  Pass  Có ít nhất 1 bài
+  Pass  Chỉ có bài của đề 1
+
+Sub-folder [200] SV chưa nộp bài nào nhận danh sách rỗng
+
+  GET http://localhost:8000/submissions/mine [200 OK, 227 B, 11 ms]
+  Pass  Status 200
+  Pass  Không trả hashed_password
+  Pass  Không có bài nộp
+
+Sub-folder [403 FORBIDDEN] Giáo viên gọi lịch sử bài nộp của sinh viên
+
+  GET http://localhost:8000/submissions/mine [403 Forbidden, 228 B, 6 ms]
+  Pass  Status 403
+  Pass  error_code = FORBIDDEN
+  Pass  Lỗi có dạng {error_code, message}
+  Pass  Không trả hashed_password
+
+Sub-folder [200] SV xem chi tiết bài nộp của mình
+
+  GET http://localhost:8000/submissions/mine/61 [200 OK, 930 B, 10 ms]
+  Pass  Status 200
+  Pass  Không trả hashed_password
+  Pass  Có code đã nộp
+  Pass  Đủ 10 testcase
+  Pass  Chỉ lộ testcase mẫu
+
+Sub-folder [404 NOT_FOUND] SV khác xem chi tiết bài nộp
+
+  GET http://localhost:8000/submissions/mine/61 [404 Not Found, 200 B, 7 ms]
+  Pass  Status 404
+  Pass  error_code = NOT_FOUND
+  Pass  Lỗi có dạng {error_code, message}
+  Pass  Không trả hashed_password
+
+Sub-folder [200] SV xem kết quả chấm rút gọn
+
+  GET http://localhost:8000/submissions/63/result [200 OK, 228 B, 10 ms]
+  Pass  Status 200
+  Pass  Không trả hashed_password
+  Pass  Đúng bài nộp
+  Pass  Đang chờ chấm (Judge0 không có trong môi trường test)
+  Pass  total_testcases = 10
+
+Sub-folder [404 NOT_FOUND] SV khác xem kết quả chấm
+
+  GET http://localhost:8000/submissions/63/result [404 Not Found, 200 B, 8 ms]
+  Pass  Status 404
+  Pass  error_code = NOT_FOUND
+  Pass  Lỗi có dạng {error_code, message}
+  Pass  Không trả hashed_password
+
+Sub-folder [403 FORBIDDEN] Giáo viên gọi API kết quả của sinh viên
+
+  GET http://localhost:8000/submissions/63/result [403 Forbidden, 228 B, 5 ms]
+  Pass  Status 403
+  Pass  error_code = FORBIDDEN
+  Pass  Lỗi có dạng {error_code, message}
+  Pass  Không trả hashed_password
+
+Sub-folder [409 CONFLICT] Chấm lại bài không bị lỗi hệ thống chấm
+
+  POST http://localhost:8000/submissions/63/regrade [409 Conflict, 233 B, 17 ms]
+  Pass  Status 409
+  Pass  error_code = CONFLICT
+  Pass  Lỗi có dạng {error_code, message}
+  Pass  Không trả hashed_password
+
+Sub-folder [403 FORBIDDEN] Admin chấm lại
+
+  POST http://localhost:8000/submissions/63/regrade [403 Forbidden, 228 B, 13 ms]
+  Pass  Status 403
+  Pass  error_code = FORBIDDEN
+  Pass  Lỗi có dạng {error_code, message}
+  Pass  Không trả hashed_password
+
+Sub-folder [403 FORBIDDEN] SV chấm lại
+
+  POST http://localhost:8000/submissions/63/regrade [403 Forbidden, 228 B, 6 ms]
+  Pass  Status 403
+  Pass  error_code = FORBIDDEN
+  Pass  Lỗi có dạng {error_code, message}
+  Pass  Không trả hashed_password
+
+Sub-folder [404 NOT_FOUND] GV02 chấm lại bài ngoài phạm vi
+
+  POST http://localhost:8000/submissions/63/regrade [404 Not Found, 200 B, 13 ms]
+  Pass  Status 404
+  Pass  error_code = NOT_FOUND
+  Pass  Lỗi có dạng {error_code, message}
+  Pass  Không trả hashed_password
+
+Sub-folder [404 NOT_FOUND] Chấm lại bài nộp không tồn tại
+
+  POST http://localhost:8000/submissions/999999999/regrade [404 Not Found, 200 B, 9 ms]
+  Pass  Status 404
+  Pass  error_code = NOT_FOUND
+  Pass  Lỗi có dạng {error_code, message}
+  Pass  Không trả hashed_password
+
+Folder 11 Grades & Dashboard
+Sub-folder [200] SV xem các lớp mình đang học
+
+  GET http://localhost:8000/students/1349d729-b34e-40d0-afb3-53edaf4376a8/courses [200 OK, 20.97 KB, 37 ms]
+  Pass  Status 200
+  Pass  Không trả hashed_password
+  Pass  Có CS101, CS102, CS301
+
+Sub-folder [200] GV01 chỉ thấy lớp của SV do mình tạo
+
+  GET http://localhost:8000/students/1349d729-b34e-40d0-afb3-53edaf4376a8/courses [200 OK, 39.62 KB, 86 ms]
+  Pass  Status 200
+  Pass  Không trả hashed_password
+  Pass  Có CS101, CS102
+  Pass  Không lộ CS301 của giáo viên khác
+  Pass  Mọi lớp do GV01 tạo
+
+Sub-folder [200] Admin thấy mọi lớp của SV
+
+  GET http://localhost:8000/students/1349d729-b34e-40d0-afb3-53edaf4376a8/courses [200 OK, 40.97 KB, 90 ms]
+  Pass  Status 200
+  Pass  Không trả hashed_password
+  Pass  Có CS101, CS102, CS301
+
+Sub-folder [403 FORBIDDEN] SV xem lớp của sinh viên khác
+
+  GET http://localhost:8000/students/9c7fba84-a035-4bb7-b6cb-cc7987117ca4/courses [403 Forbidden, 226 B, 12 ms]
+  Pass  Status 403
+  Pass  error_code = FORBIDDEN
+  Pass  Lỗi có dạng {error_code, message}
+  Pass  Không trả hashed_password
+
+Sub-folder [403 FORBIDDEN] GV02 xem SV không học lớp nào của mình
+
+  GET http://localhost:8000/students/1349d729-b34e-40d0-afb3-53edaf4376a8/courses [403 Forbidden, 226 B, 15 ms]
+  Pass  Status 403
+  Pass  error_code = FORBIDDEN
+  Pass  Lỗi có dạng {error_code, message}
+  Pass  Không trả hashed_password
+
+Sub-folder [404 NOT_FOUND] Admin xem sinh viên không tồn tại
+
+  GET http://localhost:8000/students/00000000-0000-4000-8000-000000000000/courses [404 Not Found, 200 B, 15 ms]
+  Pass  Status 404
+  Pass  error_code = NOT_FOUND
+  Pass  Lỗi có dạng {error_code, message}
+  Pass  Không trả hashed_password
+
+Sub-folder [404 NOT_FOUND] Admin xem tài khoản giáo viên như sinh viên
+
+  GET http://localhost:8000/students/81e4fd13-ccc1-4eb6-b1ad-09555b7ad97f/courses [404 Not Found, 200 B, 14 ms]
+  Pass  Status 404
+  Pass  error_code = NOT_FOUND
+  Pass  Lỗi có dạng {error_code, message}
+  Pass  Không trả hashed_password
+
+Sub-folder [404 NOT_FOUND] Id không phải UUID
+
+  GET http://localhost:8000/students/6251071001/courses [404 Not Found, 200 B, 10 ms]
+  Pass  Status 404
+  Pass  error_code = NOT_FOUND
+  Pass  Lỗi có dạng {error_code, message}
+  Pass  Không trả hashed_password
+
+Sub-folder [200] SV xem lịch sử ghi danh của mình
+
+  GET http://localhost:8000/students/1349d729-b34e-40d0-afb3-53edaf4376a8/enrollments [200 OK, 766 B, 12 ms]
+  Pass  Status 200
+  Pass  Không trả hashed_password
+  Pass  Có enrollment_id
+  Pass  Có CS301
+
+Sub-folder [200] GV01 chỉ thấy ghi danh vào lớp mình
+
+  GET http://localhost:8000/students/1349d729-b34e-40d0-afb3-53edaf4376a8/enrollments [200 OK, 554 B, 15 ms]
+  Pass  Status 200
+  Pass  Không trả hashed_password
+  Pass  Có CS101, CS102
+  Pass  Không lộ CS301 của giáo viên khác
+  Pass  Chỉ lớp của GV01
+
+Sub-folder [403 FORBIDDEN] GV02 xem ghi danh của SV ngoài lớp mình
+
+  GET http://localhost:8000/students/1349d729-b34e-40d0-afb3-53edaf4376a8/enrollments [403 Forbidden, 226 B, 10 ms]
+  Pass  Status 403
+  Pass  error_code = FORBIDDEN
+  Pass  Lỗi có dạng {error_code, message}
+  Pass  Không trả hashed_password
+
+Sub-folder [200] SV xem dashboard của mình
+
+  GET http://localhost:8000/students/1349d729-b34e-40d0-afb3-53edaf4376a8/dashboard [200 OK, 21.08 KB, 65 ms]
+  Pass  Status 200
+  Pass  Không trả hashed_password
+  Pass  Đếm đủ 3 lớp
+  Pass  Có ít nhất 2 đề của 00 Setup
+  Pass  Số bài đạt không vượt tổng số bài
+  Pass  Danh sách lớp khớp total_classes
+
+Sub-folder [200] GV01 xem dashboard SV chỉ tính lớp của mình
+
+  GET http://localhost:8000/students/1349d729-b34e-40d0-afb3-53edaf4376a8/dashboard [200 OK, 39.73 KB, 62 ms]
+  Pass  Status 200
+  Pass  Không trả hashed_password
+  Pass  Chỉ 2 lớp của GV01
+  Pass  Không có CS301
+
+Sub-folder [200] SV chưa học lớp nào có dashboard rỗng
+
+  GET http://localhost:8000/students/9c7fba84-a035-4bb7-b6cb-cc7987117ca4/dashboard [200 OK, 239 B, 8 ms]
+  Pass  Status 200
+  Pass  Không trả hashed_password
+  Pass  Không có lớp, không có bài
+  Pass  average_score = null
+
+Sub-folder [403 FORBIDDEN] SV xem dashboard của sinh viên khác
+
+  GET http://localhost:8000/students/1349d729-b34e-40d0-afb3-53edaf4376a8/dashboard [403 Forbidden, 226 B, 13 ms]
+  Pass  Status 403
+  Pass  error_code = FORBIDDEN
+  Pass  Lỗi có dạng {error_code, message}
+  Pass  Không trả hashed_password
+
+Sub-folder [403 FORBIDDEN] GV02 xem dashboard SV ngoài lớp mình
+
+  GET http://localhost:8000/students/1349d729-b34e-40d0-afb3-53edaf4376a8/dashboard [403 Forbidden, 226 B, 9 ms]
+  Pass  Status 403
+  Pass  error_code = FORBIDDEN
+  Pass  Lỗi có dạng {error_code, message}
+  Pass  Không trả hashed_password
+
+Sub-folder [200] GV01 xuất bảng điểm lớp mình
+
+  GET http://localhost:8000/courses/CS101-2026A/grades/export [200 OK, 7.36 KB, 67 ms]
+  Pass  Status 200
+  Pass  Không trả hashed_password
+  Pass  Là file xlsx
+  Pass  Tên file bang-diem-<course_id>.xlsx
+  Pass  Nội dung là file zip (xlsx bắt đầu bằng PK)
+
+Sub-folder [200] Admin xuất bảng điểm (chỉ đọc)
+
+  GET http://localhost:8000/courses/CS101-2026A/grades/export [200 OK, 7.36 KB, 53 ms]
+  Pass  Status 200
+  Pass  Không trả hashed_password
+  Pass  Là file xlsx
+  Pass  Tên file bang-diem-<course_id>.xlsx
+  Pass  Nội dung là file zip (xlsx bắt đầu bằng PK)
+
+Sub-folder [403 FORBIDDEN] GV02 xuất bảng điểm lớp của GV01
+
+  GET http://localhost:8000/courses/CS101-2026A/grades/export [403 Forbidden, 216 B, 11 ms]
+  Pass  Status 403
+  Pass  error_code = FORBIDDEN
+  Pass  Lỗi có dạng {error_code, message}
+  Pass  Không trả hashed_password
+
+Sub-folder [403 FORBIDDEN] SV xuất bảng điểm
+
+  GET http://localhost:8000/courses/CS101-2026A/grades/export [403 Forbidden, 228 B, 8 ms]
+  Pass  Status 403
+  Pass  error_code = FORBIDDEN
+  Pass  Lỗi có dạng {error_code, message}
+  Pass  Không trả hashed_password
+
+Sub-folder [404 NOT_FOUND] Xuất bảng điểm lớp không tồn tại
+
+  GET http://localhost:8000/courses/KHONGCO-MXY7EQ7Z/grades/export [404 Not Found, 201 B, 9 ms]
+  Pass  Status 404
+  Pass  error_code = NOT_FOUND
+  Pass  Lỗi có dạng {error_code, message}
+  Pass  Không trả hashed_password
+
+----------------------------------------------------------------------
+|                         |            executed |             failed |
+--------------------------+---------------------+---------------------
+|              iterations |                   1 |                  0 |
+--------------------------+---------------------+---------------------
+|                requests |                 456 |                  0 |
+--------------------------+---------------------+---------------------
+|            test-scripts |                 176 |                  0 |
+--------------------------+---------------------+---------------------
+|      prerequest-scripts |                   3 |                  0 |
+--------------------------+---------------------+---------------------
+|              assertions |                1699 |                  0 |
+----------------------------------------------------------------------
+| total run duration: 28 s                                           |
+----------------------------------------------------------------------
+| total data received: 699.28 KB (approx)                            |
+----------------------------------------------------------------------
+| average response time: 38 ms [min: 1 ms, max: 486 ms, s.d.: 74 ms] |
+----------------------------------------------------------------------

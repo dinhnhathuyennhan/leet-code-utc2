@@ -1,0 +1,9 @@
+$kind: http-request
+name: "[401 SESSION_REVOKED] Refresh token cũ của SV bị thu hồi sau khi reset"
+url: "{{base_url}}/auth/refresh-access-token"
+method: POST
+headers:
+  Cookie: refresh_token={{svpm_refresh}}
+auth:
+  type: noauth
+order: 23000

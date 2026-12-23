@@ -1,0 +1,17 @@
+$kind: http-request
+name: "[409 CONFLICT] Admin đổi email giáo viên trùng email GV01"
+method: PATCH
+url: "{{base_url}}/users/{{lk_teacher_id}}"
+order: 31000
+auth:
+  type: bearer
+  credentials:
+    token: "{{admin_token}}"
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "email": "{{teacher_email}}"
+    }

@@ -1,0 +1,17 @@
+$kind: http-request
+name: "[403 FORBIDDEN] Admin sửa bài trong buổi học (Admin chỉ xem)"
+method: PATCH
+url: "{{base_url}}/courses/PB-{{run}}/lessons/{{p6_lesson}}/problems/{{p6_bank_copy_id}}"
+order: 91000
+auth:
+  type: bearer
+  credentials:
+    token: "{{admin_token}}"
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "title": "Hack"
+    }

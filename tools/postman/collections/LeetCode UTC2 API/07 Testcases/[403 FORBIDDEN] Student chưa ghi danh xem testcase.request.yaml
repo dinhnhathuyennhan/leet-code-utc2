@@ -1,0 +1,9 @@
+$kind: http-request
+name: "[403 FORBIDDEN] Student chưa ghi danh xem testcase"
+method: GET
+url: "{{base_url}}/courses/{{seed_course_gv01}}/lessons/{{seed_lesson_1}}/problems/{{seed_problem_1}}/testcases"
+order: 9000
+auth:
+  type: bearer
+  credentials:
+    token: "{{student2_token}}"

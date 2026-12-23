@@ -1,0 +1,12 @@
+$kind: http-request
+method: POST
+url: "{{base_url}}/auth/logout"
+order: 10000
+auth:
+  type: noauth
+scripts:
+  - type: afterResponse
+    code: |-
+      const sc = pm.response.headers.all().filter((h) => h.key.toLowerCase() === 'set-cookie').map((h) => h.value).join('\n');
+      pm.test('Set-Cookie xoá refresh_token', () => { pm.expect(sc).to.include('refresh_token='); pm.expect(sc.toLowerCase()).to.include('max-age=0'); });
+    language: text/javascript

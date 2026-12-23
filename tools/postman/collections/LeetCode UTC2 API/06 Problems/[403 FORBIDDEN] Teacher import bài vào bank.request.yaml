@@ -1,0 +1,15 @@
+$kind: http-request
+name: "[403 FORBIDDEN] Teacher import bài vào bank"
+method: POST
+url: "{{base_url}}/problems/import"
+order: 33000
+auth:
+  type: bearer
+  credentials:
+    token: "{{teacher_token}}"
+body:
+  type: formdata
+  content:
+    - type: file
+      key: file
+      src: postman/fixtures/problem-import-legacy.json

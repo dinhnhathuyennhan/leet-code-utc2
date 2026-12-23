@@ -1,0 +1,25 @@
+$kind: http-request
+name: "[200] (chuẩn bị) Login SV mới bằng mật khẩu tạm = MSSV"
+url: "{{base_url}}/auth/login"
+method: POST
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "email": "{{svpm_code}}@st.utc2.edu.vn",
+      "password": "{{svpm_code}}"
+    }
+auth:
+  type: noauth
+scripts:
+  - type: afterResponse
+    code: |-
+      const b = pm.response.json();
+      pm.test('must_change_password = true', () => pm.expect(b.user.must_change_password).to.be.true);
+      pm.test('user.student_code = MSSV', () => pm.expect(b.user.student_code).to.eql(pm.variables.get('svpm_code')));
+      pm.collectionVariables.set('svpm_token', b.access_token);
+      pm.collectionVariables.set('svpm_refresh', pm.cookies.get('refresh_token'));
+    language: text/javascript
+order: 20000

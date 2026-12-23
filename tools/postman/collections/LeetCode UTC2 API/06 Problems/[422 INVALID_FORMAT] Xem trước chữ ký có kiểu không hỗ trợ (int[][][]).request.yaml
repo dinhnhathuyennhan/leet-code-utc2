@@ -1,0 +1,31 @@
+$kind: http-request
+name: "[422 INVALID_FORMAT] Xem trước chữ ký có kiểu không hỗ trợ (int[][][])"
+method: POST
+url: "{{base_url}}/problems/signature/preview"
+order: 6000
+auth:
+  type: bearer
+  credentials:
+    token: "{{teacher_token}}"
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "signature": {
+        "function_name": "f",
+        "params": [
+          {
+            "name": "grid",
+            "type": "int[][][]"
+          }
+        ],
+        "return_type": "int"
+      }
+    }
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('Message chỉ rõ field', () => pm.expect(pm.response.json().message).to.include('signature.params[0]'));
+    language: text/javascript

@@ -1,0 +1,8 @@
+$kind: http-request
+method: GET
+url: "{{base_url}}/submissions/{{seed_submission_1}}"
+order: 1600
+auth:
+  type: bearer
+  credentials:
+    token: "{{admin_token}}"

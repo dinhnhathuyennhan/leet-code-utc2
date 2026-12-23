@@ -1,0 +1,12 @@
+$kind: http-request
+method: GET
+url: "{{base_url}}/courses"
+order: 11000
+auth:
+  type: bearer
+  credentials:
+    token: "{{student2_token}}"
+scripts:
+  - type: afterResponse
+    code: pm.test('[]', () => pm.expect(pm.response.json()).to.eql([]));
+    language: text/javascript

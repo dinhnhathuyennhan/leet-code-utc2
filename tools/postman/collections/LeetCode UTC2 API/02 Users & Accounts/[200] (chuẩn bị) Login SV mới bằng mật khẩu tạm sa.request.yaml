@@ -1,0 +1,23 @@
+$kind: http-request
+name: "[200] (chuẩn bị) Login SV mới bằng mật khẩu tạm sau reset"
+url: "{{base_url}}/auth/login"
+method: POST
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "email": "{{svpm_code}}@st.utc2.edu.vn",
+      "password": "{{svpm_code}}"
+    }
+auth:
+  type: noauth
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('Sau reset: must_change_password = true', () => pm.expect(pm.response.json().user.must_change_password).to.be.true);
+      pm.collectionVariables.set('svpm_token', pm.response.json().access_token);
+      pm.collectionVariables.set('svpm_refresh', pm.cookies.get('refresh_token'));
+    language: text/javascript
+order: 30000

@@ -1,0 +1,30 @@
+$kind: http-request
+method: POST
+url: "{{base_url}}/auth/login"
+order: 1000
+auth:
+  type: noauth
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "email": "{{admin_email}}",
+      "password": "{{seed_password}}"
+    }
+scripts:
+  - type: afterResponse
+    code: |-
+      const b = pm.response.json();
+      pm.test('role_id = 1', () => pm.expect(b.user.role_id).to.eql(1));
+      pm.collectionVariables.set('admin_token', b.access_token);
+      pm.collectionVariables.set('seed_admin_id', b.user.user_id);
+      pm.collectionVariables.set('admin_refresh', pm.cookies.get('refresh_token') || '');
+      // Hậu tố cho dữ liệu tạo mới trong lần chạy này, tránh trùng khi chạy lại
+      pm.collectionVariables.set('run', Date.now().toString(36).toUpperCase());
+      // Buổi học Setup luôn đang mở: bắt đầu hôm qua, kết thúc sau 60 ngày (ngày theo giờ Việt Nam)
+      const vnDate = (offsetDays) => new Date(Date.now() + 7 * 3600e3 + offsetDays * 864e5).toISOString().slice(0, 10);
+      pm.collectionVariables.set('setup_start', vnDate(-1));
+      pm.collectionVariables.set('setup_end', vnDate(60));
+    language: text/javascript

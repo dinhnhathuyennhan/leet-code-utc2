@@ -1,0 +1,30 @@
+$kind: http-request
+name: "[201] (chuẩn bị) GV01 tạo buổi chưa mở trong CS101"
+method: POST
+url: "{{base_url}}/courses/{{seed_course_gv01}}/lessons"
+order: 3000
+auth:
+  type: bearer
+  credentials:
+    token: "{{teacher_token}}"
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "lesson_name": "Chưa mở {{run}}",
+      "start_date": "{{future_start}}",
+      "end_date": "{{future_end}}"
+    }
+scripts:
+  - type: beforeRequest
+    code: |-
+      const vnDate = (d) => new Date(Date.now() + 7 * 3600e3 + d * 864e5).toISOString().slice(0, 10);
+      pm.collectionVariables.set('future_start', vnDate(30));
+      pm.collectionVariables.set('future_end', vnDate(40));
+    language: text/javascript
+  - type: afterResponse
+    code: |-
+      pm.collectionVariables.set('future_lesson', Math.max(...pm.response.json().sessions.map((s) => s.id)));
+    language: text/javascript

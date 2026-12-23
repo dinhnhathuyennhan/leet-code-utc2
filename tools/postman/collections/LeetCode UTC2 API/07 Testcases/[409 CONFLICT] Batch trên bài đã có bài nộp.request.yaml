@@ -1,0 +1,20 @@
+$kind: http-request
+name: "[409 CONFLICT] Batch trên bài đã có bài nộp"
+method: PATCH
+url: "{{base_url}}/courses/{{seed_course_gv01}}/lessons/{{seed_lesson_1}}/problems/{{seed_problem_1}}/testcases/batch"
+order: 34000
+auth:
+  type: bearer
+  credentials:
+    token: "{{teacher_token}}"
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "testcase_ids": [
+        {{seed_testcase_1}}
+      ],
+      "is_sample": true
+    }

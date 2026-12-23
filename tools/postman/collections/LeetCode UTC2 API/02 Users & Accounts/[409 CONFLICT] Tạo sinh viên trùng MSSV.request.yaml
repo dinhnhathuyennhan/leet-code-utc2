@@ -1,0 +1,23 @@
+$kind: http-request
+method: POST
+url: "{{base_url}}/students"
+order: 11500
+auth:
+  type: bearer
+  credentials:
+    token: "{{admin_token}}"
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "student_code": "{{svpm_code}}",
+      "full_name": "Sinh Viên Postman",
+      "email": "9{{pm_seq}}@st.utc2.edu.vn",
+      "class_id": "{{seed_class}}"
+    }
+scripts:
+  - type: afterResponse
+    code: pm.test('Báo trùng MSSV', () => pm.expect(pm.response.json().message).to.eql('Mã sinh viên đã được sử dụng'));
+    language: text/javascript

@@ -1,0 +1,14 @@
+{
+  "testcases": [
+    {"input": [100, 200], "expected_output": 300, "is_sample": true},
+    {"input": [101, 201], "expected_output": 302, "is_sample": true},
+    {"input": [102, 202], "expected_output": 304, "is_sample": true},
+    {"input": [103, 203], "expected_output": 306, "is_sample": true},
+    {"input": [104, 204], "expected_output": 308, "is_sample": false},
+    {"input": [105, 205], "expected_output": 310, "is_sample": false},
+    {"input": [106, 206], "expected_output": 312, "is_sample": false},
+    {"input": [107, 207], "expected_output": 314, "is_sample": false},
+    {"input": [108, 208], "expected_output": 316, "is_sample": false},
+    {"input": [109, 209], "expected_output": 318, "is_sample": false}
+  ]
+}

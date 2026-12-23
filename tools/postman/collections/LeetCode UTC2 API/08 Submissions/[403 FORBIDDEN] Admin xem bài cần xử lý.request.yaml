@@ -1,0 +1,8 @@
+$kind: http-request
+method: GET
+url: "{{base_url}}/submissions/pending"
+order: 1500
+auth:
+  type: bearer
+  credentials:
+    token: "{{admin_token}}"

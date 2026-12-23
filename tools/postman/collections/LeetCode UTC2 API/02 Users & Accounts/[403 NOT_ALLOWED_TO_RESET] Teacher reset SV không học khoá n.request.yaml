@@ -1,0 +1,9 @@
+$kind: http-request
+name: "[403 NOT_ALLOWED_TO_RESET] Teacher reset SV không học khoá nào của mình"
+url: "{{base_url}}/users/{{seed_student2_id}}/reset-password"
+method: POST
+auth:
+  type: bearer
+  credentials:
+    token: "{{teacher_token}}"
+order: 27000

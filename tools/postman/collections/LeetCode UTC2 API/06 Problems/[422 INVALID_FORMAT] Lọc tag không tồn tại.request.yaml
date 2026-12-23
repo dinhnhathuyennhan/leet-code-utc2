@@ -1,0 +1,11 @@
+$kind: http-request
+name: "[422 INVALID_FORMAT] Lọc tag không tồn tại"
+method: GET
+url: "{{base_url}}/problems?tag=khong-ton-tai"
+queryParams:
+  tag: "khong-ton-tai"
+order: 57000
+auth:
+  type: bearer
+  credentials:
+    token: "{{teacher_token}}"

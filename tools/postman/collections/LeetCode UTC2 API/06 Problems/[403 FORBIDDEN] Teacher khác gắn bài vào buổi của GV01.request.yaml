@@ -1,0 +1,19 @@
+$kind: http-request
+name: "[403 FORBIDDEN] Teacher khác gắn bài vào buổi của GV01"
+method: POST
+url: "{{base_url}}/courses/PB-{{run}}/lessons/{{p6_lesson}}/problems"
+order: 70000
+auth:
+  type: bearer
+  credentials:
+    token: "{{teacher2_token}}"
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "problem_ids": [
+        {{p6_bank_id}}
+      ]
+    }

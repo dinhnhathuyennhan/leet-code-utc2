@@ -1,0 +1,8 @@
+$kind: http-request
+method: GET
+url: "{{base_url}}/courses/{{seed_course_gv02}}/enrollments"
+order: 36000
+auth:
+  type: bearer
+  credentials:
+    token: "{{student_token}}"

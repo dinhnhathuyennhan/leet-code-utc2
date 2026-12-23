@@ -1,0 +1,16 @@
+$kind: http-request
+method: POST
+url: "{{base_url}}/courses/KHONGCO-{{run}}/enrollments"
+order: 33000
+auth:
+  type: bearer
+  credentials:
+    token: "{{teacher_token}}"
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "student_id": "{{seed_student2_id}}"
+    }

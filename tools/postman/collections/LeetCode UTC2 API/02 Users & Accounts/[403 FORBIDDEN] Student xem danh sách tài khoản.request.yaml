@@ -1,0 +1,8 @@
+$kind: http-request
+method: GET
+url: "{{base_url}}/users"
+order: 18000
+auth:
+  type: bearer
+  credentials:
+    token: "{{student_token}}"

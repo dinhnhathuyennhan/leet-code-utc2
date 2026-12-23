@@ -1,0 +1,18 @@
+$kind: http-request
+name: "[422 EMPTY_FIELD] Code chỉ có khoảng trắng"
+method: POST
+url: "{{base_url}}/courses/{{seed_course_gv01}}/lessons/{{seed_lesson_1}}/problems/{{seed_problem_1}}/submissions"
+order: 13000
+auth:
+  type: bearer
+  credentials:
+    token: "{{student_token}}"
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "language": "python",
+      "code": "   \n  "
+    }

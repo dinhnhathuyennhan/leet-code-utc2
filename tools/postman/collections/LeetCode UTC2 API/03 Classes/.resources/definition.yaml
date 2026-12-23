@@ -1,0 +1,4 @@
+$kind: collection
+name: 03 Classes
+description: Lớp hành chính (docs/api-design-class.md).
+order: 4000

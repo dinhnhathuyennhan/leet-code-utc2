@@ -1,0 +1,17 @@
+$kind: http-request
+name: "[200] Student luôn chỉ nhận testcase mẫu dù lọc is_sample=false"
+method: GET
+url: "{{base_url}}/courses/{{seed_course_gv01}}/lessons/{{seed_lesson_1}}/problems/{{seed_problem_1}}/testcases?is_sample=false"
+queryParams:
+  is_sample: "false"
+order: 7000
+auth:
+  type: bearer
+  credentials:
+    token: "{{student_token}}"
+scripts:
+  - type: afterResponse
+    code: |-
+      const t = pm.response.json().testcases;
+      pm.test('Không lộ testcase ẩn', () => { pm.expect(t).to.have.lengthOf(3); t.forEach((x) => pm.expect(x.is_sample).to.be.true); });
+    language: text/javascript

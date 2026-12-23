@@ -1,0 +1,19 @@
+$kind: http-request
+method: POST
+url: "{{base_url}}/students"
+order: 12000
+auth:
+  type: bearer
+  credentials:
+    token: "{{student_token}}"
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "student_code": "6{{pm_seq}}",
+      "full_name": "Sinh Viên Postman",
+      "email": "6{{pm_seq}}@st.utc2.edu.vn",
+      "class_id": "{{seed_class}}"
+    }

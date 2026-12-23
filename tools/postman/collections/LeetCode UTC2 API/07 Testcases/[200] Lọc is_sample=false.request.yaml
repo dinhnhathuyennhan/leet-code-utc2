@@ -1,0 +1,17 @@
+$kind: http-request
+name: "[200] Lọc is_sample=false"
+method: GET
+url: "{{base_url}}/courses/PT-{{run}}/lessons/{{p7_lesson}}/problems/{{p7_problem}}/testcases?is_sample=false"
+queryParams:
+  is_sample: "false"
+order: 5000
+auth:
+  type: bearer
+  credentials:
+    token: "{{teacher_token}}"
+scripts:
+  - type: afterResponse
+    code: |-
+      const t = pm.response.json().testcases;
+      pm.test('Chỉ 7 testcase ẩn', () => { pm.expect(t).to.have.lengthOf(7); t.forEach((x) => pm.expect(x.is_sample).to.be.false); });
+    language: text/javascript

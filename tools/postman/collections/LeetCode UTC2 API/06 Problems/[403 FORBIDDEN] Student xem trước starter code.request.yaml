@@ -1,0 +1,30 @@
+$kind: http-request
+name: "[403 FORBIDDEN] Student xem trước starter code"
+method: POST
+url: "{{base_url}}/problems/signature/preview"
+order: 7000
+auth:
+  type: bearer
+  credentials:
+    token: "{{student_token}}"
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "signature": {
+        "function_name": "addTwo",
+        "params": [
+          {
+            "name": "a",
+            "type": "int"
+          },
+          {
+            "name": "b",
+            "type": "int"
+          }
+        ],
+        "return_type": "int"
+      }
+    }

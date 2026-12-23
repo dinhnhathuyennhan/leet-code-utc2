@@ -1,0 +1,19 @@
+$kind: http-request
+name: "[200] Lọc theo class_id chỉ trả sinh viên của lớp đó"
+url: "{{base_url}}/users?class_id={{seed_class}}&page_size=100"
+method: GET
+queryParams:
+  class_id: "{{seed_class}}"
+  page_size: "100"
+auth:
+  type: bearer
+  credentials:
+    token: "{{admin_token}}"
+scripts:
+  - type: afterResponse
+    code: |-
+      const items = pm.response.json().items;
+      pm.test('Có sinh viên trong kết quả', () => pm.expect(items).to.not.be.empty);
+      pm.test('Đúng lớp', () => items.forEach((u) => pm.expect(u.class_id).to.eql(pm.variables.get('seed_class'))));
+    language: text/javascript
+order: 16000

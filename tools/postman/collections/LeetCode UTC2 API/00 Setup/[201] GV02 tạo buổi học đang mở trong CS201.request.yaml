@@ -1,0 +1,24 @@
+$kind: http-request
+name: "[201] GV02 tạo buổi học đang mở trong CS201"
+method: POST
+url: "{{base_url}}/courses/{{seed_course_gv02}}/lessons"
+order: 8000
+auth:
+  type: bearer
+  credentials:
+    token: "{{teacher2_token}}"
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "lesson_name": "Setup GV02 {{run}}",
+      "start_date": "{{setup_start}}",
+      "end_date": "{{setup_end}}"
+    }
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.collectionVariables.set('seed_lesson_gv02', Math.max(...pm.response.json().sessions.map((s) => s.id)));
+    language: text/javascript

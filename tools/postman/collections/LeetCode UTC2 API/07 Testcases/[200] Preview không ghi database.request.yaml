@@ -1,0 +1,14 @@
+$kind: http-request
+name: "[200] Preview không ghi database"
+method: GET
+url: "{{base_url}}/courses/PT-{{run}}/lessons/{{p7_lesson}}/problems/{{p7_problem}}/testcases"
+order: 40000
+auth:
+  type: bearer
+  credentials:
+    token: "{{teacher_token}}"
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('Vẫn 11 testcase', () => pm.expect(pm.response.json().testcases).to.have.lengthOf(11));
+    language: text/javascript

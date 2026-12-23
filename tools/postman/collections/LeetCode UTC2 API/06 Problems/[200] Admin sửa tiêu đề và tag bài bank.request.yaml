@@ -1,0 +1,28 @@
+$kind: http-request
+name: "[200] Admin sửa tiêu đề và tag bài bank"
+method: PATCH
+url: "{{base_url}}/problems/{{p6_bank_id}}"
+order: 62000
+auth:
+  type: bearer
+  credentials:
+    token: "{{admin_token}}"
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "title": "PB{{run}} Cộng hai số (bank sửa)",
+      "tags": [
+        "math",
+        "array"
+      ]
+    }
+scripts:
+  - type: afterResponse
+    code: |-
+      const b = pm.response.json();
+      pm.test('Tiêu đề mới', () => pm.expect(b.title).to.include('(bank sửa)'));
+      pm.test('Tag theo sort_order', () => pm.expect(b.tags.map((t) => t.slug)).to.eql(['array', 'math']));
+    language: text/javascript

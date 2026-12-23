@@ -1,0 +1,21 @@
+$kind: http-request
+name: "[200] (chuẩn bị) SV đăng nhập bằng mật khẩu tạm"
+method: POST
+url: "{{base_url}}/auth/login"
+order: 4000
+auth:
+  type: noauth
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "email": "{{lk_email}}",
+      "password": "{{lk_code}}"
+    }
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.collectionVariables.set('lk_token', pm.response.json().access_token);
+    language: text/javascript

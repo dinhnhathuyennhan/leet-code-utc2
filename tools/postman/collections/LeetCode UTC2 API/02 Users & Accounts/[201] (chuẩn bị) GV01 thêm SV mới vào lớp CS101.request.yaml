@@ -1,0 +1,16 @@
+$kind: http-request
+method: POST
+url: "{{base_url}}/courses/{{seed_course_gv01}}/enrollments"
+order: 19000
+auth:
+  type: bearer
+  credentials:
+    token: "{{teacher_token}}"
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "student_id": "{{svpm_id}}"
+    }

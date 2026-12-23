@@ -1,0 +1,18 @@
+$kind: http-request
+name: "[403 SUBMISSION_CLOSED] Nộp bài sau hạn"
+method: POST
+url: "{{base_url}}/courses/{{seed_course_gv01}}/lessons/{{closed_lesson}}/problems/{{closed_problem}}/submissions"
+order: 7000
+auth:
+  type: bearer
+  credentials:
+    token: "{{student_token}}"
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "language": "python",
+      "code": "class Solution:\n    def addTwo(self, a: int, b: int) -> int:\n        return a + b"
+    }

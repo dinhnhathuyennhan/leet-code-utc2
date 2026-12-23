@@ -1,0 +1,8 @@
+$kind: http-request
+method: GET
+url: "{{base_url}}/courses/PM-{{run}}"
+order: 13000
+auth:
+  type: bearer
+  credentials:
+    token: "{{teacher2_token}}"

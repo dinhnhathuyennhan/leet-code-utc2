@@ -1,0 +1,21 @@
+$kind: http-request
+method: POST
+url: "{{base_url}}/courses/PM-{{run}}/lessons/{{lesson_a}}/duplicate"
+order: 23000
+auth:
+  type: bearer
+  credentials:
+    token: "{{teacher_token}}"
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "new_start_date": "2026-12-01",
+      "new_end_date": "2026-12-15"
+    }
+scripts:
+  - type: afterResponse
+    code: pm.test('Lớp có 3 buổi', () => pm.expect(pm.response.json().sessions).to.have.lengthOf(3));
+    language: text/javascript

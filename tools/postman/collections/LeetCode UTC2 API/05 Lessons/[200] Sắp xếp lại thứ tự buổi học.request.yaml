@@ -1,0 +1,25 @@
+$kind: http-request
+method: PATCH
+url: "{{base_url}}/courses/PM-{{run}}/lessons/reorder"
+order: 20000
+auth:
+  type: bearer
+  credentials:
+    token: "{{teacher_token}}"
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "order": [
+        {{lesson_b}},
+        {{lesson_a}}
+      ]
+    }
+scripts:
+  - type: afterResponse
+    code: |-
+      const s = pm.response.json().sessions;
+      pm.test('Buổi B đứng đầu', () => pm.expect(s.find((x) => x.order === 1).id).to.eql(Number(pm.variables.get('lesson_b'))));
+    language: text/javascript

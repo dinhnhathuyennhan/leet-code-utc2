@@ -1,0 +1,14 @@
+$kind: http-request
+method: POST
+url: "{{base_url}}/users/{{svpm_id}}/reset-password"
+order: 20500
+auth:
+  type: bearer
+  credentials:
+    token: "{{teacher2_token}}"
+scripts:
+  - type: afterResponse
+    code: |-
+      // SV này đang học CS101 (GV01): GV02 không tạo khoá nào SV đang học nên không được reset.
+      pm.test('Không trả mật khẩu tạm', () => pm.expect(pm.response.json()).to.not.have.property('temporary_password'));
+    language: text/javascript

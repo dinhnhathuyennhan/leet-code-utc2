@@ -1,0 +1,19 @@
+$kind: http-request
+name: "[422 INVALID_FORMAT] PATCH tag không tồn tại"
+method: PATCH
+url: "{{base_url}}/courses/PB-{{run}}/lessons/{{p6_lesson}}/problems/{{p6_bank_copy_id}}"
+order: 89000
+auth:
+  type: bearer
+  credentials:
+    token: "{{teacher_token}}"
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "tags": [
+        "khong-ton-tai"
+      ]
+    }

@@ -1,0 +1,20 @@
+$kind: http-request
+name: "[200] Lọc theo level=easy"
+method: GET
+url: "{{base_url}}/problems?q=PB{{run}}&level=easy&page_size=100"
+queryParams:
+  q: "PB{{run}}"
+  level: "easy"
+  page_size: "100"
+order: 48000
+auth:
+  type: bearer
+  credentials:
+    token: "{{teacher_token}}"
+scripts:
+  - type: afterResponse
+    code: |-
+      const items = pm.response.json().items;
+      pm.test('Mọi bài đều easy', () => items.forEach((p) => pm.expect(p.level).to.eql('easy')));
+      pm.test('Không có bài medium', () => pm.expect(items.map((p) => p.id)).to.not.include(Number(pm.variables.get('p6_bank_del_id'))));
+    language: text/javascript

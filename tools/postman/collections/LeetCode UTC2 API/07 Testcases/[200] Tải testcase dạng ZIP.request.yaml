@@ -1,0 +1,17 @@
+$kind: http-request
+name: "[200] Tải testcase dạng ZIP"
+method: GET
+url: "{{base_url}}/courses/PT-{{run}}/lessons/{{p7_lesson}}/problems/{{p7_problem}}/testcases/download?format=zip"
+queryParams:
+  format: "zip"
+order: 45000
+auth:
+  type: bearer
+  credentials:
+    token: "{{teacher_token}}"
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('Tên file .zip', () => pm.expect(pm.response.headers.get('Content-Disposition')).to.include('testcases_' + pm.variables.get('p7_problem') + '.zip'));
+      pm.test('Content-Type application/zip', () => pm.expect(pm.response.headers.get('Content-Type')).to.include('application/zip'));
+    language: text/javascript

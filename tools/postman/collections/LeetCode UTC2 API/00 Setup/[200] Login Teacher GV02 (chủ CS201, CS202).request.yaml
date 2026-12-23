@@ -1,0 +1,24 @@
+$kind: http-request
+method: POST
+url: "{{base_url}}/auth/login"
+order: 3000
+auth:
+  type: noauth
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "email": "{{teacher2_email}}",
+      "password": "{{seed_password}}"
+    }
+scripts:
+  - type: afterResponse
+    code: |-
+      const b = pm.response.json();
+      pm.test('role_id = 2', () => pm.expect(b.user.role_id).to.eql(2));
+      pm.collectionVariables.set('teacher2_token', b.access_token);
+      pm.collectionVariables.set('seed_teacher2_id', b.user.user_id);
+      pm.collectionVariables.set('teacher2_refresh', pm.cookies.get('refresh_token') || '');
+    language: text/javascript

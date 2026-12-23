@@ -1,0 +1,15 @@
+$kind: http-request
+method: GET
+url: "{{base_url}}/classes"
+order: 15000
+auth:
+  type: bearer
+  credentials:
+    token: "{{admin_token}}"
+scripts:
+  - type: afterResponse
+    code: |-
+      const ids = pm.response.json().map((c) => c.class_id);
+      pm.test('Có lớp vừa tạo', () => pm.expect(ids).to.include('CQ.99.PM' + pm.variables.get('run')));
+      pm.test('Sắp xếp tăng dần', () => pm.expect(ids).to.eql([...ids].sort()));
+    language: text/javascript

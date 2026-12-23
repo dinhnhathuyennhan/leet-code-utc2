@@ -1,0 +1,5 @@
+{
+  "testcases": [
+    {"input": "1 2", "expected_output": "3", "is_sample": true, "input_type": "stdin", "expected_output_type": "stdout"}
+  ]
+}

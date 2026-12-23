@@ -1,0 +1,10 @@
+$kind: http-request
+method: GET
+url: "{{base_url}}/users?role_id=99"
+queryParams:
+  role_id: "99"
+order: 17000
+auth:
+  type: bearer
+  credentials:
+    token: "{{admin_token}}"

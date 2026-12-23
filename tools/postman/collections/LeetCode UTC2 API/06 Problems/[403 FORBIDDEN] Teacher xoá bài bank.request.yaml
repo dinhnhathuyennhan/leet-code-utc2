@@ -1,0 +1,9 @@
+$kind: http-request
+name: "[403 FORBIDDEN] Teacher xoá bài bank"
+method: DELETE
+url: "{{base_url}}/problems/{{p6_bank_del_id}}"
+order: 66000
+auth:
+  type: bearer
+  credentials:
+    token: "{{teacher_token}}"

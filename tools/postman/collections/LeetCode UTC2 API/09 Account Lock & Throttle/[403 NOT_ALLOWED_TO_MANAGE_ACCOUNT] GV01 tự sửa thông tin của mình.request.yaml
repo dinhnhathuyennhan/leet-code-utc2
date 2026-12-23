@@ -1,0 +1,17 @@
+$kind: http-request
+name: "[403 NOT_ALLOWED_TO_MANAGE_ACCOUNT] GV01 tự sửa thông tin của mình"
+method: PATCH
+url: "{{base_url}}/users/{{seed_teacher_id}}"
+order: 28000
+auth:
+  type: bearer
+  credentials:
+    token: "{{teacher_token}}"
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "full_name": "Tự Đổi Tên"
+    }

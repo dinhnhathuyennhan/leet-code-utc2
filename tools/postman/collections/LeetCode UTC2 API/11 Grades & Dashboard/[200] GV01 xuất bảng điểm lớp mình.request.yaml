@@ -1,0 +1,16 @@
+$kind: http-request
+name: "[200] GV01 xuất bảng điểm lớp mình"
+method: GET
+url: "{{base_url}}/courses/{{seed_course_gv01}}/grades/export"
+order: 17000
+auth:
+  type: bearer
+  credentials:
+    token: "{{teacher_token}}"
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('Là file xlsx', () => pm.expect(pm.response.headers.get('Content-Type')).to.include('spreadsheetml.sheet'));
+      pm.test('Tên file bang-diem-<course_id>.xlsx', () => pm.expect(pm.response.headers.get('Content-Disposition')).to.include('bang-diem-CS101-2026A.xlsx'));
+      pm.test('Nội dung là file zip (xlsx bắt đầu bằng PK)', () => pm.expect(pm.response.text().slice(0, 2)).to.eql('PK'));
+    language: text/javascript

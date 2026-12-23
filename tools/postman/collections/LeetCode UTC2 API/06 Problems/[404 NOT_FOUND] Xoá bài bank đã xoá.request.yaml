@@ -1,0 +1,9 @@
+$kind: http-request
+name: "[404 NOT_FOUND] Xoá bài bank đã xoá"
+method: DELETE
+url: "{{base_url}}/problems/{{p6_bank_del_id}}"
+order: 68000
+auth:
+  type: bearer
+  credentials:
+    token: "{{admin_token}}"

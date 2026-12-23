@@ -1,0 +1,23 @@
+$kind: http-request
+name: "[201] (chuẩn bị) Admin tạo giáo viên dùng thử"
+method: POST
+url: "{{base_url}}/teachers"
+order: 3000
+auth:
+  type: bearer
+  credentials:
+    token: "{{admin_token}}"
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "full_name": "Giáo Viên Khoá Thử",
+      "email": "gv{{lk_code}}@st.utc2.edu.vn"
+    }
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.collectionVariables.set('lk_teacher_id', pm.response.json().user_id);
+    language: text/javascript

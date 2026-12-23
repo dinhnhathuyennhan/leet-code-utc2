@@ -1,0 +1,21 @@
+$kind: http-request
+name: "[200] SV đăng nhập được ngay sau khi reset"
+method: POST
+url: "{{base_url}}/auth/login"
+order: 40000
+auth:
+  type: noauth
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "email": "{{lk_email}}",
+      "password": "{{lk_code}}"
+    }
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('must_change_password = true', () => pm.expect(pm.response.json().user.must_change_password).to.be.true);
+    language: text/javascript

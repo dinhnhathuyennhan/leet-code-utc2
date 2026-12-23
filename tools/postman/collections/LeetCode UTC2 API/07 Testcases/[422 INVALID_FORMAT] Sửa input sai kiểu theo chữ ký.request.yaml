@@ -1,0 +1,20 @@
+$kind: http-request
+name: "[422 INVALID_FORMAT] Sửa input sai kiểu theo chữ ký"
+method: PATCH
+url: "{{base_url}}/courses/PT-{{run}}/lessons/{{p7_lesson}}/problems/{{p7_problem}}/testcases/{{tc_new}}"
+order: 23000
+auth:
+  type: bearer
+  credentials:
+    token: "{{teacher_token}}"
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "input": [
+        7,
+        1.5
+      ]
+    }

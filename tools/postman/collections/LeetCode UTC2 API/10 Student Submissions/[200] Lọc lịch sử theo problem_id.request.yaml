@@ -1,0 +1,16 @@
+$kind: http-request
+name: "[200] Lọc lịch sử theo problem_id"
+method: GET
+url: "{{base_url}}/submissions/mine?problem_id={{seed_problem_1}}"
+order: 16000
+auth:
+  type: bearer
+  credentials:
+    token: "{{student_token}}"
+scripts:
+  - type: afterResponse
+    code: |-
+      const b = pm.response.json();
+      pm.test('Có ít nhất 1 bài', () => pm.expect(b.items).to.not.be.empty);
+      pm.test('Chỉ có bài của đề 1', () => b.items.forEach((s) => pm.expect(s.problem_id).to.eql(Number(pm.variables.get('seed_problem_1')))));
+    language: text/javascript

@@ -1,0 +1,4 @@
+$kind: collection
+name: 02 Users & Accounts
+description: Tạo tài khoản, danh sách tài khoản, reset và đổi mật khẩu, import Excel (docs/api-design-auth.md).
+order: 3000

@@ -1,0 +1,9 @@
+$kind: http-request
+name: "[401 UNAUTHORIZED] Logout thu hồi mọi phiên: access token cũ bị từ chối"
+url: "{{base_url}}/users/me"
+method: GET
+auth:
+  type: bearer
+  credentials:
+    token: "{{logout_token}}"
+order: 13000

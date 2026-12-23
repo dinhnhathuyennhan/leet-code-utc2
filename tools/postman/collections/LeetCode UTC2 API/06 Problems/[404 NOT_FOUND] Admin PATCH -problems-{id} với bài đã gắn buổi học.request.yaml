@@ -1,0 +1,17 @@
+$kind: http-request
+name: "[404 NOT_FOUND] Admin PATCH /problems/{id} với bài đã gắn buổi học"
+method: PATCH
+url: "{{base_url}}/problems/{{p6_new_id}}"
+order: 65000
+auth:
+  type: bearer
+  credentials:
+    token: "{{admin_token}}"
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "title": "Hack"
+    }

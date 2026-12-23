@@ -1,0 +1,4 @@
+$kind: collection
+name: 09 Account Lock & Throttle
+description: "Khoá/mở khoá, sửa tài khoản và chặn đăng nhập sai liên tục (docs/api-design-auth.md, docs/ui-design-account-lock.md). Dùng một SV tạo mới mỗi lần chạy, không đụng tài khoản seed. Phần chặn đăng nhập dựa trên LOGIN_MAX_FAILED_ATTEMPTS = 5 (mặc định)."
+order: 10000

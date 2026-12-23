@@ -1,0 +1,16 @@
+$kind: http-request
+name: "[200] Student xem buổi học: ẩn thống kê"
+method: GET
+url: "{{base_url}}/courses/{{seed_course_gv01}}/lessons/{{seed_lesson_1}}"
+order: 10000
+auth:
+  type: bearer
+  credentials:
+    token: "{{student_token}}"
+scripts:
+  - type: afterResponse
+    code: |-
+      const b = pm.response.json();
+      pm.test('Không có dữ liệu thống kê', () => ['submitted_students', 'total_students', 'stats', 'alert'].forEach((k) => pm.expect(b[k] ?? null, k).to.be.null));
+      pm.test('Không có submitted_count trong bài', () => b.exercises.forEach((e) => pm.expect(e.submitted_count ?? null).to.be.null));
+    language: text/javascript

@@ -1,0 +1,26 @@
+$kind: http-request
+name: "[200] Đổi trạng thái mẫu hàng loạt"
+method: PATCH
+url: "{{base_url}}/courses/PT-{{run}}/lessons/{{p7_lesson}}/problems/{{p7_problem}}/testcases/batch"
+order: 28000
+auth:
+  type: bearer
+  credentials:
+    token: "{{teacher_token}}"
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "testcase_ids": [
+        {{tc_new}}
+      ],
+      "is_sample": false
+    }
+scripts:
+  - type: afterResponse
+    code: |-
+      const b = pm.response.json();
+      pm.test('is_sample = false, còn 3 mẫu', () => { pm.expect(b.testcases.find((t) => t.id === Number(pm.variables.get('tc_new'))).is_sample).to.be.false; pm.expect(b.testcases.filter((t) => t.is_sample)).to.have.lengthOf(3); });
+    language: text/javascript

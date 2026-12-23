@@ -1,0 +1,18 @@
+$kind: http-request
+name: "[200] Lọc theo tag=math"
+method: GET
+url: "{{base_url}}/problems?q=PB{{run}}&tag=math"
+queryParams:
+  q: "PB{{run}}"
+  tag: "math"
+order: 49000
+auth:
+  type: bearer
+  credentials:
+    token: "{{teacher_token}}"
+scripts:
+  - type: afterResponse
+    code: |-
+      const items = pm.response.json().items;
+      pm.test('Chỉ bài có tag math', () => { pm.expect(items.map((p) => p.id)).to.eql([Number(pm.variables.get('p6_bank_id'))]); pm.expect(pm.response.json().total).to.eql(1); });
+    language: text/javascript

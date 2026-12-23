@@ -1,0 +1,20 @@
+$kind: http-request
+method: POST
+url: "{{base_url}}/courses"
+order: 5000
+auth:
+  type: bearer
+  credentials:
+    token: "{{teacher_token}}"
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "course_id": "XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX",
+      "course_name": "Lớp Postman",
+      "term": "HK1 2026-2027",
+      "start_date": "2026-09-01T00:00:00+07:00",
+      "end_date": "2027-01-31T00:00:00+07:00"
+    }

@@ -1,0 +1,17 @@
+$kind: http-request
+name: "[404 NOT_FOUND] Sửa testcase không tồn tại"
+method: PATCH
+url: "{{base_url}}/courses/PT-{{run}}/lessons/{{p7_lesson}}/problems/{{p7_problem}}/testcases/999999999"
+order: 24000
+auth:
+  type: bearer
+  credentials:
+    token: "{{teacher_token}}"
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "is_sample": true
+    }

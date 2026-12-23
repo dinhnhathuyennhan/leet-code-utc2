@@ -1,0 +1,18 @@
+$kind: http-request
+method: POST
+url: "{{base_url}}/courses/PM-{{run}}/lessons/{{lesson_a}}/problems"
+order: 19000
+auth:
+  type: bearer
+  credentials:
+    token: "{{teacher_token}}"
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "problem_ids": [
+        999999
+      ]
+    }

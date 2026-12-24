@@ -1,7 +1,5 @@
 # ChamCode: nền tảng chấm bài lập trình (UTC2)
 
-ChamCode dùng cho các học phần lập trình:
-
 - Giảng viên tạo khoá học, buổi học và bài tập.
 - Sinh viên nộp code và được chấm tự động bằng [Judge0](https://judge0.com). Hỗ trợ Python, JavaScript, C, C++ và Java.
 - Sinh viên nhận nhận xét code bằng AI (Ollama). Mỗi sinh viên được dùng 3 lần cho mỗi bài.

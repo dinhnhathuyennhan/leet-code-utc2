@@ -229,6 +229,7 @@ def flow(engine: Engine, monkeypatch) -> Iterator[Flow]:
 
     class_queue, practice_queue = ManualQueue(), ManualQueue()
     monkeypatch.setattr(judge_service, "engine", engine)
+    monkeypatch.setattr(grading_queue, "engine", engine)  # không để lọt sang DB trong .env
     monkeypatch.setattr(judge_service, "Judge0Client", FakeJudge0)
     monkeypatch.setattr(grading_queue, "_get_executor", lambda: class_queue)
     monkeypatch.setattr(grading_queue, "_get_practice_executor", lambda: practice_queue)
@@ -254,12 +255,13 @@ def test_student_unlocks_next_stage_without_touching_class_grades(flow: Flow):
     assert locked.json()["error_code"] == "STAGE_LOCKED"
     flow.student("GET", f"/practice/problems/{second[0]}", expect=404)
 
-    # 3 luyện tay + 1 vận dụng: chưa đủ 80% của 6 bài
-    assert [flow.practise(problem_id) for problem_id in first[:4]] == ["accepted"] * 4
-    assert flow.practise(first[4], MOSTLY_WRONG) == "wrong_answer"
+    # 2 luyện tay + 2 vận dụng: đã đủ số bài vận dụng, chỉ còn thiếu mức 80% (5/6)
+    last, *solved = first[2], *first[:2], *first[3:5]
+    assert [flow.practise(problem_id) for problem_id in solved] == ["accepted"] * 4
+    assert flow.practise(last, MOSTLY_WRONG) == "wrong_answer"
     assert flow.roadmap() == ([("unlocked", None, 4), ("locked", None, 0)], first_id)
 
-    assert flow.practise(first[4]) == "accepted"
+    assert flow.practise(last) == "accepted"
 
     assert flow.roadmap() == ([("passed", "completed", 5), ("unlocked", None, 0)], second_id)
     stage = flow.student("GET", f"/practice/stages/{second_id}").json()

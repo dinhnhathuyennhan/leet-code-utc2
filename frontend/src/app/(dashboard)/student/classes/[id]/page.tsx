@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { useParams } from "next/navigation";
+import { useParams, useSearchParams } from "next/navigation";
 import { SearchX } from "lucide-react";
 
 import { useBreadcrumbLabel } from "@/components/shared/breadcrumb-context";
@@ -11,6 +11,7 @@ import { StudentCourseDetailTabs, type StudentCourseTab } from "@/components/stu
 import { StudentCourseHeaderCard } from "@/components/student/course-header-card";
 import { StudentCourseInfoPanel } from "@/components/student/course-info-panel";
 import { StudentRosterTable } from "@/components/student/student-roster-table";
+import { StudentExamList } from "@/components/student/exam/student-exam-list";
 import { ApiError } from "@/lib/api/error";
 import { useLocale } from "@/lib/i18n";
 import { useCourse, useCourseEnrollments } from "@/lib/hooks/use-courses";
@@ -21,7 +22,8 @@ export default function StudentCourseDetailPage() {
 
   const courseQuery = useCourse(courseId);
   const studentsQuery = useCourseEnrollments(courseId);
-  const [tab, setTab] = useState<StudentCourseTab>("info");
+  const searchParams = useSearchParams();
+  const [tab, setTab] = useState<StudentCourseTab>(searchParams.get("tab") === "exams" ? "exams" : "info");
   const { t } = useLocale();
 
   // Ưu tiên course_id từ URL làm nhãn dự phòng.
@@ -55,6 +57,7 @@ export default function StudentCourseDetailPage() {
         value={tab}
         onValueChange={setTab}
         info={<StudentCourseInfoPanel course={courseQuery.data} />}
+        exams={<StudentExamList courseId={courseQuery.data.code} enabled={tab === "exams"} />}
         roster={
           <StudentRosterTable
             students={studentsQuery.data}

@@ -1,4 +1,4 @@
-"""Khoá dòng giữa Admin sửa lộ trình và sinh viên mở chặng, trên PostgreSQL thật.
+"""Khoá dòng khi Admin sửa lộ trình, sinh viên mở chặng và bài bị tắt cùng lúc, trên PostgreSQL thật.
 
 Chỉ chạy ở job PostgreSQL của CI. Test tạo database riêng rồi xoá đi, vì service khoá và đánh
 số lại mọi chặng trong database.
@@ -18,10 +18,10 @@ from app.core.database import engine as shared_engine
 from app.core.dependencies import Role
 from app.core.exceptions import ConflictError
 from app.core.utils.datetime_utils import now_utc
-from app.models import RoadmapStage, StudentStage
+from app.models import Problem, RoadmapStage, StudentStage
 from app.modules.practice import admin_service
 from app.modules.practice.schemas import StageReorderRequest, StageUpdateRequest
-from tests.support.fixtures.builders import make_stage, make_user
+from tests.support.fixtures.builders import make_problem, make_stage, make_stage_item, make_user
 
 WAIT_SECONDS = 10
 
@@ -123,3 +123,35 @@ def test_delete_waits_for_student_opening_the_stage(database, seeded):
     with Session(database) as session:
         assert session.get(RoadmapStage, stage_id) is not None
         assert session.exec(select(StudentStage.stage_id)).all() == [stage_id]
+
+
+def test_publish_waits_for_problem_being_disabled(database, seeded):
+    """Bài bị tắt nhưng chưa commit: công bố phải chờ rồi bị từ chối."""
+    _, (stage_id, _) = seeded
+    with Session(database) as session:
+        stage = session.get(RoadmapStage, stage_id)
+        for position, section in enumerate(["practice"] * 3 + ["apply"] * 3, start=1):
+            problem = make_problem(session, title=f"Bài {position}", total_number_testcase=10)
+            make_stage_item(session, stage, problem, section, position)
+        problem_id = problem.problem_id
+        session.commit()
+
+    def publish() -> None:
+        with Session(database) as admin:
+            admin_service.publish_stage(admin, stage_id)
+
+    with ThreadPoolExecutor(max_workers=1) as executor, Session(database) as editor:
+        editor.get(Problem, problem_id).practice_enabled = False
+        editor.flush()
+        publishing = executor.submit(publish)
+        try:
+            _wait_until_blocked(database)
+            editor.commit()
+        finally:
+            editor.rollback()  # luôn nhả khoá, kẻo luồng công bố treo mãi
+
+        with pytest.raises(ConflictError, match="đang tắt luyện tập"):
+            publishing.result(timeout=WAIT_SECONDS)
+
+    with Session(database) as session:
+        assert session.get(RoadmapStage, stage_id).status == "draft"

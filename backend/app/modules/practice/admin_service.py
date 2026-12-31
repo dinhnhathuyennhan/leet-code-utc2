@@ -71,6 +71,22 @@ def _locked_stage(session: Session, stage_id: int) -> RoadmapStage:
     return stage
 
 
+def _lock_problems(session: Session, *conditions) -> list[Problem]:
+    """Khoá ``FOR SHARE`` để bài không bị xoá hoặc sửa cho tới khi lưu xong.
+
+    Chỉ gọi sau khi đã khoá chặng (thứ tự chung: chặng rồi tới bài, theo ``problem_id``).
+    ``populate_existing`` nạp lại bài đã có sẵn trong session, nếu không sẽ kiểm tra trên giá
+    trị đọc từ trước khi có khoá.
+    """
+    return list(session.exec(
+        select(Problem)
+        .where(*conditions)
+        .order_by(col(Problem.problem_id))
+        .with_for_update(read=True)
+        .execution_options(populate_existing=True)
+    ).all())
+
+
 def _items_by_stage(
     session: Session, stage_ids: Iterable[int | None]
 ) -> dict[int, list[AdminStageItem]]:
@@ -240,19 +256,13 @@ def reorder_stages(session: Session, data: StageReorderRequest) -> list[AdminSta
 
 
 def _load_bank_items(session: Session, data: StageItemsRequest) -> list[AdminStageItem]:
-    """Đổi danh sách gửi lên thành item kèm thông tin bài; 404 nếu có bài ngoài ngân hàng.
-
-    ``FOR SHARE`` giữ các bài không bị xoá hoặc sửa cho tới khi lưu xong.
-    """
+    """Đổi danh sách gửi lên thành item kèm thông tin bài; 404 nếu có bài ngoài ngân hàng."""
     problem_ids = [item.problem_id for item in data.items]
     problems = {
         problem.problem_id: problem
-        for problem in session.exec(
-            select(Problem)
-            .where(col(Problem.problem_id).in_(problem_ids), col(Problem.lesson_id).is_(None))
-            .order_by(col(Problem.problem_id))
-            .with_for_update(read=True)
-        ).all()
+        for problem in _lock_problems(
+            session, col(Problem.problem_id).in_(problem_ids), col(Problem.lesson_id).is_(None)
+        )
     }
     missing = [str(problem_id) for problem_id in problem_ids if problem_id not in problems]
     if missing:
@@ -320,6 +330,10 @@ def publish_stage(session: Session, stage_id: int) -> AdminStageResponse:
     """Công bố chặng đủ điều kiện; chặng đã công bố thì giữ nguyên."""
     stage = _locked_stage(session, stage_id)
     if stage.status != "published":
+        # Chờ request đang tắt hoặc sửa bài của chặng xong rồi mới xét điều kiện công bố
+        _lock_problems(session, col(Problem.problem_id).in_(
+            select(RoadmapItem.problem_id).where(RoadmapItem.stage_id == stage_id)
+        ))
         items = _items_by_stage(session, [stage_id])[stage_id]
         issues = _publish_issues(stage, items)
         if issues:

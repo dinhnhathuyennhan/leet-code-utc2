@@ -42,7 +42,15 @@ pytest_plugins = ("tests.support.fixtures.api_fixtures",)
 
 CODE = {"language": "python", "code": "def two_sum(nums, target):\n    return [0, 1]\n"}
 HIDDEN_INPUT = "[[987,654,321],1641]"
+HIDDEN_OUTPUT = "[654,987]"
 OVER_TTL = judge_service.PENDING_TTL + timedelta(minutes=1)
+
+
+def assert_no_hidden_data(text: str) -> None:
+    """So cả cặp số: một số lẻ có thể trùng phần micro giây của giờ nộp."""
+    compact = text.replace(" ", "")
+    assert "987,654" not in compact
+    assert "654,987" not in compact
 
 
 def _login(user) -> None:
@@ -103,7 +111,7 @@ def _bank_problem(session, title="Bank", **overrides):
     """Bài ngân hàng: 1 testcase mẫu, 1 testcase ẩn."""
     problem = make_problem(session, title=title, **{"total_number_testcase": 2, **overrides})
     make_testcase(session, problem, is_sample=True)
-    make_testcase(session, problem, input_value=HIDDEN_INPUT, expected_output="[654,987]")
+    make_testcase(session, problem, input_value=HIDDEN_INPUT, expected_output=HIDDEN_OUTPUT)
     return problem
 
 
@@ -290,7 +298,7 @@ class TestProblemContent:
         assert "python" in detail.json()["starter_codes"]
         assert "python" in detail.json()["supported_languages"]
         assert len(run.json()["cases"]) == 1
-        assert "987" not in detail.text + run.text
+        assert_no_hidden_data(detail.text + run.text)
 
     def test_run_creates_no_submission(self, client, session, student, problem, judge, queued):
         judge("wrong_answer")
@@ -481,7 +489,7 @@ class TestHistory:
             {"index": 1, "is_sample": True, "status": "accepted", "time": 0.01},
             {"index": 2, "is_sample": False, "status": "wrong_answer", "time": 0.01},
         ]
-        assert "987" not in response.text
+        assert_no_hidden_data(response.text)
 
     @pytest.mark.parametrize(("requeued", "changed"), [(False, True), (True, False)])
     def test_results_are_hidden_when_testcases_changed_after_queueing(

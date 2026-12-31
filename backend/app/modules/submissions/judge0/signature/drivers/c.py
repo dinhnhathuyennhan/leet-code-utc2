@@ -75,8 +75,14 @@ static void __cham_utf8(char *out, size_t *n, unsigned cp) {
 
 static char *__cham_parse_string(void) {
   ++__cham_cur; /* bỏ dấu " mở */
-  /* Chuỗi đã giải mã không dài hơn chuỗi JSON gốc. */
-  char *out = (char *)__cham_alloc(strlen(__cham_cur) + 1);
+  /* Chuỗi đã giải mã không dài hơn chuỗi JSON gốc. Chỉ xin đủ tới dấu " đóng: xin theo cả phần
+     input còn lại thì mảng vài nghìn chuỗi đã vượt giới hạn bộ nhớ. */
+  size_t raw = 0;
+  while (__cham_cur[raw] && __cham_cur[raw] != '"') {
+    if (__cham_cur[raw] == '\\' && __cham_cur[raw + 1]) ++raw;
+    ++raw;
+  }
+  char *out = (char *)__cham_alloc(raw + 1);
   size_t n = 0;
   while (*__cham_cur != '"') {
     if (!*__cham_cur) __cham_fail("chuỗi chưa đóng");

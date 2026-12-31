@@ -12,6 +12,7 @@ from tests.support.fixtures.builders import make_stage, make_user
 pytest_plugins = ("tests.support.fixtures.api_fixtures",)
 
 MAX_ID = 2147483647
+MIN_ID = -2147483648
 CODE = {"language": "python", "code": "print(1)"}
 
 PATH_ROUTES = [
@@ -47,13 +48,13 @@ def _assert_rejected(response) -> None:
     assert response.json()["error_code"] == "VALIDATION_ERROR"
 
 
-@pytest.mark.parametrize("value", [MAX_ID + 1, 99999999999, 10**30])
+@pytest.mark.parametrize("value", [MAX_ID + 1, 99999999999, 10**30, MIN_ID - 1, -99999999999])
 @pytest.mark.parametrize(("role", "method", "url", "body"), PATH_ROUTES)
-def test_too_large_id_is_422(call, role, method, url, body, value):
+def test_id_out_of_range_is_422(call, role, method, url, body, value):
     _assert_rejected(call(role, method, url.format(id=value), body))
 
 
-@pytest.mark.parametrize("value", [MAX_ID, 0, -1])
+@pytest.mark.parametrize("value", [MAX_ID, 0, -1, MIN_ID])
 @pytest.mark.parametrize(("role", "method", "url", "body"), PATH_ROUTES)
 def test_id_in_range_is_still_404(call, role, method, url, body, value):
     assert call(role, method, url.format(id=value), body).status_code == 404
@@ -78,10 +79,11 @@ def test_too_large_page_is_422(call):
     _assert_rejected(call(Role.STUDENT, "GET", f"/practice/submissions?page={10**18}"))
 
 
-def test_too_large_id_in_stage_items_is_422(call, session):
+@pytest.mark.parametrize("value", [MAX_ID + 1, MIN_ID - 1])
+def test_id_out_of_range_in_stage_items_is_422(call, session, value):
     stage_id = make_stage(session, 1, status="draft").stage_id
     session.commit()
-    body = {"items": [{"problem_id": MAX_ID + 1, "section": "practice"}]}
+    body = {"items": [{"problem_id": value, "section": "practice"}]}
 
     _assert_rejected(call(Role.ADMIN, "PUT", f"/admin/roadmap/stages/{stage_id}/items", body))
 

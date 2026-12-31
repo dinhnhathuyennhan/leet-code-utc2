@@ -3,7 +3,7 @@ from sqlmodel import Session
 
 from app.core.database import get_session
 from app.core.dependencies import Role, require_role
-from app.core.schemas import MAX_DB_INT, PathId
+from app.core.schemas import MAX_DB_INT, MIN_DB_INT, PathId
 from app.models import User
 from app.modules.practice import roadmap_service, submission_service
 from app.modules.practice.schemas import (
@@ -75,7 +75,7 @@ def submit_practice_code_route(
 
 @router.get("/submissions", response_model=PracticeSubmissionListResponse)
 def list_practice_submissions_route(
-    problem_id: int | None = Query(default=None, le=MAX_DB_INT),
+    problem_id: int | None = Query(default=None, ge=MIN_DB_INT, le=MAX_DB_INT),
     page: int = Query(default=1, ge=1, le=MAX_DB_INT),
     page_size: int = Query(default=20, ge=1, le=100),
     session: Session = Depends(get_session),

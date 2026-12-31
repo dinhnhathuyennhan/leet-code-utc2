@@ -6,7 +6,7 @@ from typing import Annotated, Literal
 from pydantic import BaseModel, Field, field_validator
 
 from app.core.exceptions import EmptyFieldError, InvalidFormatError
-from app.core.schemas import MAX_DB_INT
+from app.core.schemas import MAX_DB_INT, MIN_DB_INT
 from app.modules.problems.schemas import ProblemTestcaseResponse
 from app.modules.submissions.schemas import (
     StudentSubmissionTestcaseResponse,
@@ -151,7 +151,7 @@ class StageUpdateRequest(BaseModel):
 
 
 class StageItemInput(BaseModel):
-    problem_id: int = Field(le=MAX_DB_INT)
+    problem_id: int = Field(ge=MIN_DB_INT, le=MAX_DB_INT)
     section: StageSection
 
 

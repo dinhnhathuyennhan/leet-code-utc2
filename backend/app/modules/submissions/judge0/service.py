@@ -63,7 +63,7 @@ GRADING_TIMEOUT_SECONDS = config.GRADING_TIMEOUT_SECONDS
 GRADE_RETRY_DELAY_SECONDS = config.GRADE_RETRY_DELAY_SECONDS
 # Bài active quá hạn này bị coi là hỏng: không còn chặn sinh viên nộp lại, và thôi chấm thử lại
 PENDING_TTL = timedelta(minutes=config.PENDING_TTL_MINUTES)
-_ACTIVE_STATUSES = ("pending", "processing")
+ACTIVE_STATUSES = ("pending", "processing")
 # Thời hạn giữ quyền chấm một bài: worker gia hạn trong lúc chờ Judge0 (heartbeat). Quá hạn
 # mà chưa gia hạn thì coi worker đã chết (backend bị dừng giữa chừng) và worker khác được nhận.
 GRADING_LEASE = timedelta(seconds=config.GRADING_LEASE_SECONDS)
@@ -569,7 +569,7 @@ def _require_submittable(problem: Problem, data: CodeRequest) -> None:
     _build_source(problem, data.language, data.code)
 
 
-def _queued_since():
+def queued_since():
     """Biểu thức SQL: lúc bài vào hàng đợi (bài cũ chưa có ``queued_at`` thì lấy giờ nộp)."""
     return func.coalesce(Submission.queued_at, Submission.submitted_datetime)
 
@@ -632,8 +632,8 @@ def submit(
         .where(
             Submission.problem_id == problem_id,
             Submission.student_id == current_user.user_id,
-            Submission.status.in_(_ACTIVE_STATUSES),
-            _queued_since() >= now_utc() - PENDING_TTL,
+            Submission.status.in_(ACTIVE_STATUSES),
+            queued_since() >= now_utc() - PENDING_TTL,
         )
     ).one()
     if active:

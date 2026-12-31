@@ -277,6 +277,31 @@ def test_stage_detail(api, session, student):
     assert body["problems"][1]["tags"] == []
 
 
+def test_stage_query_count_does_not_grow_with_problems(session, engine, student):
+    small, small_problems = _stage(session, 1)
+    large, large_problems = _stage(session, 2, practice=9, apply=9, challenge=3)
+    array = tag_service.resolve_tags(session, ["array"])
+    for problems in (small_problems, large_problems):
+        for problem in (item for section in problems.values() for item in section):
+            tag_service.set_problem_tags(session, problem.problem_id, array)
+        _solve(session, student, problems["apply"])
+    user_id, stage_ids = student.user_id, [small.stage_id, large.stage_id]
+    roadmap_service.get_roadmap(session, student)  # lần đầu có ghi
+
+    def measure(stage_id: int) -> tuple[int, int]:
+        # Session mới như request thật, không có đối tượng nào nạp sẵn
+        with Session(engine) as fresh:
+            user = fresh.get(User, user_id)
+            with count_queries(engine) as queries:
+                detail = roadmap_service.get_stage(fresh, stage_id, user)
+        return len(detail.problems), queries.count
+
+    (few, small_count), (many, large_count) = (measure(stage_id) for stage_id in stage_ids)
+
+    assert (few, many) == (6, 21)
+    assert large_count == small_count
+
+
 def test_stage_problems_do_not_leak_hint_complexity_or_testcases(api, session):
     stage, problems = _stage(session, 1, practice=1, apply=0)
     problem = problems["practice"][0]

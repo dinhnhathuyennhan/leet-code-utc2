@@ -41,8 +41,6 @@ from app.modules.submissions.testcase_results import build_testcase_results, res
 from app.modules.tags import service as tag_service
 from app.modules.testcases.testcase_format import testcase_to_api_values
 
-_ACTIVE_STATUSES = ("pending", "processing")
-
 
 # ─── Quyền vào bài ────────────────────────────────────────────────────────────
 
@@ -133,14 +131,14 @@ def _require_no_active_submission(
 
     ``new_only``: bỏ qua bài đang được chấm lại (vào hàng đợi sau giờ nộp).
     """
-    queued_since = func.coalesce(Submission.queued_at, Submission.submitted_datetime)
+    queued_since = judge_service.queued_since()
     statement = (
         select(Submission.submission_id)
         .join(Problem, col(Problem.problem_id) == col(Submission.problem_id))
         .where(
             col(Problem.lesson_id).is_(None),
             Submission.student_id == student_id,
-            col(Submission.status).in_(_ACTIVE_STATUSES),
+            col(Submission.status).in_(judge_service.ACTIVE_STATUSES),
             queued_since >= now_utc() - judge_service.PENDING_TTL,
         )
         .limit(1)
@@ -409,7 +407,7 @@ def rejudge_failed(session: Session, problem_id: int) -> RejudgeResponse:
         select(Submission)
         .where(
             Submission.problem_id == problem_id,
-            col(Submission.status).not_in((*_ACTIVE_STATUSES, "accepted")),
+            col(Submission.status).not_in((*judge_service.ACTIVE_STATUSES, "accepted")),
             col(Submission.student_id).not_in(recorded),
             col(Submission.student_id).not_in(unrecorded),
         )

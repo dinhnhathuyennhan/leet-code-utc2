@@ -283,6 +283,14 @@ def get_bank_problem(session: Session, problem_id: int, current_user: User) -> P
     return _build_problem_detail_response(session, problem, course_id=None)
 
 
+def _roadmap_problem_id(problem: Problem) -> int:
+    """Id dùng để tra ``in_roadmap``: bản sao trong lớp tính theo bài ngân hàng còn liên kết.
+
+    Chỉ để hiển thị. Luật chặn tắt/xoá bài trong chặng vẫn xét theo id của chính bài đó.
+    """
+    return problem.source_problem_id or problem.problem_id
+
+
 def _is_in_stage(session: Session, problem_id: int) -> bool:
     """Bài nằm trong một chặng bất kỳ, kể cả chặng nháp."""
     return session.exec(
@@ -417,7 +425,10 @@ def list_problems(
     tags_of = tag_service.tags_by_problem(session, problem_ids)
     # Trạng thái luyện tập chỉ dành cho người quản lý đề
     show_practice = current_user.role_id in (Role.ADMIN, Role.TEACHER)
-    in_roadmap = _published_problem_ids(session, problem_ids) if show_practice else set()
+    in_roadmap = (
+        _published_problem_ids(session, [_roadmap_problem_id(problem) for problem in rows])
+        if show_practice else set()
+    )
     return ProblemListResponse(
         items=[
             {
@@ -430,7 +441,7 @@ def list_problems(
                 "tags": tags_of[problem.problem_id],
                 "supported_languages": problem_languages(problem),
                 "practice_enabled": problem.practice_enabled if show_practice else None,
-                "in_roadmap": problem.problem_id in in_roadmap if show_practice else None,
+                "in_roadmap": _roadmap_problem_id(problem) in in_roadmap if show_practice else None,
             }
             for problem in rows
         ],
@@ -579,7 +590,7 @@ def _build_problem_detail_response(
         practice_enabled=None if is_student else problem.practice_enabled,
         in_roadmap=(
             None if is_student
-            else problem.problem_id in _published_problem_ids(session, [problem.problem_id])
+            else bool(_published_problem_ids(session, [_roadmap_problem_id(problem)]))
         ),
     )
 

@@ -196,7 +196,7 @@ Các field cũ `function_name`, `starter_code`, `starter_codes` **không còn đ
 | starter_codes | Starter code sinh ra cho từng ngôn ngữ trong `supported_languages` |
 | starter_code | Starter Python (giữ cho client cũ; sẽ bỏ) |
 | practice_enabled | bool. Bài có được đưa vào luyện tập không; chỉ có nghĩa với bài bank. `null` khi người gọi là Student |
-| in_roadmap | bool. Bài đang nằm trong một chặng **đã công bố**, tức sinh viên có thể đã gặp. `null` khi người gọi là Student |
+| in_roadmap | bool. Bài đang nằm trong một chặng **đã công bố**, tức sinh viên có thể đã gặp. Bản sao trong lớp tính theo bài bank gốc; bản sao đã cắt liên kết (đổi chữ ký hoặc testcase) thì `false`. `null` khi người gọi là Student |
 | testcases, total_number_testcase, submitted_count, ... | Như trước |
 
 Run/Submit/Preview bằng ngôn ngữ ngoài `supported_languages` bị từ chối với `422 UNSUPPORTED_LANGUAGE`. Problem cũ chưa có `signature` thì Run/Submit/Preview trả `409 CONFLICT` "Bài tập cần được import lại theo định dạng mới".

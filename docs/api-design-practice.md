@@ -223,6 +223,13 @@ Lỗi thì danh sách cũ giữ nguyên. Bớt bài không xoá tiến độ c�
 - **publish**: cần ít nhất 3 bài `practice`, 3 bài `apply`, bài đọc cả hai ngôn ngữ, mọi bài bật luyện tập và có testcase. Thiếu thì 409, `message` kể đủ các điều kiện thiếu. Bài `challenge` không bắt buộc. Chặng đã công bố thì giữ nguyên, trả 200.
 - **unpublish**: sinh viên không thấy chặng nữa, tiến độ vẫn giữ. Chặng sau được xét theo chặng công bố liền trước còn lại.
 
+> **Cẩn thận khi gỡ tạm hoặc công bố không theo thứ tự.** Hai việc sau mở chặng kế cho sinh viên và **không khoá lại được**, kể cả khi sau đó công bố đủ các chặng:
+>
+> - Gỡ tạm một chặng: sinh viên đã qua chặng trước nó được mở luôn chặng sau nó. Gỡ chặng đầu tiên thì chặng công bố kế tiếp mở cho mọi sinh viên.
+> - Công bố chặng sau trước chặng trước: chặng sau thành chặng liền kề hoặc chặng đầu tiên, nên mở sớm.
+>
+> Việc mở chặng xảy ra khi sinh viên vào khu luyện tập hoặc có bài được chấm đúng trong lúc đó. Nên công bố lần lượt từ chặng đầu, và sửa chặng ngay khi đang công bố thay vì gỡ tạm.
+
 ### GET /admin/roadmap/health
 
 | Field | Ghi chú |

@@ -475,9 +475,27 @@ class TestPracticeFieldsInResponses:
             for i in self._list(session, student).items
         )
         detail = problem_service.get_problem_detail(*args, teacher)
-        assert (detail.practice_enabled, detail.in_roadmap) == (True, False)
+        assert (detail.practice_enabled, detail.in_roadmap) == (True, True)
 
-    def test_list_query_count_does_not_depend_on_items(self, engine, session, admin, bank):
+    @pytest.mark.parametrize(("status", "expected"), [("published", True), ("draft", False)])
+    def test_copy_follows_its_source_until_unlinked(
+        self, session, course, lesson, linked, bank, teacher, status, expected
+    ):
+        make_stage_item(session, make_stage(session, 1, status=status), bank, "practice")
+        unlinked = _problem(session, lesson, title="Đã đổi testcase")
+
+        in_roadmap = {i.id: i.in_roadmap for i in self._list(session, teacher).items}
+
+        assert in_roadmap == {
+            bank.problem_id: expected, linked.problem_id: expected, unlinked.problem_id: False,
+        }
+        for problem_id, value in in_roadmap.items():
+            detail = problem_service.get_bank_problem(session, problem_id, teacher)
+            assert detail.in_roadmap is value
+
+    def test_list_query_count_does_not_depend_on_items(
+        self, engine, session, admin, lesson, bank
+    ):
         stage = make_stage(session, 1)
         make_stage_item(session, stage, bank, "practice")
         session.commit()
@@ -485,11 +503,14 @@ class TestPracticeFieldsInResponses:
         with count_queries(engine) as one:
             self._list(session, admin)
         for i in range(5):
-            make_stage_item(session, stage, _problem(session, title=f"P{i}"), "practice", i + 1)
+            source = _problem(session, title=f"P{i}")
+            make_stage_item(session, stage, source, "practice", i + 1)
+            _problem(session, lesson, title=f"P{i}", source_problem_id=source.problem_id)
         session.commit()
         _ = admin.role_id
         with count_queries(engine) as many:
-            assert len(self._list(session, admin).items) == 6
+            items = self._list(session, admin).items
+        assert [item.in_roadmap for item in items] == [True] * 11
         assert many.count == one.count
 
     def test_empty_list(self, session, admin):

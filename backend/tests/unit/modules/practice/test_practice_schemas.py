@@ -1,4 +1,4 @@
-"""Kiểm tra dữ liệu vào của API quản lý lộ trình và khung service."""
+"""Kiểm tra dữ liệu vào của API quản lý lộ trình, và log khi bài nộp không còn."""
 
 import logging
 
@@ -64,7 +64,7 @@ def test_stage_items_keep_order_and_allow_empty():
     assert StageItemsRequest(items=[]).items == []
 
 
-def test_record_accepted_skeleton_only_logs(engine, caplog):
+def test_record_accepted_logs_when_submission_is_missing(engine, caplog):
     with caplog.at_level(logging.INFO, logger=progress.logger.name):
         assert progress.record_accepted(7, engine) is None
 

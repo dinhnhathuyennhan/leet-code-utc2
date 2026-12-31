@@ -9,7 +9,7 @@ import { EmptyState, ErrorState } from "@/components/shared/page-state";
 import { Skeleton } from "@/components/ui/skeleton";
 import { formatDateTime } from "@/lib/helpers/datetime";
 import { findLanguageOption } from "@/lib/helpers/languages";
-import { isGradingStatus } from "@/lib/helpers/submission-status";
+import { hasGradingResult } from "@/lib/helpers/submission-status";
 import { usePracticeSubmissions } from "@/lib/hooks/use-practice";
 import { useLocale } from "@/lib/i18n";
 import type { PracticeSubmissionItem } from "@/lib/types/practice";
@@ -92,7 +92,7 @@ function SubmissionRow({ item, href }: { item: PracticeSubmissionItem; href: str
           </span>
         </span>
         <span className="flex items-center gap-3 text-xs text-muted-foreground">
-          {!isGradingStatus(item.status) && item.status !== "internal_error" && (
+          {hasGradingResult(item.status) && (
             <span className="tabular-nums">{item.passed_count}/{item.total_testcases} {t("history.testSuffix")}</span>
           )}
           <SubmissionStatusBadge status={item.status} />

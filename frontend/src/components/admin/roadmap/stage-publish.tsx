@@ -1,11 +1,12 @@
 "use client";
 
 import { useState } from "react";
-import { useQueryClient } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import { CheckCircle2, Loader2, TriangleAlert } from "lucide-react";
 import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
+import { getAdminStages } from "@/lib/api/endpoints/admin-roadmap";
 import { getErrorMessage } from "@/lib/helpers/error-message";
 import { localizedField } from "@/lib/helpers/localized-field";
 import { adminRoadmapKeys, usePublishStage, useUnpublishStage } from "@/lib/hooks/use-admin-roadmap";
@@ -72,18 +73,20 @@ export function StagePublishButton({ stage, dirty = false, issuesId }: { stage: 
   const { t, locale } = useLocale();
   const publish = usePublishStage();
   const unpublish = useUnpublishStage();
-  const client = useQueryClient();
+  // Chỉ theo dõi danh sách trang đã tải, không tự gọi API thêm cho từng nút.
+  const { data: stages = [] } = useQuery({ queryKey: adminRoadmapKeys.stages(), queryFn: getAdminStages, enabled: false });
   /** Các chặng nháp đứng trước, có giá trị khi đang hiện cảnh báo. */
   const [skipped, setSkipped] = useState<AdminStage[] | null>(null);
   const title = localizedField(stage, "title", locale);
 
   if (stage.status === "published") {
+    const isFirst = !stages.some((other) => other.position < stage.position && other.status === "published");
     return (
       <AdminConfirm
         label={t("adminRoadmap.unpublish")}
         ariaLabel={`${t("adminRoadmap.unpublish")}: ${title}`}
         title={t("adminRoadmap.unpublishTitle", { title })}
-        description={t("adminRoadmap.unpublishDesc")}
+        description={isFirst ? `${t("adminRoadmap.unpublishDesc")} ${t("adminRoadmap.unpublishFirstDesc")}` : t("adminRoadmap.unpublishDesc")}
         onConfirm={async () => {
           await unpublish.mutateAsync(stage.stage_id);
           toast.success(t("adminRoadmap.unpublishedDone", { title }));
@@ -93,7 +96,6 @@ export function StagePublishButton({ stage, dirty = false, issuesId }: { stage: 
   }
   // Chặng đã mở cho sinh viên thì không khoá lại, nên công bố vượt thứ tự phải được báo trước.
   function start() {
-    const stages = client.getQueryData<AdminStage[]>(adminRoadmapKeys.stages()) ?? [];
     const drafts = stages.filter((other) => other.position < stage.position && other.status === "draft");
     if (drafts.length) setSkipped(drafts);
     else submit();

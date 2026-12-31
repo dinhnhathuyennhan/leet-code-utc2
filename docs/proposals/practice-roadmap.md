@@ -5,7 +5,7 @@ Trạng thái (31/12/2026): **đang làm giai đoạn 1**. Bản này đã sửa
 | Phần | Trạng thái |
 |---|---|
 | Giai đoạn 1: backend, DB, docs | Đã có code |
-| Giai đoạn 1: giao diện | Đang làm |
+| Giai đoạn 1: giao diện | Đã có code, chờ kiểm tra với backend thật |
 | Nội dung các chặng | Đang làm |
 | Giai đoạn 2: lửa, bài hôm nay | Chưa làm |
 

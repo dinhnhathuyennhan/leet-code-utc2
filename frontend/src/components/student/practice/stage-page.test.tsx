@@ -107,6 +107,18 @@ describe("PracticeStagePage", () => {
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   });
 
+  it("chặng bị gỡ trong lúc đang xem (404): báo không tìm thấy dù còn bản trong cache", async () => {
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    renderWithProviders(<PracticeStagePage />, { queryClient });
+    await screen.findByRole("heading", { name: "Khi nào dùng" });
+
+    server.use(http.get(`${API}/practice/stages/2`, () => HttpResponse.json({ error_code: "NOT_FOUND", message: "x" }, { status: 404 })));
+    await queryClient.refetchQueries();
+
+    expect(await screen.findByText("Không tìm thấy chặng")).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "Khi nào dùng" })).not.toBeInTheDocument();
+  });
+
   it("lỗi máy chủ ở lần tải đầu: hiện khung lỗi có nút thử lại", async () => {
     server.use(http.get(`${API}/practice/stages/2`, () => HttpResponse.json({}, { status: 500 })));
     renderWithProviders(<PracticeStagePage />);

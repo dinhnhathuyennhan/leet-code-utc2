@@ -29,7 +29,8 @@ export default function PracticeStagePage() {
   useBreadcrumbLabel(title);
 
   const status = query.error instanceof ApiError ? query.error.status : undefined;
-  if (stageId === undefined || (!stage && status === 404)) {
+  // 404 là chặng đã bị gỡ hoặc xoá: báo ngay cả khi còn bản trong cache, vì các bài trong đó không còn mở được.
+  if (stageId === undefined || status === 404) {
     return (
       <EmptyState icon={FileQuestion} title={t("practice.stage.notFound")} description={t("practice.stage.notFoundDesc")}>
         <OutlineLink href="/student/practice" className="mt-3">{t("practice.backToRoadmap")}</OutlineLink>

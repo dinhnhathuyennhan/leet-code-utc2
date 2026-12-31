@@ -33,6 +33,7 @@ from app.models import (
     Course, Lesson, Problem, ProblemSolve, ProblemTag, RoadmapItem, RoadmapStage, Submission,
     Testcase, User,
 )
+from app.modules.submissions.judge0.service import ACTIVE_STATUSES
 from app.modules.submissions.judge0.signature import parse_signature, validate_testcase
 from app.modules.submissions.judge0.signature.problem import (
     LEGACY_PROBLEM_MESSAGE,
@@ -44,7 +45,6 @@ from app.modules.submissions.judge0.signature.problem import (
 )
 from app.modules.tags import service as tag_service
 
-_ACTIVE_STATUSES = ("pending", "processing")
 TESTCASES_LOCKED_MESSAGE = "Bài đã có bài nộp, không thể thay đổi testcase"
 
 
@@ -615,7 +615,7 @@ def _assert_grading_editable(session: Session, problem: Problem, locked_message:
         select(Submission.submission_id)
         .where(
             Submission.problem_id == problem.problem_id,
-            Submission.status.in_(_ACTIVE_STATUSES),
+            Submission.status.in_(ACTIVE_STATUSES),
         )
         .limit(1)
     ).first()

@@ -83,7 +83,7 @@ export function PracticeSubmissionView({ submissionId, backHref }: { submissionI
       </section>
 
       <AiReviewSection key={submission.id} submission={submission} />
-      <StagePassedAnnouncer roadmap={roadmap} stageId={passedStageId} />
+      <StagePassedAnnouncer roadmap={roadmap} stageId={submission.status === "accepted" ? passedStageId : undefined} />
     </div>
   );
 }

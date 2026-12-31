@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { QueryClient } from "@tanstack/react-query";
-import { delay, http, HttpResponse } from "msw";
+import { http, HttpResponse } from "msw";
 
 import PracticeProblemPage from "@/app/(dashboard)/student/practice/problems/[id]/page";
 import { practiceKeys } from "@/lib/hooks/use-practice";
@@ -152,6 +152,39 @@ describe("PracticeProblemPage: qua chặng", () => {
     expect(live()).toBeEmptyDOMElement();
   });
 
+  it("bài trước làm qua chặng, bài đang mở bị sai: không đọc thông báo", async () => {
+    let graded = false; // bài 103 có kết quả thì bài 102 cũng vừa chấm xong và qua chặng
+    mockApi({ results: ["pending"] });
+    server.use(
+      http.get(`${API}/practice/roadmap`, () => HttpResponse.json(graded ? AFTER_PASS : mockRoadmap)),
+      http.post(`${API}/practice/problems/103/submissions`, () =>
+        HttpResponse.json({ submission_id: 904, status: "pending" }, { status: 202 })),
+      http.get(`${API}/submissions/904/result`, () => {
+        graded = true;
+        return HttpResponse.json({ submission_id: 904, status: "wrong_answer", passed_count: 1, total_testcases: 10, compile_output: null });
+      }),
+    );
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const user = userEvent.setup();
+    const { container, rerender } = renderWithProviders(<PracticeProblemPage />, { queryClient });
+    await screen.findByRole("link", { name: "Chặng 2: Mảng và chuỗi" });
+    await user.click(submitButton());
+    await screen.findByText("Kết quả bài nộp");
+
+    route.id = "103";
+    rerender(<PracticeProblemPage />);
+    await waitFor(() => expect(screen.queryByText("Kết quả bài nộp")).not.toBeInTheDocument());
+    await screen.findByText(mockPracticeProblem.description);
+    await waitFor(() => expect(queryClient.isFetching()).toBe(0));
+    await user.click(submitButton());
+
+    expect(await screen.findByText("Sai kết quả")).toBeInTheDocument();
+    await waitFor(() => expect(queryClient.getQueryData<Roadmap>(practiceKeys.roadmap())?.current_stage_id).toBe(3));
+    await waitFor(() => expect(queryClient.isFetching()).toBe(0));
+    expect(container.querySelector(".sr-only[aria-live=polite]")).toBeEmptyDOMElement();
+    expect(screen.queryByText(PASSED_TEXT)).not.toBeInTheDocument();
+  });
+
   it("nộp khi lộ trình còn đang tải: kết quả không phải chờ, vẫn báo qua chặng", async () => {
     mockApi({ results: ["pending", "accepted"] });
     let release = () => {};
@@ -187,9 +220,11 @@ describe("PracticeProblemPage: qua chặng", () => {
     const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     queryClient.setQueryData(practiceKeys.roadmap(), mockRoadmap);
     mockApi({ before: AFTER_PASS });
+    let release = () => {};
+    const gate = new Promise<void>((resolve) => { release = resolve; });
     server.use(http.get(`${API}/practice/roadmap`, async () => {
       if (situation === "bị lỗi") return HttpResponse.json({}, { status: 500 });
-      await delay(400);
+      await gate;
       return HttpResponse.json(AFTER_PASS);
     }, { once: true }));
     const user = await renderPage(queryClient);
@@ -199,6 +234,7 @@ describe("PracticeProblemPage: qua chặng", () => {
     await user.click(submitButton());
 
     await screen.findByRole("link", { name: "Về danh sách bài của chặng" });
+    release();
     await waitFor(() => expect(queryClient.getQueryData<Roadmap>(practiceKeys.roadmap())?.current_stage_id).toBe(3));
     await waitFor(() => expect(queryClient.isFetching()).toBe(0));
     expect(screen.queryByText(PASSED_TEXT)).not.toBeInTheDocument();

@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useState } from "react";
 
 import { useRoadmap } from "@/lib/hooks/use-practice";
 import type { Roadmap } from "@/lib/types/practice";
@@ -19,26 +19,19 @@ const openStageIds = (roadmap: Roadmap) =>
  * đã qua từ trước. Không lấy được mốc thì không báo, thà bỏ sót còn hơn báo nhầm.
  */
 export function useStagePass({ grading = false }: { grading?: boolean } = {}) {
-  const { data: roadmap, isFetchedAfterMount, isError, dataUpdatedAt, refetch } = useRoadmap();
-  const [openBefore, setOpenBefore] = useState<number[]>();
-  const attempt = useRef(0);
+  const { data: roadmap, isFetchedAfterMount, isError, refetch } = useRoadmap();
+  // `null`: đã nộp nhưng chưa có mốc, lấy ngay khi lộ trình mới về.
+  const [openBefore, setOpenBefore] = useState<number[] | null>();
 
-  const openNow = roadmap && isFetchedAfterMount && !isError ? openStageIds(roadmap) : undefined;
-  if (grading && openNow && !openBefore) setOpenBefore(openNow);
+  const openNow = roadmap && isFetchedAfterMount && !isError ? openStageIds(roadmap) : null;
+  if (openNow && (openBefore === null || (grading && !openBefore))) setOpenBefore(openNow);
 
   async function track<Result>(action: () => Promise<Result>): Promise<Result> {
-    // Chưa có lộ trình mới thì tải song song, không để lộ trình chậm làm chậm kết quả nộp.
-    const loading = openNow ? undefined : refetch({ cancelRefetch: false });
+    // Tải song song, không để lộ trình chậm làm chậm kết quả nộp.
+    if (!openNow) void refetch({ cancelRefetch: false });
     const result = await action();
     // Nộp bị từ chối thì không tới đây: giữ nguyên thông báo của lần nộp trước.
-    attempt.current += 1;
-    const current = attempt.current;
     setOpenBefore(openNow);
-    void loading?.then((loaded) => {
-      // Lần tải bị huỷ giữa chừng vẫn trả về cache cũ, nên phải chắc dữ liệu mới hơn lúc bấm.
-      const isNew = loaded.isSuccess && loaded.dataUpdatedAt > dataUpdatedAt;
-      if (isNew && attempt.current === current) setOpenBefore(openStageIds(loaded.data));
-    });
     return result;
   }
 

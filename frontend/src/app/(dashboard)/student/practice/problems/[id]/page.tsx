@@ -20,6 +20,7 @@ import {
   useRunPracticeCode,
   useSubmitPracticeCode,
 } from "@/lib/hooks/use-practice";
+import { useSubmissionResult } from "@/lib/hooks/use-submissions";
 import { useLocale } from "@/lib/i18n";
 import type { SubmissionResult } from "@/lib/types/submission";
 
@@ -36,6 +37,7 @@ function PracticeProblemView({ problemId }: { problemId: number }) {
   const submit = useSubmitPracticeCode(problemId);
   const regrade = useRegradePracticeSubmission();
   const { roadmap, track, passedStageId } = useStagePass();
+  const accepted = useSubmissionResult(submit.data?.submission_id).data?.status === "accepted";
   const problem = query.data;
 
   useBreadcrumbLabel(problem?.title);
@@ -92,7 +94,7 @@ function PracticeProblemView({ problemId }: { problemId: number }) {
           </header>
         )}
       />
-      <StagePassedAnnouncer roadmap={roadmap} stageId={passedStageId} />
+      <StagePassedAnnouncer roadmap={roadmap} stageId={accepted ? passedStageId : undefined} />
     </>
   );
 }

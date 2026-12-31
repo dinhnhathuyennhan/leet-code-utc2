@@ -176,6 +176,30 @@ describe("PracticeHistoryPage: chi tiết", () => {
     expect(screen.getByRole("link", { name: "Sang chặng 3: Bảng băm" })).toBeInTheDocument();
   }, 15_000);
 
+  it("bài khác làm qua chặng, bài đang xem bị sai: không đọc thông báo", async () => {
+    route.search = "submission=902";
+    let polls = 0;
+    let passedLoaded = false;
+    server.use(
+      http.get(`${API}/practice/submissions/902`, () => {
+        polls += 1;
+        return HttpResponse.json({ ...mockPracticeSubmissionDetail, status: polls > 1 ? "wrong_answer" : "pending", testcase_results: [] });
+      }),
+      http.get(`${API}/practice/roadmap`, () => {
+        if (polls <= 1) return HttpResponse.json(mockRoadmap);
+        passedLoaded = true;
+        return HttpResponse.json({ stages: [mockRoadmapStages[0], { ...mockRoadmapStages[1], status: "passed" }, { ...mockRoadmapStages[2], status: "unlocked" }], current_stage_id: 3 });
+      }),
+    );
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const { container } = renderWithProviders(<PracticeHistoryPage />, { queryClient });
+
+    expect(await screen.findByText("Sai kết quả", {}, { timeout: 4000 })).toBeInTheDocument();
+    await waitFor(() => expect(passedLoaded).toBe(true));
+    await waitFor(() => expect(queryClient.isFetching()).toBe(0));
+    expect(container.querySelector(".sr-only[aria-live=polite]")).toBeEmptyDOMElement();
+  }, 15_000);
+
   it("tải lại ngầm bị lỗi thì vẫn giữ chi tiết", async () => {
     route.search = "submission=902";
     const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });

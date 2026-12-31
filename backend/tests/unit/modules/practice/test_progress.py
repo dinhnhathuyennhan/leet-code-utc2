@@ -161,6 +161,33 @@ def test_first_published_stage_is_unlocked_without_any_solve(session, student):
     assert progress.unlocked_stage_ids(session, student.user_id) == {first.stage_id}
 
 
+def test_repeated_sync_without_solves_keeps_only_first_stage_open(session, student):
+    first, _ = _stage(session, 1)
+    _stage(session, 2)
+    _stage(session, 3)
+
+    for _ in range(3):
+        progress.sync_progress(session, student.user_id)
+
+        rows = _rows(session, student)
+        assert set(rows) == {first.stage_id}
+        assert rows[first.stage_id].passed_at is None
+
+
+def test_passing_a_stage_keeps_its_unlocked_at(session, student, monkeypatch):
+    stage, problems = _stage(session, 1)
+    opened_at, passed_at = SUBMITTED_AT, SUBMITTED_AT + timedelta(days=3)
+    monkeypatch.setattr(progress, "now_utc", lambda: opened_at)
+    progress.sync_progress(session, student.user_id)
+
+    _solve(session, student, problems["apply"])
+    monkeypatch.setattr(progress, "now_utc", lambda: passed_at)
+    progress.sync_progress(session, student.user_id)
+
+    row = _rows(session, student)[stage.stage_id]
+    assert (row.unlocked_at, row.passed_at) == (opened_at, passed_at)
+
+
 def test_position_decides_order_not_stage_id(session, student):
     _stage(session, 2)
     first, _ = _stage(session, 1)

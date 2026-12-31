@@ -3,7 +3,7 @@
 import { CheckCircle2, CircleSlash, Clock, Gauge, XCircle } from "lucide-react";
 
 import { SubmissionStatusBadge } from "@/components/student/submission-status-badge";
-import { scoreOutOfTen, submissionStatusMeta } from "@/lib/helpers/submission-status";
+import { isGradingStatus, scoreOutOfTen, submissionStatusMeta } from "@/lib/helpers/submission-status";
 import { formatDate } from "@/lib/helpers/datetime";
 import { useLocale } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
@@ -30,7 +30,9 @@ export function GradingResultPanel({
   className?: string;
 }) {
   const meta = submissionStatusMeta(submission.status);
-  const score = scoreOutOfTen(submission.passed_count, submission.total_testcases);
+  // Đang chấm hoặc máy chấm lỗi: số test đạt chưa có nghĩa, hiện 0 điểm sẽ gây hiểu lầm.
+  const hasResult = !isGradingStatus(submission.status) && submission.status !== "internal_error";
+  const score = hasResult ? scoreOutOfTen(submission.passed_count, submission.total_testcases) : null;
   const errorOutput = submission.compile_output?.trim();
   const { t } = useLocale();
   const results = submission.testcase_results ?? [];
@@ -76,10 +78,12 @@ export function GradingResultPanel({
         </div>
 
         <div className="mt-4 flex flex-wrap items-center gap-x-5 gap-y-2 text-xs text-muted-foreground">
-          <span className="inline-flex items-center gap-1.5">
-            <CheckCircle2 className="size-3.5" />
-            {t("result.passed")} {submission.passed_count}/{submission.total_testcases} {t("history.testSuffix")}
-          </span>
+          {hasResult && (
+            <span className="inline-flex items-center gap-1.5">
+              <CheckCircle2 className="size-3.5" />
+              {t("result.passed")} {submission.passed_count}/{submission.total_testcases} {t("history.testSuffix")}
+            </span>
+          )}
           {submission.submitted_datetime && (
             <span className="inline-flex items-center gap-1.5">
               <Clock className="size-3.5" />

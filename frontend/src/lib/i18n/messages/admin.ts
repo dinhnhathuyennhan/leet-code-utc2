@@ -237,7 +237,7 @@ export const adminMessages = {
   "admin.adminProblemTestcases.outputLabel": { vi: "Output JSON mong đợi", en: "Expected output JSON" },
   "admin.adminProblemTestcases.sampleLabel": { vi: "Testcase mẫu (sinh viên có thể xem)", en: "Sample testcase (students can see it)" },
   "admin.adminProblemTestcases.legacy": { vi: "Đề cũ chưa có chữ ký hàm: cần import lại đề theo định dạng mới để sửa testcase.", en: "This old problem has no function signature: re-import it in the new format to edit testcases." },
-  "admin.adminProblemTestcases.savedNow": { vi: "Các thay đổi được lưu ngay. Khi đã có bài nộp, backend sẽ khóa sửa testcase để giữ kết quả chấm cũ.", en: "Changes are saved immediately. Once there are submissions, the backend locks testcase edits to keep old grading results." },
+  "admin.adminProblemTestcases.savedNow": { vi: "Các thay đổi được lưu ngay. Chỉ tạm khoá khi còn bài nộp đang chấm; kết quả đã chấm không tự đổi theo.", en: "Changes are saved immediately. Editing is only blocked while submissions are being graded; existing results do not change on their own." },
   "admin.adminProblemTestcases.sampleSep": { vi: "· Mẫu", en: "· Samples" },
   "admin.adminProblemTestcases.hiddenSep": { vi: "· Ẩn", en: "· Hidden" },
   "admin.adminProblemTestcases.deleteRule": { vi: "Xóa testcase này phải giữ tối thiểu 10 testcase, 3 mẫu và 5 hidden.", en: "Deleting a testcase must keep at least 10 testcases, 3 samples and 5 hidden." },

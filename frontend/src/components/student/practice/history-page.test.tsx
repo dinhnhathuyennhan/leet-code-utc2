@@ -23,6 +23,7 @@ const API = "http://localhost:8000";
 const HISTORY = "/student/practice/history";
 
 beforeEach(() => {
+  Element.prototype.scrollIntoView = vi.fn(); // jsdom không có
   window.localStorage.clear();
   resetLocaleStore();
   route.search = "";
@@ -38,6 +39,16 @@ describe("PracticeHistoryPage: danh sách", () => {
     expect(within(row).getByText("4/10 test")).toBeInTheDocument();
     expect(within(row).getByText("30/12/2026 20:15")).toBeInTheDocument();
     expect(screen.queryByRole("navigation", { name: "Phân trang" })).not.toBeInTheDocument();
+  });
+
+  it("bài lỗi hệ thống chưa có kết quả thật nên không hiện số test đạt", async () => {
+    server.use(http.get(`${API}/practice/submissions`, () => HttpResponse.json({
+      items: [{ ...mockPracticeSubmissions[0], status: "internal_error", passed_count: 0 }], total: 1, page: 1, page_size: 20,
+    })));
+    renderWithProviders(<PracticeHistoryPage />);
+
+    expect(await screen.findByText("Lỗi hệ thống")).toBeInTheDocument();
+    expect(screen.queryByText(/0\/10/)).not.toBeInTheDocument();
   });
 
   it("phân trang theo URL và giữ số trang khi mở chi tiết", async () => {

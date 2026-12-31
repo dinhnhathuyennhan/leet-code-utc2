@@ -1,7 +1,7 @@
 /** Phần làm bài dùng chung. Luồng chạy thử/nộp trên lớp đã có test ở `student-assignment-page.test.tsx`. */
 import { useState } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { screen, waitFor } from "@testing-library/react";
+import { act, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 
@@ -89,6 +89,41 @@ describe("ProblemWorkspace — nộp bài", () => {
 
     expect(onSubmit.mock.calls[0][0]).toEqual({ code: mockPracticeProblem.starter_codes.python, language: "python" });
     expect(await screen.findByRole("button", { name: "77:internal_error" })).toBeInTheDocument();
+  });
+
+  it("nộp thành công thì xoá kết quả chạy thử cũ; nộp bị từ chối thì giữ", async () => {
+    server.use(http.get(`${API}/submissions/77/result`, () =>
+      HttpResponse.json({ submission_id: 77, status: "wrong_answer", passed_count: 1, total_testcases: 10, compile_output: null })));
+    const onSubmit = vi.fn().mockRejectedValueOnce(new Error("Đang có bài chờ chấm")).mockResolvedValue({ submission_id: 77, status: "pending" });
+    const user = renderWorkspace({ onSubmit, onRun: vi.fn().mockResolvedValue({ status: "accepted", compile_output: null, cases: [] }) });
+    await user.click(screen.getByRole("button", { name: /Chạy thử/ }));
+    await screen.findByTestId("check-answer-panel");
+
+    await user.click(screen.getByRole("button", { name: /Nộp bài/ }));
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith("Đang có bài chờ chấm"));
+    expect(screen.getByTestId("check-answer-panel")).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: /Nộp bài/ }));
+    expect(await screen.findByText("Kết quả bài nộp")).toBeInTheDocument();
+    expect(screen.queryByTestId("check-answer-panel")).not.toBeInTheDocument();
+  });
+
+  it("chạy thử về sau khi đã nộp thì không chèn lên kết quả nộp", async () => {
+    server.use(http.get(`${API}/submissions/77/result`, () =>
+      HttpResponse.json({ submission_id: 77, status: "wrong_answer", passed_count: 1, total_testcases: 10, compile_output: null })));
+    let finishRun: (value: Awaited<ReturnType<ProblemWorkspaceProps["onRun"]>>) => void = () => {};
+    const user = renderWorkspace({
+      onRun: () => new Promise((resolve) => { finishRun = resolve; }),
+      onSubmit: vi.fn().mockResolvedValue({ submission_id: 77, status: "pending" }),
+    });
+    await user.click(screen.getByRole("button", { name: /Chạy thử/ }));
+    await user.click(screen.getByRole("button", { name: /Nộp bài/ }));
+    await screen.findByText("Kết quả bài nộp");
+
+    await act(async () => finishRun({ status: "accepted", compile_output: null, cases: [] }));
+
+    expect(screen.queryByTestId("check-answer-panel")).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Chạy thử" })).toBeEnabled();
   });
 
   it("nộp hoặc chạy thử lỗi: báo lỗi và giữ nguyên code", async () => {

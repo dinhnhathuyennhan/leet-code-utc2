@@ -92,7 +92,7 @@ function SubmissionRow({ item, href }: { item: PracticeSubmissionItem; href: str
           </span>
         </span>
         <span className="flex items-center gap-3 text-xs text-muted-foreground">
-          {!isGradingStatus(item.status) && (
+          {!isGradingStatus(item.status) && item.status !== "internal_error" && (
             <span className="tabular-nums">{item.passed_count}/{item.total_testcases} {t("history.testSuffix")}</span>
           )}
           <SubmissionStatusBadge status={item.status} />

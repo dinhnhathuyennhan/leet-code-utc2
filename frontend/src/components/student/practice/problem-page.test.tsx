@@ -1,6 +1,6 @@
 /** Trang làm bài luyện tập `/student/practice/problems/[id]`: nộp, chấm lại, báo qua chặng. */
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { screen, waitFor } from "@testing-library/react";
+import { act, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { QueryClient } from "@tanstack/react-query";
 import { http, HttpResponse } from "msw";
@@ -77,6 +77,7 @@ async function renderPage(queryClient?: QueryClient) {
 }
 
 beforeEach(() => {
+  Element.prototype.scrollIntoView = vi.fn(); // jsdom không có
   window.localStorage.clear();
   resetLocaleStore();
   route.id = "102";
@@ -283,6 +284,44 @@ describe("PracticeProblemPage: qua chặng", () => {
     await waitFor(() => expect(state.roadmapCalls).toBe(2));
     expect(screen.queryByText(PASSED_TEXT)).not.toBeInTheDocument();
   });
+});
+
+describe("PracticeProblemPage: sau khi nộp", () => {
+  it.each(["pending", "wrong_answer", "internal_error", "accepted"])("có link sang chi tiết bài nộp (%s), không cuộn khi không qua chặng", async (status) => {
+    mockApi({ results: [status], after: mockRoadmap });
+    const user = await renderPage();
+    await user.click(submitButton());
+
+    expect(await screen.findByRole("link", { name: "Xem chi tiết bài nộp" }))
+      .toHaveAttribute("href", "/student/practice/history?submission=903");
+    expect(Element.prototype.scrollIntoView).not.toHaveBeenCalled();
+  });
+
+  it("chấm quá 30 giây thì giải thích, có kết quả thì bỏ", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      let status = "pending";
+      mockApi();
+      server.use(http.get(`${API}/submissions/903/result`, () =>
+        HttpResponse.json({ submission_id: 903, status, passed_count: 0, total_testcases: 10, compile_output: null })));
+      const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+      renderWithProviders(<PracticeProblemPage />);
+      await screen.findByText(mockPracticeProblem.description);
+      await user.click(submitButton());
+      await screen.findByText("Kết quả bài nộp");
+      expect(screen.queryByText(/Máy chấm đang chậm/)).not.toBeInTheDocument();
+
+      await act(() => vi.advanceTimersByTimeAsync(31_000));
+      expect(screen.getByText(/Máy chấm đang chậm/)).toBeInTheDocument();
+
+      status = "wrong_answer";
+      await act(() => vi.advanceTimersByTimeAsync(2_000));
+      expect(await screen.findByText("Sai kết quả")).toBeInTheDocument();
+      expect(screen.queryByText(/Máy chấm đang chậm/)).not.toBeInTheDocument();
+    } finally {
+      vi.useRealTimers();
+    }
+  }, 15_000);
 });
 
 describe("PracticeProblemPage: lỗi", () => {

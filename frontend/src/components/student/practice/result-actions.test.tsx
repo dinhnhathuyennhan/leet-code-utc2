@@ -1,0 +1,50 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { act, render, screen } from "@testing-library/react";
+
+import { SlowGradingNotice, StagePassedBanner } from "./result-actions";
+import { mockRoadmap } from "@/test/fixtures/practice";
+
+const SLOW = /Máy chấm đang chậm/;
+
+describe("SlowGradingNotice", () => {
+  beforeEach(() => { vi.useFakeTimers(); });
+  afterEach(() => { vi.useRealTimers(); });
+
+  it("chỉ hiện sau 30 giây, trong vùng aria-live có sẵn", () => {
+    const { container } = render(<SlowGradingNotice />);
+    const live = container.querySelector("[aria-live=polite]");
+    act(() => vi.advanceTimersByTime(29_000));
+    expect(live).toBeEmptyDOMElement();
+
+    act(() => vi.advanceTimersByTime(1_000));
+    expect(live).toHaveTextContent(SLOW);
+  });
+});
+
+describe("StagePassedBanner", () => {
+  const scrollIntoView = vi.fn();
+  beforeEach(() => {
+    scrollIntoView.mockReset();
+    Element.prototype.scrollIntoView = scrollIntoView;
+  });
+  afterEach(() => { vi.restoreAllMocks(); });
+
+  it.each([[false, "smooth"], [true, "auto"]])("cuộn vào tầm nhìn một lần, giữ focus (giảm chuyển động: %s)", (matches, behavior) => {
+    vi.spyOn(window, "matchMedia").mockReturnValue({ matches } as MediaQueryList);
+    const page = (banner: boolean) => (
+      <>
+        <textarea aria-label="code" />
+        {banner && <StagePassedBanner roadmap={mockRoadmap} stageId={1} />}
+      </>
+    );
+    const { rerender } = render(page(false));
+    screen.getByLabelText("code").focus();
+    expect(scrollIntoView).not.toHaveBeenCalled();
+
+    rerender(page(true));
+    rerender(page(true));
+
+    expect(scrollIntoView).toHaveBeenCalledExactlyOnceWith({ block: "center", behavior });
+    expect(screen.getByLabelText("code")).toHaveFocus();
+  });
+});

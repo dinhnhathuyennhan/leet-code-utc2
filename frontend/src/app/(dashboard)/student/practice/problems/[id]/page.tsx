@@ -4,9 +4,10 @@ import { CircleCheck, FileQuestion } from "lucide-react";
 import { useParams } from "next/navigation";
 
 import { BackLink, OutlineLink } from "@/components/student/practice/practice-ui";
-import { RegradeNotice, StagePassedAnnouncer, StagePassedBanner } from "@/components/student/practice/result-actions";
+import { RegradeNotice, SlowGradingNotice, StagePassedAnnouncer, StagePassedBanner } from "@/components/student/practice/result-actions";
 import { parseRouteId } from "@/components/student/practice/route-id";
 import { findStage } from "@/components/student/practice/stage-progress";
+import { historyHref } from "@/components/student/practice/submission-list";
 import { useStagePass } from "@/components/student/practice/use-stage-pass";
 import { ProblemWorkspace, ProblemWorkspaceSkeleton } from "@/components/student/problem-workspace";
 import { useBreadcrumbLabel } from "@/components/shared/breadcrumb-context";
@@ -14,6 +15,7 @@ import { EmptyState, ErrorState } from "@/components/shared/page-state";
 import { ProblemTagBadges } from "@/components/shared/problem-tags";
 import { ApiError } from "@/lib/api/error";
 import { localizedField } from "@/lib/helpers/localized-field";
+import { isGradingStatus } from "@/lib/helpers/submission-status";
 import {
   usePracticeProblem,
   useRegradePracticeSubmission,
@@ -52,13 +54,30 @@ function PracticeProblemView({ problemId }: { problemId: number }) {
   const stage = findStage(roadmap, problem.stage_id);
   const stageHref = problem.stage_id === null ? null : `/student/practice/stages/${problem.stage_id}`;
 
-  function renderResultActions(result: SubmissionResult) {
+  function mainAction(result: SubmissionResult) {
+    if (isGradingStatus(result.status)) return <SlowGradingNotice key={result.submission_id} />;
     if (result.status === "internal_error") {
       return <RegradeNotice pending={regrade.isPending} onRegrade={() => track(() => regrade.mutateAsync(result.submission_id))} />;
     }
-    if (result.status !== "accepted") return null;
-    if (roadmap && passedStageId !== undefined) return <StagePassedBanner roadmap={roadmap} stageId={passedStageId} />;
-    return stageHref && <OutlineLink href={stageHref}>{t("practice.problem.backToStage")}</OutlineLink>;
+    if (result.status === "accepted" && roadmap && passedStageId !== undefined) {
+      return <StagePassedBanner roadmap={roadmap} stageId={passedStageId} />;
+    }
+    return null;
+  }
+
+  function renderResultActions(result: SubmissionResult) {
+    const passedStage = result.status === "accepted" && passedStageId !== undefined;
+    return (
+      <>
+        {mainAction(result)}
+        <div className="flex flex-wrap gap-2">
+          {result.status === "accepted" && !passedStage && stageHref && (
+            <OutlineLink href={stageHref}>{t("practice.problem.backToStage")}</OutlineLink>
+          )}
+          <OutlineLink href={historyHref(1, result.submission_id)}>{t("practice.viewSubmission")}</OutlineLink>
+        </div>
+      </>
+    );
   }
 
   return (

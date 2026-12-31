@@ -98,6 +98,12 @@ export const practiceMessages = {
     en: "The grading system failed. This was not caused by your code.",
   },
 
+  "practice.slowGrading": {
+    vi: "Máy chấm đang chậm hơn bình thường. Bài của bạn đã được lưu và sẽ tự chấm tiếp, bạn có thể rời trang này.",
+    en: "Grading is slower than usual. Your submission is saved and will be graded automatically, so you can leave this page.",
+  },
+  "practice.viewSubmission": { vi: "Xem chi tiết bài nộp", en: "View submission details" },
+
   // Vừa qua chặng
   "practice.passed.title": { vi: "Bạn đã qua chặng {number}: {title}!", en: "You passed stage {number}: {title}!" },
   "practice.passed.nextReady": { vi: "Chặng kế đã mở.", en: "The next stage is unlocked." },

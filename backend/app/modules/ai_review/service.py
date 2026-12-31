@@ -159,8 +159,14 @@ def build_prompt(data: AIReviewRequest, judge_summary: str | None = None) -> str
 
 
 def is_fully_accepted(submission: Submission, problem: Problem) -> bool:
-    """Bài nộp pass toàn bộ testcase: điều kiện để hiện nút và cho gọi AI review."""
-    total = problem.total_number_testcase or 0
+    """Bài nộp pass toàn bộ testcase: điều kiện để hiện nút và cho gọi AI review.
+
+    So với tổng testcase lúc chấm, vì đề có thể được sửa testcase sau đó. Bài chấm trước khi
+    có cột ``total_testcases`` thì dùng tổng hiện tại của đề.
+    """
+    total = submission.total_testcases
+    if total is None:
+        total = problem.total_number_testcase or 0
     return submission.status == "accepted" and total > 0 and submission.passed_count >= total
 
 

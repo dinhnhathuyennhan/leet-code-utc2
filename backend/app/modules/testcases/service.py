@@ -34,7 +34,11 @@ from app.modules.courses.access import (
     get_problem_in_lesson,
     get_viewable_course,
 )
-from app.modules.problems.service import get_problem_detail
+from app.modules.problems.service import (
+    get_problem_detail,
+    mark_testcases_changed,
+    testcase_content,
+)
 from app.modules.submissions.judge0.signature import Signature, validate_testcase
 from app.modules.submissions.judge0.signature.problem import require_problem_signature
 from app.modules.testcases.testcase_format import (
@@ -154,6 +158,7 @@ def add_testcase(
         raise ConflictError(f"Problem chỉ được có tối đa {MAX_PROBLEM_TESTCASES} testcase")
     stored = signature_testcase_to_storage(data.model_dump(), require_problem_signature(problem))
     session.add(Testcase(problem_id=problem.problem_id, **stored))
+    mark_testcases_changed(problem)
     _refresh_testcase_count(session, problem)
     session.commit()
     return get_problem_detail(session, course_id, lesson_id, problem_id, current_user)
@@ -202,8 +207,12 @@ def update_testcase(
         key: value for key, value in update_fields.items()
         if value is not None or key == "expected_output"
     }
+    before = testcase_content(testcase)
     for field, value in update_fields.items():
         setattr(testcase, field, value)
+    if testcase_content(testcase) != before:
+        mark_testcases_changed(problem)
+        session.add(problem)
     session.add(testcase)
     session.commit()
     return get_problem_detail(session, course_id, lesson_id, problem_id, current_user)
@@ -230,6 +239,7 @@ def delete_testcase(
     elif len(current_testcases) <= 1:
         raise ConflictError("Problem phải có ít nhất một testcase")
     session.delete(testcase)
+    mark_testcases_changed(problem)
     _refresh_testcase_count(session, problem)
     session.commit()
 

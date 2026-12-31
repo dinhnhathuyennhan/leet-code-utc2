@@ -1,5 +1,6 @@
 from datetime import datetime
 
+from sqlalchemy.exc import IntegrityError
 from sqlmodel import Session, func, select, or_
 
 from app.core.utils.datetime_utils import as_utc, now_utc, vn_day_end, vn_day_start
@@ -7,6 +8,7 @@ from app.core.exceptions import ConflictError, ForbiddenError, InvalidFormatErro
 from app.core.dependencies import Role
 from app.modules.testcases.testcase_format import (
     decode_testcase_value,
+    encode_json,
     signature_testcase_to_storage,
     testcase_to_storage,
     testcase_to_api_values,
@@ -26,7 +28,9 @@ from app.modules.problems.importer import ProblemImportInspection
 from app.modules.courses.access import (
     get_lesson_in_course, get_manageable_course, get_problem_in_lesson, get_viewable_course,
 )
-from app.models import Course, Lesson, Problem, ProblemTag, Submission, Testcase, User
+from app.models import (
+    Course, Lesson, Problem, ProblemTag, RoadmapItem, RoadmapStage, Submission, Testcase, User,
+)
 from app.modules.submissions.judge0.signature import parse_signature, validate_testcase
 from app.modules.submissions.judge0.signature.problem import (
     LEGACY_PROBLEM_MESSAGE,
@@ -37,6 +41,9 @@ from app.modules.submissions.judge0.signature.problem import (
     signature_starter_codes,
 )
 from app.modules.tags import service as tag_service
+
+_ACTIVE_STATUSES = ("pending", "processing")
+TESTCASES_LOCKED_MESSAGE = "Bài đã có bài nộp, không thể thay đổi testcase"
 
 
 def preview_signature(data: SignaturePreviewRequest) -> SignaturePreviewResponse:
@@ -273,10 +280,54 @@ def get_bank_problem(session: Session, problem_id: int, current_user: User) -> P
         return get_problem_detail(session, lesson.course_id, lesson.lesson_id, problem_id, current_user)
     return _build_problem_detail_response(session, problem, course_id=None)
 
-def update_bank_problem(session: Session, problem_id: int, data: ProblemUpdateRequest) -> ProblemDetailResponse:
-    problem = session.get(Problem, problem_id)
+
+def _is_in_stage(session: Session, problem_id: int) -> bool:
+    """Bài nằm trong một chặng bất kỳ, kể cả chặng nháp."""
+    return session.exec(
+        select(RoadmapItem.item_id).where(RoadmapItem.problem_id == problem_id).limit(1)
+    ).first() is not None
+
+
+def _published_problem_ids(session: Session, problem_ids: list[int]) -> set[int]:
+    """Các bài (trong ``problem_ids``) thuộc chặng đang công bố; luôn một truy vấn."""
+    return set(session.exec(
+        select(RoadmapItem.problem_id)
+        .join(RoadmapStage, RoadmapStage.stage_id == RoadmapItem.stage_id)
+        .where(RoadmapItem.problem_id.in_(problem_ids), RoadmapStage.status == "published")
+    ).all())
+
+
+def _get_bank_problem_for_update(
+    session: Session, problem_id: int, *, lock_stage: bool = True
+) -> Problem:
+    """Bài ngân hàng, đã khoá dòng tới hết transaction (SQLite bỏ qua ``FOR UPDATE``).
+
+    - ``roadmap_stage`` chứa bài: để không đua với lúc Admin công bố chặng. Dùng ``FOR NO KEY
+      UPDATE`` để không chặn sinh viên mở chặng (khoá FK của ``student_stage``). Luôn khoá chặng
+      trước, bài sau, cùng thứ tự với API quản lý chặng, để không deadlock.
+    - ``problem``: thêm bài nộp hoặc thêm bài vào chặng phải giữ khoá trên dòng này nên phải chờ.
+
+    Bài có thể vừa vào chặng giữa hai lần khoá, nên nơi gọi phải đọc bài đang ở chặng nào SAU
+    hàm này, và không khoá thêm chặng nữa.
+    """
+    if lock_stage:
+        session.exec(
+            select(RoadmapStage.stage_id)
+            .join(RoadmapItem, RoadmapItem.stage_id == RoadmapStage.stage_id)
+            .where(RoadmapItem.problem_id == problem_id)
+            .with_for_update(key_share=True, of=RoadmapStage)
+        ).first()
+    problem = session.get(Problem, problem_id, with_for_update=True, populate_existing=True)
     if problem is None or problem.lesson_id is not None:
         raise NotFoundError("Không tìm thấy bài tập nguồn")
+    return problem
+
+
+def update_bank_problem(session: Session, problem_id: int, data: ProblemUpdateRequest) -> ProblemDetailResponse:
+    problem = _get_bank_problem_for_update(
+        session, problem_id,
+        lock_stage=data.practice_enabled is False or data.testcases is not None,
+    )
     _apply_problem_update(session, problem, data, keep_schedule=False)
     session.add(problem)
     session.commit()
@@ -284,16 +335,23 @@ def update_bank_problem(session: Session, problem_id: int, data: ProblemUpdateRe
     return _build_problem_detail_response(session, problem, course_id=None)
 
 def delete_bank_problem(session: Session, problem_id: int) -> None:
-    problem = session.get(Problem, problem_id)
-    if problem is None or problem.lesson_id is not None:
-        raise NotFoundError("Không tìm thấy bài tập nguồn")
+    problem = _get_bank_problem_for_update(session, problem_id)
     if _has_submissions(session, problem_id):
         raise ConflictError("Bài đã có bài nộp, không thể xoá")
-    for testcase in session.exec(select(Testcase).where(Testcase.problem_id == problem_id)).all():
-        session.delete(testcase)
-    tag_service.delete_problem_tags(session, problem_id)
-    session.delete(problem)
-    session.commit()
+    if _is_in_stage(session, problem_id):
+        raise ConflictError("Bài đang nằm trong một chặng của lộ trình, hãy gỡ khỏi chặng trước khi xoá")
+    try:
+        for testcase in session.exec(select(Testcase).where(Testcase.problem_id == problem_id)).all():
+            session.delete(testcase)
+        tag_service.delete_problem_tags(session, problem_id)
+        session.delete(problem)
+        session.commit()
+    except IntegrityError as exc:
+        # Chặng hoặc bài nộp mới chen vào sau lúc kiểm tra: khoá ngoại chặn xoá
+        session.rollback()
+        raise ConflictError(
+            "Bài vừa được thêm vào chặng hoặc vừa có bài nộp, vui lòng tải lại rồi thử lại"
+        ) from exc
 
 
 def list_problems(
@@ -353,7 +411,11 @@ def list_problems(
         .offset((page - 1) * page_size)
         .limit(page_size)
     ).all()
-    tags_of = tag_service.tags_by_problem(session, [problem.problem_id for problem in rows])
+    problem_ids = [problem.problem_id for problem in rows]
+    tags_of = tag_service.tags_by_problem(session, problem_ids)
+    # Trạng thái luyện tập chỉ dành cho người quản lý đề
+    show_practice = current_user.role_id in (Role.ADMIN, Role.TEACHER)
+    in_roadmap = _published_problem_ids(session, problem_ids) if show_practice else set()
     return ProblemListResponse(
         items=[
             {
@@ -365,6 +427,8 @@ def list_problems(
                 "total_number_testcase": problem.total_number_testcase,
                 "tags": tags_of[problem.problem_id],
                 "supported_languages": problem_languages(problem),
+                "practice_enabled": problem.practice_enabled if show_practice else None,
+                "in_roadmap": problem.problem_id in in_roadmap if show_practice else None,
             }
             for problem in rows
         ],
@@ -392,7 +456,11 @@ def copy_problems_to_lesson(
     session: Session, problem_ids: list[int], lesson: Lesson, current_user: User
 ) -> list[Problem]:
     """Gắn bài vào buổi: bài đã ở buổi này giữ nguyên, bài ở buổi khác được SAO CHÉP
-    (problem_id mới, Submission cũ không đi theo)."""
+    (problem_id mới, Submission cũ không đi theo).
+
+    ``source_problem_id`` của bản sao luôn trỏ tới bài ngân hàng: chính bài gốc nếu nó ở ngân
+    hàng, còn không thì lấy nguồn của bài gốc (rỗng nếu bài gốc không còn nối với bài nào).
+    """
     problem_ids = list(dict.fromkeys(problem_ids))   # bỏ id trùng, giữ thứ tự
     if not problem_ids:
         return []
@@ -401,7 +469,9 @@ def copy_problems_to_lesson(
     sources = {p.problem_id: p for p in session.exec(
         select(Problem).where(Problem.problem_id.in_(problem_ids))).all()}
     testcases_by_source: dict[int, list[Testcase]] = {pid: [] for pid in problem_ids}
-    for tc in session.exec(select(Testcase).where(Testcase.problem_id.in_(problem_ids))).all():
+    for tc in session.exec(
+        select(Testcase).where(Testcase.problem_id.in_(problem_ids)).order_by(Testcase.testcase_id)
+    ).all():
         testcases_by_source[tc.problem_id].append(tc)
 
     empty_problems = [pid for pid in problem_ids if not testcases_by_source[pid]]
@@ -422,6 +492,7 @@ def copy_problems_to_lesson(
             constraints=src.constraints, level=src.level, hint=src.hint,
             complexity=src.complexity, start_datetime=start_dt, end_datetime=end_dt,
             total_number_testcase=len(testcases_by_source[pid]), report=src.report,
+            source_problem_id=src.problem_id if src.lesson_id is None else src.source_problem_id,
         )
         session.add(clone)
         session.flush()
@@ -474,6 +545,11 @@ def _build_problem_detail_response(
             for t in testcases
         ],
         supported_languages=problem_languages(problem),
+        practice_enabled=None if is_student else problem.practice_enabled,
+        in_roadmap=(
+            None if is_student
+            else problem.problem_id in _published_problem_ids(session, [problem.problem_id])
+        ),
     )
 
 
@@ -494,13 +570,53 @@ def _has_submissions(session: Session, problem_id: int) -> bool:
     return session.exec(select(Submission.submission_id).where(Submission.problem_id == problem_id).limit(1)).first() is not None
 
 
+def _assert_grading_editable(session: Session, problem: Problem, locked_message: str) -> None:
+    """Chặn sửa testcase / giới hạn thời gian khi việc đó làm sai lệch kết quả chấm.
+
+    - Bài trong buổi học: khoá hẳn khi đã có bài nộp (``locked_message``), để điểm không lệch.
+    - Bài ngân hàng: chỉ khoá khi còn bài đang chấm; bài đã chấm xong lưu tổng testcase riêng.
+    """
+    if problem.lesson_id is not None:
+        if _has_submissions(session, problem.problem_id):
+            raise ConflictError(locked_message)
+        return
+    active = session.exec(
+        select(Submission.submission_id)
+        .where(
+            Submission.problem_id == problem.problem_id,
+            Submission.status.in_(_ACTIVE_STATUSES),
+        )
+        .limit(1)
+    ).first()
+    if active is not None:
+        raise ConflictError("Bài còn bài nộp đang chấm, vui lòng thử lại sau khi chấm xong")
+
+
+def testcase_content(testcase: Testcase) -> tuple[str, str]:
+    """Nội dung chấm của testcase ở dạng JSON chuẩn hoá, không gồm ``is_sample`` và id."""
+    return (
+        encode_json(decode_testcase_value(testcase.input)),
+        encode_json(decode_testcase_value(testcase.expected_output)),
+    )
+
+
+def mark_testcases_changed(problem: Problem, *, content_changed: bool = True) -> None:
+    """Gọi mỗi khi testcase của bài thực sự đổi. Không commit.
+
+    - Bài ngân hàng: ghi mốc sửa, kể cả khi chỉ đổi ``is_sample``.
+    - Bài trong buổi học: đổi nội dung thì đã là bài khác, nên cắt liên kết với bài nguồn;
+      chỉ đổi ``is_sample`` (``content_changed=False``) thì giữ liên kết.
+    """
+    if problem.lesson_id is None:
+        problem.testcases_updated_at = now_utc()
+    elif content_changed:
+        problem.source_problem_id = None
+
+
 def _get_admin_testcase_problem(session: Session, problem_id: int) -> Problem:
     """Đề nguồn trong ngân hàng (Admin). Bản sao đã gắn vào buổi học do giảng viên chủ lớp quản lý."""
-    problem = session.get(Problem, problem_id)
-    if problem is None or problem.lesson_id is not None:
-        raise NotFoundError("Không tìm thấy bài tập nguồn")
-    if _has_submissions(session, problem_id):
-        raise ConflictError("Bài đã có bài nộp, không thể thay đổi testcase")
+    problem = _get_bank_problem_for_update(session, problem_id)
+    _assert_grading_editable(session, problem, TESTCASES_LOCKED_MESSAGE)
     return problem
 
 
@@ -528,6 +644,7 @@ def add_admin_testcase(
     if testcase_count >= MAX_PROBLEM_TESTCASES:
         raise ConflictError(f"Problem chỉ được có tối đa {MAX_PROBLEM_TESTCASES} testcase")
     session.add(Testcase(problem_id=problem_id, **stored))
+    mark_testcases_changed(problem)
     _refresh_problem_testcase_count(session, problem)
     session.commit()
     return get_bank_problem(session, problem_id, current_user)
@@ -550,8 +667,11 @@ def update_admin_testcase(
             {"is_sample": data.is_sample if item.testcase_id == testcase_id else item.is_sample}
             for item in current_testcases
         ])
+    before = (*testcase_content(testcase), testcase.is_sample)
     for field, value in stored.items():
         setattr(testcase, field, value)
+    if (*testcase_content(testcase), testcase.is_sample) != before:
+        mark_testcases_changed(problem)
     session.add(testcase)
     session.commit()
     return get_bank_problem(session, problem_id, current_user)
@@ -570,22 +690,31 @@ def delete_admin_testcase(session: Session, problem_id: int, testcase_id: int) -
             [item for item in current_testcases if item.testcase_id != testcase_id]
         )
     elif len(current_testcases) <= 1:
+        # Áp dụng cho mọi bài, nên bài ở chặng công bố cũng không bao giờ còn 0 testcase
         raise ConflictError("Bài tập phải có ít nhất một testcase")
     session.delete(testcase)
+    mark_testcases_changed(problem)
     _refresh_problem_testcase_count(session, problem)
     session.commit()
 
 
 def _replace_testcases(session: Session, problem: Problem, items: list[dict]) -> None:
-    if _has_submissions(session, problem.problem_id):
-        # Đổi testcase sau khi đã có bài nộp làm lệch điểm cũ -> chặn (bỏ dòng này nếu nhóm muốn cho phép)
-        raise ConflictError("Bài đã có bài nộp, không thể thay đổi testcase")
+    _assert_grading_editable(session, problem, TESTCASES_LOCKED_MESSAGE)
     validate_testcase_coverage(items)
-    for tc in session.exec(select(Testcase).where(Testcase.problem_id == problem.problem_id)).all():
+    current = session.exec(
+        select(Testcase)
+        .where(Testcase.problem_id == problem.problem_id)
+        .order_by(Testcase.testcase_id)
+    ).all()
+    replacements = [Testcase(problem_id=problem.problem_id, **item) for item in items]
+    # So theo nội dung và thứ tự: thay bằng đúng bộ cũ thì bản sao vẫn là bài nguồn
+    mark_testcases_changed(problem, content_changed=(
+        [testcase_content(tc) for tc in current] != [testcase_content(tc) for tc in replacements]
+    ))
+    for tc in current:
         session.delete(tc)
     session.flush()
-    for item in items:
-        session.add(Testcase(problem_id=problem.problem_id, **item))
+    session.add_all(replacements)
     problem.total_number_testcase = len(items)
     session.add(problem)
 
@@ -627,6 +756,7 @@ def _validate_stored_testcases(session: Session, problem: Problem, signature) ->
 
 
 _NULLABLE_UPDATE_FIELDS = {"hint", "complexity", "report"}
+GRADING_LOCKED_MESSAGE = "Bài đã có bài nộp, không thể sửa thông tin ảnh hưởng đến chấm"
 LEGACY_CONVERSION_MESSAGE = "Bài tập cũ cần gửi kèm testcases JSON khi thêm signature"
 
 
@@ -636,12 +766,16 @@ def _apply_problem_update(
     """Áp dụng PATCH cho bài bank hoặc bài trong Lesson. Không commit.
 
     ``keep_schedule``: bài trong Lesson lấy lịch theo Lesson, bỏ qua lịch gửi lên.
-    Chỉ chặn (409 khi đã có bài nộp) khi chữ ký, testcase hoặc giới hạn thời gian thực sự
-    khác giá trị đang lưu: client gửi lại nguyên trạng các field này trong mọi lần lưu.
+    Chỉ chặn (409) khi chữ ký, testcase hoặc giới hạn thời gian thực sự khác giá trị đang lưu:
+    client gửi lại nguyên trạng các field này trong mọi lần lưu. Chữ ký luôn khoá khi đã có bài
+    nộp; testcase và giới hạn thời gian theo ``_assert_grading_editable``.
     """
+    in_bank = problem.lesson_id is None
     excluded = {"testcases", "signature", "tags"}
     if keep_schedule:
         excluded |= {"start_datetime", "end_datetime"}
+    if not in_bank:
+        excluded.add("practice_enabled")  # chỉ có nghĩa với bài ngân hàng
     updates = data.model_dump(exclude_unset=True, exclude=excluded)
 
     signature_changed = data.signature is not None and data.signature != problem.signature
@@ -662,10 +796,16 @@ def _apply_problem_update(
         updates.get("time_limit_seconds") is not None
         and updates["time_limit_seconds"] != problem.time_limit_seconds
     )
-    if (signature_changed or testcases_changed or time_limit_changed) and _has_submissions(
-        session, problem.problem_id
+    if signature_changed and _has_submissions(session, problem.problem_id):
+        raise ConflictError(GRADING_LOCKED_MESSAGE)
+    if testcases_changed or time_limit_changed:
+        _assert_grading_editable(session, problem, GRADING_LOCKED_MESSAGE)
+    if (
+        updates.get("practice_enabled") is False
+        and problem.practice_enabled
+        and _published_problem_ids(session, [problem.problem_id])
     ):
-        raise ConflictError("Bài đã có bài nộp, không thể sửa thông tin ảnh hưởng đến chấm")
+        raise ConflictError("Bài đang nằm trong chặng đã công bố, không thể tắt luyện tập")
     if not keep_schedule and (
         updates.get("start_datetime") is not None or updates.get("end_datetime") is not None
     ):
@@ -681,6 +821,8 @@ def _apply_problem_update(
     if signature_changed:
         problem.signature = data.signature
         problem.function_name = signature.function_name
+        if not in_bank:
+            problem.source_problem_id = None  # chữ ký khác thì không còn là bài nguồn
     # Gửi lại đúng bộ testcase đang có thì không cần ghi lại.
     if testcases_changed:
         _replace_testcases(session, problem, [
@@ -713,7 +855,7 @@ def replace_testcases(
     lesson = get_lesson_in_course(session, course_id, lesson_id)
     problem = get_problem_in_lesson(session, lesson, problem_id)
     if _has_submissions(session, problem.problem_id):
-        raise ConflictError("Bài đã có bài nộp, không thể thay đổi testcase")
+        raise ConflictError(TESTCASES_LOCKED_MESSAGE)
     signature = require_problem_signature(problem)
     _replace_testcases(session, problem, [
         signature_testcase_to_storage(item, signature, f"Testcase #{index}")

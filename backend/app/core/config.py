@@ -153,6 +153,10 @@ JUDGE_CASES_PER_RUN = max(1, _env_int("JUDGE_CASES_PER_RUN", 20))
 JUDGE_RUN_MAX_BYTES = max(1, _env_int("JUDGE_RUN_MAX_BYTES", 256 * 1024))
 # Số lượt Run đang chạy đồng thời tối đa, để không chiếm hết thread của API
 RUN_CONCURRENCY = _env_int("RUN_CONCURRENCY", 10)
+# Khu luyện tập chấm và chạy thử bằng hạn mức riêng, để không chiếm chỗ của bài trên lớp.
+# GRADING_WORKERS + PRACTICE_GRADING_WORKERS không nên vượt số worker Judge0.
+PRACTICE_GRADING_WORKERS = max(1, _env_int("PRACTICE_GRADING_WORKERS", 1))
+PRACTICE_RUN_CONCURRENCY = max(1, _env_int("PRACTICE_RUN_CONCURRENCY", 4))
 MAX_CODE_BYTES = _env_int("MAX_CODE_BYTES", 64 * 1024)
 
 # Chống dò mật khẩu: sai LOGIN_MAX_FAILED_ATTEMPTS lần trong LOGIN_FAILURE_WINDOW_MINUTES

@@ -8,7 +8,18 @@ from sqlmodel import Session
 
 from app.core.utils.datetime_utils import VN_TZ
 from app.core.dependencies import Role
-from app.models.entities import Course, Enrollment, Lesson, Problem, Submission, Testcase, User
+from app.models.entities import (
+    Course,
+    Enrollment,
+    Lesson,
+    Problem,
+    ProblemSolve,
+    RoadmapItem,
+    RoadmapStage,
+    Submission,
+    Testcase,
+    User,
+)
 from app.modules.problems.schemas import ProblemCreateRequest
 
 
@@ -150,19 +161,69 @@ def make_submission(
     *,
     status: str = "wrong_answer",
     passed_count: int = 0,
+    **overrides: Any,
 ) -> Submission:
-    submission = Submission(
-        problem_id=problem.problem_id,
-        student_id=student.user_id,
-        language="python",
-        submitted_code="class Solution: pass",
-        status=status,
-        passed_count=passed_count,
-        submitted_datetime=datetime(2026, 1, 10, tzinfo=VN_TZ),
-    )
+    fields: dict[str, Any] = {
+        "problem_id": problem.problem_id,
+        "student_id": student.user_id,
+        "language": "python",
+        "submitted_code": "class Solution: pass",
+        "status": status,
+        "passed_count": passed_count,
+        "submitted_datetime": datetime(2026, 1, 10, tzinfo=VN_TZ),
+    }
+    fields.update(overrides)
+    submission = Submission(**fields)
     session.add(submission)
     session.flush()
     return submission
+
+
+def make_stage(
+    session: Session, position: int, *, status: str = "published", **overrides: Any
+) -> RoadmapStage:
+    """Chặng lộ trình đã có đủ bài đọc hai thứ tiếng; chưa có bài nào."""
+    fields: dict[str, Any] = {
+        "position": position,
+        "title_vi": f"Chặng {position}",
+        "title_en": f"Stage {position}",
+        "reading_vi": "Bài đọc",
+        "reading_en": "Reading",
+        "status": status,
+    }
+    fields.update(overrides)
+    stage = RoadmapStage(**fields)
+    session.add(stage)
+    session.flush()
+    return stage
+
+
+def make_stage_item(
+    session: Session, stage: RoadmapStage, problem: Problem, section: str, position: int = 0
+) -> RoadmapItem:
+    item = RoadmapItem(
+        stage_id=stage.stage_id,
+        problem_id=problem.problem_id,
+        section=section,
+        position=position,
+    )
+    session.add(item)
+    session.flush()
+    return item
+
+
+def make_solve(
+    session: Session,
+    student: User,
+    problem: Problem,
+    at: datetime = datetime(2026, 1, 10, tzinfo=VN_TZ),
+) -> ProblemSolve:
+    solve = ProblemSolve(
+        student_id=student.user_id, problem_id=problem.problem_id, first_solved_at=at
+    )
+    session.add(solve)
+    session.flush()
+    return solve
 
 
 def make_enrollment(session: Session, course: Course, student: User) -> Enrollment:

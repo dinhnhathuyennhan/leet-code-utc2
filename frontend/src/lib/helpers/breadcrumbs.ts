@@ -56,7 +56,7 @@ export function buildBreadcrumbs(
     const labels: Record<string, string> = {
       dashboard: t("nav.overview"), courses: t("nav.courses"), classes: t("nav.adminClasses"),
       accounts: t("nav.accounts"), settings: t("nav.settings"),
-      "problem-bank": t("nav.problemBank"), import: t("breadcrumb.importExcel"),
+      "problem-bank": t("nav.problemBank"), roadmap: t("nav.roadmap"), import: t("breadcrumb.importExcel"),
     };
     if (segments[1] === "courses" && segments[2]) {
       const coursePath = `/admin/courses/${segments[2]}`;
@@ -157,6 +157,12 @@ function buildStudentBreadcrumbs(segments: string[], pageLabel: DynamicLabel, t:
       return [{ label: t("nav.assignments") }];
     case "history":
       return [{ label: t("nav.history") }];
+    case "practice": {
+      if (!id) return [{ label: t("nav.practice") }];
+      const roadmap: Crumb = { label: t("nav.practice"), href: "/student/practice" };
+      if (id === "history") return [roadmap, { label: t("practice.history") }];
+      return [roadmap, current(t(id === "stages" ? "practice.stage" : "nav.assignments"))];
+    }
     case "submissions":
       return [{ label: t("nav.history"), href: "/student/history" }, current(`#${id ?? ""}`)];
     case "classes": {

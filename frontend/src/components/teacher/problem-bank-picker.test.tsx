@@ -17,7 +17,7 @@ import { ALL_LANGUAGES, mockTags } from "@/test/fixtures/problems";
 const PROBLEMS_URL = "http://localhost:8000/problems";
 
 function item(id: number, overrides: Partial<ProblemListItem> = {}): ProblemListItem {
-  return { id, code: `BT-${id}`, title: `Bank ${id}`, level: "easy", lesson_id: null, total_number_testcase: 10, tags: [], supported_languages: ALL_LANGUAGES, ...overrides };
+  return { id, code: `BT-${id}`, title: `Bank ${id}`, level: "easy", lesson_id: null, total_number_testcase: 10, tags: [], supported_languages: ALL_LANGUAGES, practice_enabled: true, in_roadmap: false, ...overrides };
 }
 
 function mockProblems(requests: URLSearchParams[], courseItems: ProblemListItem[] = [item(50, { title: "Course Sum", code: "C-01", lesson_id: 1 })]) {

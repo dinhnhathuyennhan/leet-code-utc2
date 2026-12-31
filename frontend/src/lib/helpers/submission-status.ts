@@ -91,6 +91,11 @@ export function submissionStatusMeta(status: string): StatusMeta {
   };
 }
 
+/** Bài nộp đang chờ hoặc đang chấm, chưa có kết quả cuối. */
+export function isGradingStatus(status: string | null | undefined): boolean {
+  return status === "pending" || status === "processing";
+}
+
 export type TestcaseVerdictTone = "pass" | "fail" | "skip" | "unknown";
 
 /**

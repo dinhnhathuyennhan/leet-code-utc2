@@ -4,7 +4,7 @@ Quyền truy cập đã có ở ``test_practice_access.py``.
 """
 
 import pytest
-from sqlalchemy import event
+from sqlalchemy import event, update
 from sqlalchemy.dialects import postgresql
 from sqlmodel import Session, select
 
@@ -12,7 +12,7 @@ from app.core.dependencies import Role, get_current_user
 from app.core.exceptions import ConflictError
 from app.core.utils.datetime_utils import now_utc
 from app.main import app
-from app.models import ProblemSolve, RoadmapItem, RoadmapStage, StudentStage
+from app.models import Problem, ProblemSolve, RoadmapItem, RoadmapStage, StudentStage
 from app.modules.practice import admin_service
 from app.modules.practice.schemas import (
     StageCreateRequest,
@@ -625,6 +625,44 @@ def test_delete_locks_stage_for_update_before_checking_students(session, postgre
     student_check = next(i for i, sql in enumerate(postgres_sql) if "FROM student_stage" in sql)
     assert len(exclusive) == 1
     assert exclusive[0] < student_check
+
+
+def test_publish_locks_stage_then_problems_before_reading_items(session, postgres_sql):
+    stage, _ = _full_stage(session, status="draft")
+    stage_id = stage.stage_id
+    postgres_sql.clear()
+
+    admin_service.publish_stage(session, stage_id)
+
+    problem_lock = next(i for i, sql in enumerate(postgres_sql) if sql.endswith("FOR SHARE"))
+    read_items = next(
+        i for i, sql in enumerate(postgres_sql) if "FROM roadmap_item JOIN problem" in sql
+    )
+    assert postgres_sql[0].endswith("FOR NO KEY UPDATE")
+    assert postgres_sql[problem_lock].endswith("ORDER BY problem.problem_id FOR SHARE")
+    assert 0 < problem_lock < read_items
+
+
+@pytest.mark.parametrize("action", ["publish", "replace_items"])
+def test_locked_problems_are_reloaded_from_database(session, action):
+    """Bài đã nạp vào session rồi bị tắt ở nơi khác: phải xét theo giá trị mới trong DB."""
+    stage, problems = _full_stage(session, status="draft" if action == "publish" else "published")
+    stage_id, data = stage.stage_id, StageItemsRequest(**_payload(problems))
+    problem = problems[0]
+    assert problem.practice_enabled
+    session.execute(
+        update(Problem).where(Problem.problem_id == problem.problem_id).values(practice_enabled=False),
+        execution_options={"synchronize_session": False},
+    )
+    assert problem.practice_enabled  # session vẫn giữ giá trị cũ
+
+    with pytest.raises(ConflictError, match="đang tắt luyện tập"):
+        if action == "publish":
+            admin_service.publish_stage(session, stage_id)
+        else:
+            admin_service.replace_items(session, stage_id, data)
+
+    assert not problem.practice_enabled
 
 
 # ---------- Tình trạng lộ trình ----------

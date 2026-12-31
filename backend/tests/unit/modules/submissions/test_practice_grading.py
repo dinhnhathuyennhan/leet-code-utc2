@@ -16,7 +16,7 @@ from sqlmodel import Session, select
 from app.core import config
 from app.core.exceptions import ConflictError
 from app.core.utils.datetime_utils import as_utc, now_utc
-from app.models.entities import Submission
+from app.models.entities import Problem, Submission
 from app.modules.submissions.judge0 import grading_queue
 from app.modules.submissions.judge0 import service as judge_service
 from app.modules.submissions.judge0.judge0_client import Judge0Error
@@ -342,6 +342,58 @@ class TestRunSlots:
         assert response.status == "accepted"
         assert len(response.cases) == 1  # chỉ testcase mẫu
 
+    def _run_in_class(self, session, problem, student):
+        return judge_service.run(
+            session, "CS101", problem.lesson_id, problem.problem_id, PY_CODE, student
+        )
+
+    def test_class_run_ignores_a_full_practice_pool(
+        self, session, monkeypatch, class_problem, submission_student
+    ):
+        monkeypatch.setattr(
+            judge_service, "_judge_testcases", lambda *a: [(None, "accepted", [0, 1])]
+        )
+        assert judge_service._practice_run_slots.acquire(blocking=False)
+
+        response = self._run_in_class(session, class_problem, submission_student)
+
+        assert response.status == "accepted"
+
+    def test_class_run_is_busy_when_the_class_pool_is_full(
+        self, session, monkeypatch, class_problem, submission_student
+    ):
+        def must_not_run(*args):
+            raise AssertionError("hết lượt thì không được gửi lên Judge0")
+
+        monkeypatch.setattr(judge_service, "_judge_testcases", must_not_run)
+        assert judge_service._run_slots.acquire(blocking=False)
+
+        with pytest.raises(judge_service.JudgeBusyError):
+            self._run_in_class(session, class_problem, submission_student)
+
+    @pytest.mark.parametrize("practice", [False, True])
+    def test_slot_is_returned_when_judge0_fails(
+        self, session, monkeypatch, bank_problem, submission_student, practice
+    ):
+        user_id = submission_student.user_id
+
+        def down(*args):
+            raise Judge0Error("down")
+
+        def run():
+            problem = session.get(Problem, problem_id)
+            return judge_service.run_problem(session, problem, PY_CODE, user_id, practice=practice)
+
+        problem_id = bank_problem.problem_id
+        monkeypatch.setattr(judge_service, "_judge_testcases", down)
+        with pytest.raises(Judge0Error, match="down"):
+            run()
+
+        monkeypatch.setattr(
+            judge_service, "_judge_testcases", lambda *a: [(None, "accepted", [0, 1])]
+        )
+        assert run().status == "accepted"
+
     def test_run_problem_without_samples(self, session, submission_student):
         problem = make_problem(session, title="Empty")
         session.commit()
@@ -624,6 +676,37 @@ class TestTotalTestcases:
         result = judge_service.get_result(session, submission.submission_id, submission_student)
 
         assert (result.status, result.passed_count, result.total_testcases) == ("accepted", 2, 2)
+
+    @pytest.mark.parametrize("status", ["wrong_answer", "compile_error"])
+    def test_total_is_stored_for_failed_results(
+        self, session, enqueued, monkeypatch, bank_problem, submission_student, status
+    ):
+        submission = make_submission(session, bank_problem, submission_student, status="pending")
+        session.commit()
+        _judge_returns(monkeypatch, status, status)
+
+        judge_service.grade_submission(submission.submission_id, practice=True)
+
+        row = _row(session, submission.submission_id)
+        assert (row.status, row.total_testcases) == (status, 2)
+
+    @pytest.mark.parametrize(
+        "error", [RuntimeError("boom"), Judge0Error("down")], ids=["unexpected", "judge0-past-ttl"]
+    )
+    def test_total_is_stored_for_internal_errors(
+        self, session, enqueued, monkeypatch, bank_problem, submission_student, error
+    ):
+        submission = make_submission(
+            session, bank_problem, submission_student, status="pending",
+            queued_at=now_utc() - judge_service.PENDING_TTL - timedelta(minutes=1),
+        )
+        session.commit()
+        _judge_raises(monkeypatch, error)
+
+        judge_service.grade_submission(submission.submission_id, practice=True)
+
+        row = _row(session, submission.submission_id)
+        assert (row.status, row.total_testcases) == ("internal_error", 2)
 
     def test_old_submission_counts_current_testcases(
         self, session, bank_problem, submission_student

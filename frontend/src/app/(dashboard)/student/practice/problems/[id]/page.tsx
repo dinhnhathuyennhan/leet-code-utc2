@@ -4,7 +4,7 @@ import { CircleCheck, FileQuestion } from "lucide-react";
 import { useParams } from "next/navigation";
 
 import { BackLink, OutlineLink } from "@/components/student/practice/practice-ui";
-import { RegradeNotice, StagePassedBanner } from "@/components/student/practice/result-actions";
+import { RegradeNotice, StagePassedAnnouncer, StagePassedBanner } from "@/components/student/practice/result-actions";
 import { parseRouteId } from "@/components/student/practice/route-id";
 import { findStage } from "@/components/student/practice/stage-progress";
 import { useStagePass } from "@/components/student/practice/use-stage-pass";
@@ -60,37 +60,40 @@ function PracticeProblemView({ problemId }: { problemId: number }) {
   }
 
   return (
-    <ProblemWorkspace
-      problem={problem}
-      collapseHint
-      onRun={run.mutateAsync}
-      onSubmit={(payload) => track(() => submit.mutateAsync(payload))}
-      renderResultActions={renderResultActions}
-      statementExtra={problem.complexity && (
-        <section className="space-y-2">
-          <h2 className="font-bold text-[#2f226b] dark:text-indigo-300">{t("practice.problem.complexity")}</h2>
-          <p className="text-sm whitespace-pre-wrap">{problem.complexity}</p>
-        </section>
-      )}
-      header={() => (
-        <header>
-          <BackLink href={stageHref ?? "/student/practice"}>
-            {stage
-              ? t("practice.stageName", { number: stage.number, title: localizedField(stage.stage, "title", locale) })
-              : t(stageHref ? "practice.problem.backToStage" : "practice.backToRoadmap")}
-          </BackLink>
-          <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-2">
-            <h1 className="min-w-0 text-2xl font-bold break-words">{problem.title}</h1>
-            {problem.solved && (
-              <span className="inline-flex items-center gap-1 rounded-md bg-emerald-100 px-2 py-0.5 text-xs font-semibold text-emerald-800 dark:bg-emerald-500/20 dark:text-emerald-300">
-                <CircleCheck className="size-3.5" aria-hidden /> {t("practice.solved")}
-              </span>
-            )}
-          </div>
-          <ProblemTagBadges tags={problem.tags} className="mt-2" />
-        </header>
-      )}
-    />
+    <>
+      <ProblemWorkspace
+        problem={problem}
+        collapseHint
+        onRun={run.mutateAsync}
+        onSubmit={(payload) => track(() => submit.mutateAsync(payload))}
+        renderResultActions={renderResultActions}
+        statementExtra={problem.complexity && (
+          <section className="space-y-2">
+            <h2 className="font-bold text-[#2f226b] dark:text-indigo-300">{t("practice.problem.complexity")}</h2>
+            <p className="text-sm whitespace-pre-wrap">{problem.complexity}</p>
+          </section>
+        )}
+        header={() => (
+          <header>
+            <BackLink href={stageHref ?? "/student/practice"}>
+              {stage
+                ? t("practice.stageName", { number: stage.number, title: localizedField(stage.stage, "title", locale) })
+                : t(stageHref ? "practice.problem.backToStage" : "practice.backToRoadmap")}
+            </BackLink>
+            <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-2">
+              <h1 className="min-w-0 text-2xl font-bold break-words">{problem.title}</h1>
+              {problem.solved && (
+                <span className="inline-flex items-center gap-1 rounded-md bg-emerald-100 px-2 py-0.5 text-xs font-semibold text-emerald-800 dark:bg-emerald-500/20 dark:text-emerald-300">
+                  <CircleCheck className="size-3.5" aria-hidden /> {t("practice.solved")}
+                </span>
+              )}
+            </div>
+            <ProblemTagBadges tags={problem.tags} className="mt-2" />
+          </header>
+        )}
+      />
+      <StagePassedAnnouncer roadmap={roadmap} stageId={passedStageId} />
+    </>
   );
 }
 

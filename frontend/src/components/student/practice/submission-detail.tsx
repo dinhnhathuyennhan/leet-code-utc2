@@ -5,11 +5,12 @@ import { FileQuestion, TriangleAlert } from "lucide-react";
 import { AiReviewSection } from "@/components/student/ai-review-panel";
 import { GradingResultPanel } from "@/components/student/grading-result-panel";
 import { BackLink, OutlineLink } from "@/components/student/practice/practice-ui";
-import { RegradeNotice, StagePassedBanner } from "@/components/student/practice/result-actions";
+import { RegradeNotice, StagePassedAnnouncer, StagePassedBanner } from "@/components/student/practice/result-actions";
 import { useStagePass } from "@/components/student/practice/use-stage-pass";
 import { EmptyState, ErrorState } from "@/components/shared/page-state";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ApiError } from "@/lib/api/error";
+import { isGradingStatus } from "@/lib/helpers/submission-status";
 import { usePracticeSubmission, useRegradePracticeSubmission } from "@/lib/hooks/use-practice";
 import { useLocale } from "@/lib/i18n";
 
@@ -18,7 +19,7 @@ export function PracticeSubmissionView({ submissionId, backHref }: { submissionI
   const { t } = useLocale();
   const query = usePracticeSubmission(submissionId);
   const regrade = useRegradePracticeSubmission();
-  const { roadmap, track, passedStageId } = useStagePass();
+  const { roadmap, track, passedStageId } = useStagePass({ grading: isGradingStatus(query.data?.status) });
   const submission = query.data;
 
   const back = <BackLink href={backHref}>{t("practice.history")}</BackLink>;
@@ -82,6 +83,7 @@ export function PracticeSubmissionView({ submissionId, backHref }: { submissionI
       </section>
 
       <AiReviewSection key={submission.id} submission={submission} />
+      <StagePassedAnnouncer roadmap={roadmap} stageId={passedStageId} />
     </div>
   );
 }

@@ -9,7 +9,7 @@ const stage = (required_total: number, required_solved: number, apply_solved: nu
 });
 
 describe("requiredToComplete", () => {
-  it.each([[6, 5], [5, 4], [7, 6], [10, 8], [0, 0]])("80%% của %i bài làm tròn lên là %i", (total, needed) => {
+  it.each([[6, 5], [5, 4], [7, 6], [10, 8], [0, 0]])("chặng có %i bài bắt buộc thì cần đúng %i bài", (total, needed) => {
     expect(requiredToComplete(total)).toBe(needed);
   });
 });

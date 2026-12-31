@@ -2,6 +2,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { QueryClient } from "@tanstack/react-query";
 import { http, HttpResponse } from "msw";
 
 import PracticeHistoryPage from "@/app/(dashboard)/student/practice/history/page";
@@ -89,6 +90,19 @@ describe("PracticeHistoryPage: danh sách", () => {
     expect(screen.getByRole("link", { name: "Mở lộ trình" })).toHaveAttribute("href", "/student/practice");
   });
 
+  it("tải lại ngầm bị lỗi thì vẫn giữ danh sách", async () => {
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    renderWithProviders(<PracticeHistoryPage />, { queryClient });
+    await screen.findByRole("link", { name: /Đếm nguyên âm/ });
+
+    server.use(http.get(`${API}/practice/submissions`, () => HttpResponse.json({}, { status: 500 })));
+    await queryClient.refetchQueries();
+
+    await waitFor(() => expect(queryClient.getQueryCache().getAll().some((query) => query.state.status === "error")).toBe(true));
+    expect(screen.getByRole("link", { name: /Đếm nguyên âm/ })).toBeInTheDocument();
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+
   it("lỗi tải: hiện khung lỗi", async () => {
     server.use(http.get(`${API}/practice/submissions`, () => HttpResponse.json({}, { status: 500 })));
     renderWithProviders(<PracticeHistoryPage />);
@@ -143,6 +157,38 @@ describe("PracticeHistoryPage: chi tiết", () => {
     expect(await screen.findByText("Bạn đã qua chặng 2: Mảng và chuỗi!", {}, { timeout: 4000 })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Chấm lại" })).not.toBeInTheDocument();
   }, 15_000);
+
+  it("mở trang lúc bài đang chấm: chấm xong thì báo vừa qua chặng", async () => {
+    route.search = "submission=902";
+    let polls = 0;
+    server.use(
+      http.get(`${API}/practice/submissions/902`, () => {
+        polls += 1;
+        return HttpResponse.json({ ...mockPracticeSubmissionDetail, status: polls > 1 ? "accepted" : "pending", testcase_results: [] });
+      }),
+      http.get(`${API}/practice/roadmap`, () => HttpResponse.json(polls > 1
+        ? { stages: [mockRoadmapStages[0], { ...mockRoadmapStages[1], status: "passed" }, { ...mockRoadmapStages[2], status: "unlocked" }], current_stage_id: 3 }
+        : mockRoadmap)),
+    );
+    renderWithProviders(<PracticeHistoryPage />);
+
+    expect(await screen.findByText("Bạn đã qua chặng 2: Mảng và chuỗi!", {}, { timeout: 4000 })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Sang chặng 3: Bảng băm" })).toBeInTheDocument();
+  }, 15_000);
+
+  it("tải lại ngầm bị lỗi thì vẫn giữ chi tiết", async () => {
+    route.search = "submission=902";
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    renderWithProviders(<PracticeHistoryPage />, { queryClient });
+    await screen.findByText(/def count_vowels/);
+
+    server.use(http.get(`${API}/practice/submissions/902`, () => HttpResponse.json({}, { status: 500 })));
+    await queryClient.refetchQueries();
+
+    await waitFor(() => expect(queryClient.getQueryCache().getAll().some((query) => query.state.status === "error")).toBe(true));
+    expect(screen.getByText(/def count_vowels/)).toBeInTheDocument();
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
 
   it("chấm lại bị từ chối thì báo lỗi", async () => {
     route.search = "submission=902";

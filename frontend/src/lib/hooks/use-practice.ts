@@ -142,5 +142,10 @@ export function useRegradePracticeSubmission() {
       void queryClient.invalidateQueries({ queryKey: submissionKeys.result(id) });
       void queryClient.invalidateQueries({ queryKey: practiceKeys.submissions() });
     },
+    onError: (_error, id) => {
+      // Bị từ chối (409) thường vì trạng thái đã đổi ở nơi khác: tải lại để không hiện trạng thái cũ.
+      void queryClient.invalidateQueries({ queryKey: submissionKeys.result(id) });
+      void queryClient.invalidateQueries({ queryKey: practiceKeys.all });
+    },
   });
 }

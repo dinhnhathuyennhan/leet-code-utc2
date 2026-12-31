@@ -54,6 +54,16 @@ describe("PracticeStagePage", () => {
     expect(within(rules).getByRole("link", { name: "Làm bài tiếp theo" })).toHaveAttribute("href", "/student/practice/problems/102");
   });
 
+  it("tiến độ của cả hai luật đếm bài Vận dụng, không đếm mọi bài bắt buộc", async () => {
+    server.use(http.get(`${API}/practice/stages/2`, () =>
+      HttpResponse.json({ ...mockStageDetail, required_solved: 4, apply_solved: 1 })));
+    renderWithProviders(<PracticeStagePage />);
+
+    const rules = await screen.findByRole("region", { name: "Cách qua chặng" });
+    expect(within(rules).getByText("Vận dụng 1/2")).toBeInTheDocument();
+    expect(within(rules).getByText("Vận dụng 1/3")).toBeInTheDocument();
+  });
+
   it("đã giải hết thì không còn nút làm bài tiếp theo; nhóm không có bài thì ẩn", async () => {
     server.use(http.get(`${API}/practice/stages/2`, () => HttpResponse.json({
       ...mockStageDetail, status: "passed", passed_via: "completed", required_solved: 6, apply_solved: 3,

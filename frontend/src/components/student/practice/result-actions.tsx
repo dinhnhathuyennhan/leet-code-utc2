@@ -12,6 +12,22 @@ import { useLocale } from "@/lib/i18n";
 import type { Roadmap } from "@/lib/types/practice";
 import { cn } from "@/lib/utils";
 
+/**
+ * Đọc thông báo qua chặng cho trình đọc màn hình. Trang phải luôn dựng vùng này: vùng live xuất
+ * hiện cùng lúc với nội dung thường bị bỏ qua.
+ */
+export function StagePassedAnnouncer({ roadmap, stageId }: { roadmap: Roadmap | undefined; stageId: number | undefined }) {
+  const { t, locale } = useLocale();
+  const passed = findStage(roadmap, stageId);
+  const next = roadmap && passed && nextStageAfter(roadmap, passed.stage.stage_id);
+  return (
+    <div aria-live="polite" className="sr-only">
+      {passed &&
+        `${t("practice.passed.title", { number: passed.number, title: localizedField(passed.stage, "title", locale) })} ${t(next ? "practice.passed.nextReady" : "practice.passed.allDone")}`}
+    </div>
+  );
+}
+
 /** Báo vừa qua chặng, kèm nút sang chặng kế (hoặc báo đã qua hết). */
 export function StagePassedBanner({ roadmap, stageId }: { roadmap: Roadmap; stageId: number }) {
   const { t, locale } = useLocale();
@@ -21,7 +37,6 @@ export function StagePassedBanner({ roadmap, stageId }: { roadmap: Roadmap; stag
 
   return (
     <div
-      role="status"
       className="flex flex-col gap-4 rounded-2xl bg-gradient-to-br from-[#352078] to-[#5b3aa8] p-5 text-white motion-safe:animate-in motion-safe:fade-in motion-safe:zoom-in-95 motion-safe:duration-500 sm:flex-row sm:items-center"
     >
       <Trophy className="size-10 shrink-0 text-amber-300" aria-hidden />

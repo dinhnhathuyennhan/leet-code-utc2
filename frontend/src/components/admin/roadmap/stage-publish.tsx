@@ -1,16 +1,18 @@
 "use client";
 
+import { useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import { CheckCircle2, Loader2, TriangleAlert } from "lucide-react";
 import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
 import { getErrorMessage } from "@/lib/helpers/error-message";
 import { localizedField } from "@/lib/helpers/localized-field";
-import { usePublishStage, useUnpublishStage } from "@/lib/hooks/use-admin-roadmap";
+import { adminRoadmapKeys, usePublishStage, useUnpublishStage } from "@/lib/hooks/use-admin-roadmap";
 import { useLocale } from "@/lib/i18n";
 import type { AdminStage, AdminStageItem, PublishIssue } from "@/lib/types/practice";
 import { cn } from "@/lib/utils";
-import { AdminConfirm, ADMIN_PRIMARY } from "../admin-ui";
+import { AdminConfirm, AdminDialog, ADMIN_PRIMARY } from "../admin-ui";
 
 export function StageStatusBadge({ status }: { status: AdminStage["status"] }) {
   const { t } = useLocale();
@@ -70,6 +72,9 @@ export function StagePublishButton({ stage, dirty = false, issuesId }: { stage: 
   const { t, locale } = useLocale();
   const publish = usePublishStage();
   const unpublish = useUnpublishStage();
+  const client = useQueryClient();
+  /** Các chặng nháp đứng trước, có giá trị khi đang hiện cảnh báo. */
+  const [skipped, setSkipped] = useState<AdminStage[] | null>(null);
   const title = localizedField(stage, "title", locale);
 
   if (stage.status === "published") {
@@ -86,23 +91,47 @@ export function StagePublishButton({ stage, dirty = false, issuesId }: { stage: 
       />
     );
   }
+  // Chặng đã mở cho sinh viên thì không khoá lại, nên công bố vượt thứ tự phải được báo trước.
+  function start() {
+    const stages = client.getQueryData<AdminStage[]>(adminRoadmapKeys.stages()) ?? [];
+    const drafts = stages.filter((other) => other.position < stage.position && other.status === "draft");
+    if (drafts.length) setSkipped(drafts);
+    else submit();
+  }
+  const submit = () =>
+    publish.mutate(stage.stage_id, {
+      onSuccess: () => toast.success(t("adminRoadmap.publishedDone", { title })),
+      onError: (error) => toast.error(getErrorMessage(error)),
+      onSettled: () => setSkipped(null),
+    });
   return (
-    <Button
-      type="button"
-      size="sm"
-      className={ADMIN_PRIMARY}
-      disabled={publish.isPending || dirty || stage.publish_issues.length > 0}
-      aria-label={`${t("adminRoadmap.publish")}: ${title}`}
-      aria-describedby={issuesId}
-      onClick={() =>
-        publish.mutate(stage.stage_id, {
-          onSuccess: () => toast.success(t("adminRoadmap.publishedDone", { title })),
-          onError: (error) => toast.error(getErrorMessage(error)),
-        })
-      }
-    >
-      {publish.isPending && <Loader2 className="size-4 animate-spin" />}
-      {t("adminRoadmap.publish")}
-    </Button>
+    <>
+      <Button
+        type="button"
+        size="sm"
+        className={ADMIN_PRIMARY}
+        disabled={publish.isPending || dirty || stage.publish_issues.length > 0}
+        aria-label={`${t("adminRoadmap.publish")}: ${title}`}
+        aria-describedby={issuesId}
+        onClick={start}
+      >
+        {publish.isPending && <Loader2 className="size-4 animate-spin" />}
+        {t("adminRoadmap.publish")}
+      </Button>
+      <AdminDialog
+        title={t("adminRoadmap.publishEarlyTitle", { title })}
+        description={t("adminRoadmap.publishEarlyDesc", { drafts: (skipped ?? []).map((other) => `“${localizedField(other, "title", locale)}”`).join(", ") })}
+        open={skipped !== null}
+        onClose={() => setSkipped(null)}
+        busy={publish.isPending}
+      >
+        <div className="flex justify-end gap-2 pt-3">
+          <Button type="button" variant="outline" disabled={publish.isPending} onClick={() => setSkipped(null)}>{t("action.cancel")}</Button>
+          <Button type="button" className={ADMIN_PRIMARY} disabled={publish.isPending} onClick={submit}>
+            {publish.isPending && <Loader2 className="size-4 animate-spin" />}{t("adminRoadmap.publish")}
+          </Button>
+        </div>
+      </AdminDialog>
+    </>
   );
 }

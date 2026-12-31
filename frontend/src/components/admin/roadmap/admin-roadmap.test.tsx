@@ -61,7 +61,7 @@ describe("AdminRoadmap", () => {
 
   it("công bố chặng đủ điều kiện; 409 thì hiện message của backend", async () => {
     server.use(
-      http.get(STAGES, () => HttpResponse.json([...mockAdminStages, ready])),
+      http.get(STAGES, () => HttpResponse.json([mockAdminStages[0], { ...ready, position: 2 }])),
       http.post(`${STAGES}/3/publish`, () =>
         HttpResponse.json({ error_code: "CONFLICT", message: "Bài vừa bị tắt luyện tập" }, { status: 409 }),
       ),
@@ -69,6 +69,31 @@ describe("AdminRoadmap", () => {
     const user = renderPage();
     await user.click((await card("Bảng băm")).getByRole("button", { name: "Công bố: Bảng băm" }));
     await waitFor(() => expect(toast.error).toHaveBeenCalledWith("Bài vừa bị tắt luyện tập"));
+  });
+
+  it.each([
+    ["vi", "Công bố", "Bảng băm", "Huỷ", "“Mảng và chuỗi”. Sinh viên sẽ bỏ qua các chặng đó"],
+    ["en", "Publish", "Hash tables", "Cancel", "“Arrays and strings”. Students will skip them"],
+  ] as const)("công bố khi chặng trước còn nháp thì cảnh báo nhưng vẫn cho công bố (%s)", async (locale, label, title, cancel, text) => {
+    const calls = vi.fn();
+    setStoredLocale(locale);
+    server.use(
+      http.get(STAGES, () => HttpResponse.json([...mockAdminStages, ready])),
+      http.post(`${STAGES}/3/publish`, () => { calls(); return HttpResponse.json({ ...ready, status: "published" }); }),
+    );
+    const user = renderPage();
+    const open = (await card(title)).getByRole("button", { name: `${label}: ${title}` });
+    await user.click(open);
+    let dialog = await screen.findByRole("dialog");
+    expect(dialog).toHaveTextContent(text);
+    await user.click(within(dialog).getByRole("button", { name: cancel }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    expect(calls).not.toHaveBeenCalled();
+
+    await user.click(open);
+    dialog = await screen.findByRole("dialog");
+    await user.click(within(dialog).getByRole("button", { name: label }));
+    await waitFor(() => expect(calls).toHaveBeenCalledOnce());
   });
 
   it("gỡ công bố phải xác nhận, nói rõ sinh viên không thấy chặng nữa", async () => {
@@ -80,6 +105,7 @@ describe("AdminRoadmap", () => {
     await user.click(published.getByRole("button", { name: "Gỡ công bố: Khởi động" }));
     const dialog = await screen.findByRole("dialog");
     expect(dialog).toHaveTextContent("Sinh viên sẽ không thấy chặng này nữa");
+    expect(dialog).toHaveTextContent("được mở luôn chặng kế tiếp, và công bố lại cũng không khoá chặng đó");
     expect(calls).not.toHaveBeenCalled();
     await user.click(within(dialog).getByRole("button", { name: "Xác nhận" }));
     await waitFor(() => expect(calls).toHaveBeenCalledOnce());

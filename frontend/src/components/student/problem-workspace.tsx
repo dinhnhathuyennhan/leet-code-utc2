@@ -286,7 +286,7 @@ function Workspace({
       {/* ─── Kết quả chấm ──────────────────────────────────────────────── */}
       {submittedId !== null && resultQuery.data && (
         <section className="space-y-3">
-          <h2 className="text-lg font-bold text-[#2f226b]">{t("student.assignment.resultTitle")}</h2>
+          <h2 className="text-lg font-bold text-[#2f226b] dark:text-indigo-300">{t("student.assignment.resultTitle")}</h2>
           <GradingResultPanel
             submission={resultQuery.data}
           />
@@ -308,7 +308,7 @@ function Workspace({
 function Section({ title, children }: { title: string; children: React.ReactNode }) {
   return (
     <section className="space-y-2">
-      <h2 className="font-bold text-[#2f226b]">{title}</h2>
+      <h2 className="font-bold text-[#2f226b] dark:text-indigo-300">{title}</h2>
       {children}
     </section>
   );
@@ -317,7 +317,7 @@ function Section({ title, children }: { title: string; children: React.ReactNode
 function Stat({ icon, label, value }: { icon: React.ReactNode; label: string; value: string }) {
   return (
     <div className="rounded-xl border bg-card p-4">
-      <div className="flex items-center gap-2 text-indigo-700">
+      <div className="flex items-center gap-2 text-indigo-700 dark:text-indigo-300">
         {icon}
         <span className="text-xs text-muted-foreground">{label}</span>
       </div>

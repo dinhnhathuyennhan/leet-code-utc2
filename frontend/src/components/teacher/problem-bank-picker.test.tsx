@@ -125,6 +125,19 @@ describe("ProblemBankPicker", () => {
     expect(screen.getByText("Bank 2").closest("button")).toBeEnabled();
   });
 
+  it("labels only problems that are open for practice, and still lets the teacher pick them", async () => {
+    mockProblems([], [
+      item(70, { title: "In roadmap", lesson_id: 1, in_roadmap: true }),
+      item(71, { title: "Not in roadmap", lesson_id: 1 }),
+    ]);
+    renderWithProviders(<ProblemBankPicker courseId="CS101" enabled selected={[]} onToggle={vi.fn()} />);
+
+    const open = (await screen.findByText("In roadmap")).closest("button")!;
+    expect(open).toHaveTextContent("Đang mở cho luyện tập");
+    expect(open).toBeEnabled();
+    expect(screen.getAllByText("Đang mở cho luyện tập")).toHaveLength(1);
+  });
+
   it("still shows the bank group when loading more course problems fails, and retries that page", async () => {
     let failCoursePage2 = true;
     const coursePage = (page: number) => [item(100 + page, { title: `Course p${page}`, lesson_id: 1 })];

@@ -99,6 +99,23 @@ describe("mutation của Admin", () => {
     expect(result.current.list.data?.map((stage) => stage.stage_id)).toEqual([1, 2, 3]);
   });
 
+  it("xoá xong là chặng mất khỏi danh sách và số thứ tự được dồn lại, kể cả khi tải lại lỗi", async () => {
+    let listCalls = 0;
+    server.use(
+      http.get(`${API}/admin/roadmap/stages`, () => {
+        listCalls += 1;
+        return listCalls === 1 ? HttpResponse.json(mockAdminStages) : HttpResponse.json({ message: "boom" }, { status: 500 });
+      }),
+    );
+    const { result } = renderHook(() => ({ list: useAdminStages(), remove: useDeleteStage() }), { wrapper });
+    await waitFor(() => expect(result.current.list.data).toHaveLength(2));
+
+    await act(() => result.current.remove.mutateAsync(1));
+
+    await waitFor(() => expect(result.current.list.isError).toBe(true));
+    expect(result.current.list.data?.map(({ stage_id, position }) => ({ stage_id, position }))).toEqual([{ stage_id: 2, position: 1 }]);
+  });
+
   it.each(["publish", "unpublish", "items", "remove"] as const)("%s làm cũ dữ liệu bài ngân hàng", async (action) => {
     const client = new QueryClient();
     const key = [...adminKeys.problems, "detail", 201];

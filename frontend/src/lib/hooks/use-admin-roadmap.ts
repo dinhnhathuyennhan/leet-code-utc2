@@ -89,7 +89,14 @@ export function useDeleteStage() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (stageId: number) => deleteStage(stageId),
-    onSuccess: () => {
+    onSuccess: (_, stageId) => {
+      // Bỏ khỏi cache ngay để chặng đã xoá không còn hiện nếu lần tải lại chậm hoặc lỗi;
+      // đánh lại số thứ tự như backend.
+      queryClient.setQueryData<AdminStage[]>(adminRoadmapKeys.stages(), (old) =>
+        old
+          ?.filter((stage) => stage.stage_id !== stageId)
+          .map((stage, index) => ({ ...stage, position: index + 1 })),
+      );
       void queryClient.invalidateQueries({ queryKey: adminRoadmapKeys.all });
       void queryClient.invalidateQueries({ queryKey: adminKeys.problems });
     },

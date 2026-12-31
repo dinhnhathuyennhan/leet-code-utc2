@@ -153,6 +153,13 @@ describe("bài trong chặng", () => {
     expect(screen.getByRole("button", { name: "Lưu danh sách bài" })).toBeDisabled();
   });
 
+  it("bỏ một bài thì focus về nút thêm bài của nhóm đó", async () => {
+    const { user } = renderEditor(1);
+    await user.click(await screen.findByRole("button", { name: "Bỏ “Bài 105” khỏi chặng" }));
+    expect(titlesIn("Vận dụng")).toEqual(["Bài 104", "Bài 106"]);
+    expect(screen.getByRole("button", { name: "Thêm bài Vận dụng" })).toHaveFocus();
+  });
+
   it("409 khác khi lưu bài: hiện message backend, giữ danh sách đang sửa", async () => {
     server.use(http.put(`${STAGES}/1/items`, () => HttpResponse.json({ error_code: "CONFLICT", message: "Mỗi bài chỉ thuộc một chặng" }, { status: 409 })));
     const { user } = renderEditor(1);

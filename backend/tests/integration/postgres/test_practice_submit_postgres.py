@@ -19,7 +19,7 @@ from app.core.database import engine as shared_engine
 from app.core.dependencies import Role
 from app.core.exceptions import ConflictError
 from app.models import Problem, Submission, Testcase, User
-from app.modules.practice import submission_service
+from app.modules.practice import progress, submission_service
 from app.modules.submissions.judge0 import grading_queue
 from app.modules.submissions.judge0.schemas import CodeRequest
 from tests.support.fixtures.builders import (
@@ -70,7 +70,7 @@ class Scenario:
 
 @pytest.fixture()
 def scenario(database: Engine) -> Scenario:
-    """Một sinh viên và hai bài ở chặng 1, chưa ``sync_progress`` lần nào."""
+    """Một sinh viên và hai bài ở chặng 1, đã ``sync_progress`` nên request không phải ghi tiến độ."""
     with Session(database) as session:
         student = make_user(session, str(uuid.uuid4()), Role.STUDENT)
         stage = make_stage(session, 1)
@@ -81,6 +81,7 @@ def scenario(database: Engine) -> Scenario:
             make_stage_item(session, stage, problem, "practice", index)
             problem_ids.append(problem.problem_id)
         session.commit()
+        progress.sync_progress(session, student.user_id)
         return Scenario(student.user_id, problem_ids)
 
 
@@ -119,17 +120,18 @@ def _join(threads: list[threading.Thread]) -> None:
         assert not thread.is_alive()
 
 
-def _wait_until_blocked(database: Engine) -> None:
+def _wait_until_blocked(database: Engine, count: int = 1) -> None:
+    """Chờ tới khi có ít nhất ``count`` kết nối cùng đang đợi khoá."""
     deadline = time.monotonic() + JOIN_TIMEOUT
     with database.connect().execution_options(isolation_level="AUTOCOMMIT") as conn:
         while time.monotonic() < deadline:
             if conn.execute(text(
                 "SELECT count(*) FROM pg_stat_activity "
                 "WHERE datname = current_database() AND wait_event_type = 'Lock'"
-            )).scalar_one():
+            )).scalar_one() >= count:
                 return
             time.sleep(0.02)
-    pytest.fail("Request không chờ khoá")
+    pytest.fail(f"Không đủ {count} request chờ khoá")
 
 
 def _submit(scenario: Scenario, problem_id: int) -> Callable[[Session], object]:
@@ -146,10 +148,19 @@ def _regrade(scenario: Scenario, submission_id: int) -> Callable[[Session], obje
 
 @pytest.mark.parametrize("same_problem", [True, False])
 def test_only_one_of_two_concurrent_submits_succeeds(database, scenario, queued, same_problem):
+    """Giữ khoá ``user`` tới khi cả hai request cùng chờ, để chúng chắc chắn đua nhau.
+
+    Dùng ``FOR UPDATE`` để chặn cả khoá ngoại lúc thêm bài nộp: nếu ``submit`` không tự khoá
+    ``user``, cả hai request kiểm tra xong mới dừng ở câu INSERT, rồi cùng thành công.
+    """
     first, second = scenario.problem_ids
-    threads, results = _start(
-        database, _submit(scenario, first), _submit(scenario, first if same_problem else second)
-    )
+    with Session(database) as blocker:
+        blocker.get(User, scenario.student_id, with_for_update=True)
+        threads, results = _start(
+            database, _submit(scenario, first), _submit(scenario, first if same_problem else second)
+        )
+        _wait_until_blocked(database, 2)
+        blocker.rollback()
     _join(threads)
 
     accepted = [result for result in results if isinstance(result, int)]

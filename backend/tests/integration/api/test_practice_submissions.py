@@ -20,7 +20,7 @@ from app.core.dependencies import Role, get_current_user
 from app.core.utils.datetime_utils import as_utc, now_utc
 from app.main import app
 from app.models import ProblemSolve, RoadmapItem, StudentStage, Submission, Testcase
-from app.modules.practice import progress
+from app.modules.practice import progress, submission_service
 from app.modules.submissions.judge0 import grading_queue
 from app.modules.submissions.judge0 import service as judge_service
 from app.modules.submissions.judge0.judge0_client import STATUS_ACCEPTED, Judge0Result
@@ -36,6 +36,7 @@ from tests.support.fixtures.builders import (
     make_testcase,
     make_user,
 )
+from tests.support.query_counter import count_queries
 
 pytest_plugins = ("tests.support.fixtures.api_fixtures",)
 
@@ -666,6 +667,23 @@ class TestRejudgeFailed:
         session.refresh(submission)
         assert submission.status == "wrong_answer"
         assert queued == []
+
+    def test_query_count_does_not_grow_with_submissions(
+        self, session, engine, student, problem, queued
+    ):
+        def measure(count: int) -> int:
+            for _ in range(count):
+                make_submission(session, problem, student)
+            session.commit()
+            queued.clear()
+            # Session mới như request thật: đối tượng có sẵn trong session sẽ che mất câu nạp thêm
+            with Session(engine) as fresh, count_queries(engine) as queries:
+                result = submission_service.rejudge_failed(fresh, problem_id)
+            assert result.queued == len(queued) == count
+            return queries.count
+
+        problem_id = problem.problem_id
+        assert measure(8) == measure(2)
 
     def test_running_rejudge_does_not_block_new_submissions(
         self, client, session, student, problem, as_admin

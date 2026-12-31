@@ -14,7 +14,7 @@ from sqlmodel import Session, select
 from app.core.exceptions import ForbiddenError, NotFoundError
 from app.models import Problem, RoadmapItem, RoadmapStage, StudentStage, User
 from app.modules.practice.progress import (
-    _REQUIRED_SECTIONS,
+    REQUIRED_SECTIONS,
     solved_problem_ids,
     sync_progress,
 )
@@ -158,7 +158,7 @@ def _progress_fields(
         status = "unlocked" if opened.passed_at is None else "passed"
     required = [
         (section, problem_id in solved_ids)
-        for section, problem_id in items if section in _REQUIRED_SECTIONS
+        for section, problem_id in items if section in REQUIRED_SECTIONS
     ]
     return {
         "status": status,

@@ -28,7 +28,7 @@ from app.models import Problem, ProblemSolve, RoadmapItem, RoadmapStage, Student
 logger = logging.getLogger(__name__)
 
 _LOCK_TIMEOUT = "2s"
-_REQUIRED_SECTIONS = ("practice", "apply")
+REQUIRED_SECTIONS = ("practice", "apply")
 _COMPLETED_MIN_APPLY = 2
 _SKIPPED_MIN_APPLY = 3
 
@@ -207,7 +207,7 @@ def _stage_changes(session: Session, student_id: UUID) -> list[_StageChange]:
                 ProblemSolve.problem_id == RoadmapItem.problem_id,
                 ProblemSolve.student_id == student_id,
             ))
-            .where(RoadmapItem.section.in_(_REQUIRED_SECTIONS))
+            .where(RoadmapItem.section.in_(REQUIRED_SECTIONS))
             .group_by(RoadmapItem.stage_id, RoadmapItem.section)
         )
     }

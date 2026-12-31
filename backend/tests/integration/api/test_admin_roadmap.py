@@ -4,6 +4,8 @@ Quyền truy cập đã có ở ``test_practice_access.py``.
 """
 
 import pytest
+from sqlalchemy import event
+from sqlalchemy.dialects import postgresql
 from sqlmodel import Session, select
 
 from app.core.dependencies import Role, get_current_user
@@ -12,7 +14,12 @@ from app.core.utils.datetime_utils import now_utc
 from app.main import app
 from app.models import ProblemSolve, RoadmapItem, RoadmapStage, StudentStage
 from app.modules.practice import admin_service
-from app.modules.practice.schemas import StageItemsRequest
+from app.modules.practice.schemas import (
+    StageCreateRequest,
+    StageItemsRequest,
+    StageReorderRequest,
+    StageUpdateRequest,
+)
 from tests.support.fixtures.builders import (
     make_course,
     make_lesson,
@@ -559,6 +566,65 @@ def test_unpublish_keeps_student_progress_and_blocks_delete(api, session):
     assert len(session.exec(select(StudentStage)).all()) == 1
     with pytest.raises(ConflictError):
         admin_service.delete_stage(session, stage.stage_id)
+
+
+# ---------- Loại khoá trên PostgreSQL ----------
+
+
+@pytest.fixture()
+def postgres_sql(engine):
+    """Các câu ``SELECT`` service đã chạy, biên dịch sang PostgreSQL (SQLite bỏ mệnh đề khoá)."""
+    statements: list[str] = []
+
+    def record(conn, clauseelement, multiparams, params, execution_options):
+        if getattr(clauseelement, "is_select", False):
+            statements.append(str(clauseelement.compile(dialect=postgresql.dialect())))
+
+    event.listen(engine, "before_execute", record)
+    yield statements
+    event.remove(engine, "before_execute", record)
+
+
+@pytest.mark.parametrize("change", [
+    lambda session, stage_id: admin_service.create_stage(
+        session, StageCreateRequest(title_vi="Mới", title_en="New")
+    ),
+    lambda session, stage_id: admin_service.update_stage(
+        session, stage_id, StageUpdateRequest(title_vi="Mới")
+    ),
+    lambda session, stage_id: admin_service.replace_items(
+        session, stage_id, StageItemsRequest(items=[])
+    ),
+    lambda session, stage_id: admin_service.reorder_stages(
+        session, StageReorderRequest(order=[stage_id])
+    ),
+    lambda session, stage_id: admin_service.publish_stage(session, stage_id),
+    lambda session, stage_id: admin_service.unpublish_stage(session, stage_id),
+], ids=["create", "update", "replace_items", "reorder", "publish", "unpublish"])
+def test_editing_locks_stages_without_blocking_students(session, postgres_sql, change):
+    stage, _ = _full_stage(session, status="draft")
+    stage_id = stage.stage_id
+    postgres_sql.clear()
+
+    change(session, stage_id)
+
+    assert postgres_sql[0].endswith("FROM roadmap_stage ORDER BY roadmap_stage.stage_id FOR NO KEY UPDATE")
+    assert not any(sql.endswith("FOR UPDATE") for sql in postgres_sql)
+
+
+def test_delete_locks_stage_for_update_before_checking_students(session, postgres_sql):
+    stage = make_stage(session, 1, status="draft")
+    session.commit()
+    stage_id = stage.stage_id
+    postgres_sql.clear()
+
+    admin_service.delete_stage(session, stage_id)
+
+    assert postgres_sql[0].endswith("FOR NO KEY UPDATE")
+    exclusive = [index for index, sql in enumerate(postgres_sql) if sql.endswith("FOR UPDATE")]
+    student_check = next(i for i, sql in enumerate(postgres_sql) if "FROM student_stage" in sql)
+    assert len(exclusive) == 1
+    assert exclusive[0] < student_check
 
 
 # ---------- Tình trạng lộ trình ----------

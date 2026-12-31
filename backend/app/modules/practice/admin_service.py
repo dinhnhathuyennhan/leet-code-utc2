@@ -46,10 +46,14 @@ def _lock_roadmap(session: Session) -> None:
     """Khoá mọi chặng để các thao tác sửa lộ trình chạy lần lượt.
 
     Phải gọi trước khi đọc dữ liệu dùng để kiểm tra: ở READ COMMITTED, câu đọc sau khi có
-    khoá mới thấy thay đổi của request vừa chạy xong. SQLite bỏ qua ``FOR UPDATE``.
+    khoá mới thấy thay đổi của request vừa chạy xong. ``FOR NO KEY UPDATE`` không xung đột với
+    ``FOR KEY SHARE`` mà khoá ngoại lấy khi chèn ``student_stage``, nên sinh viên vẫn mở được
+    chặng trong lúc Admin sửa. SQLite bỏ qua mệnh đề khoá.
     """
     session.exec(
-        select(RoadmapStage.stage_id).order_by(col(RoadmapStage.stage_id)).with_for_update()
+        select(RoadmapStage.stage_id)
+        .order_by(col(RoadmapStage.stage_id))
+        .with_for_update(key_share=True)
     ).all()
 
 
@@ -201,6 +205,11 @@ def delete_stage(session: Session, stage_id: int) -> None:
     stage = _locked_stage(session, stage_id)
     if stage.status == "published":
         raise ConflictError("Không thể xoá chặng đang công bố, hãy gỡ chặng trước")
+    # FOR UPDATE chặn việc chèn student_stage và chờ các lần chèn đang dở, nên kết quả kiểm tra
+    # dưới đây còn đúng tới lúc xoá; thiếu nó thì CASCADE có thể xoá mất tiến độ vừa ghi.
+    session.exec(
+        select(RoadmapStage.stage_id).where(RoadmapStage.stage_id == stage_id).with_for_update()
+    ).one()
     opened = session.exec(
         select(StudentStage.stage_id).where(StudentStage.stage_id == stage_id).limit(1)
     ).first()

@@ -3,6 +3,7 @@ from sqlmodel import Session
 
 from app.core.database import get_session
 from app.core.dependencies import Role, require_role
+from app.core.schemas import MAX_DB_INT, PathId
 from app.models import User
 from app.modules.practice import roadmap_service, submission_service
 from app.modules.practice.schemas import (
@@ -31,7 +32,7 @@ def get_roadmap_route(
 
 @router.get("/stages/{stage_id}", response_model=StageDetailResponse)
 def get_stage_route(
-    stage_id: int,
+    stage_id: PathId,
     session: Session = Depends(get_session),
     current_user: User = Depends(require_role(Role.STUDENT)),
 ) -> StageDetailResponse:
@@ -40,7 +41,7 @@ def get_stage_route(
 
 @router.get("/problems/{problem_id}", response_model=PracticeProblemResponse)
 def get_practice_problem_route(
-    problem_id: int,
+    problem_id: PathId,
     session: Session = Depends(get_session),
     current_user: User = Depends(require_role(Role.STUDENT)),
 ) -> PracticeProblemResponse:
@@ -49,7 +50,7 @@ def get_practice_problem_route(
 
 @router.post("/problems/{problem_id}/run", response_model=RunResponse)
 def run_practice_code_route(
-    problem_id: int,
+    problem_id: PathId,
     data: CodeRequest,
     session: Session = Depends(get_session),
     current_user: User = Depends(require_role(Role.STUDENT)),
@@ -63,7 +64,7 @@ def run_practice_code_route(
     status_code=status.HTTP_202_ACCEPTED,
 )
 def submit_practice_code_route(
-    problem_id: int,
+    problem_id: PathId,
     data: CodeRequest,
     session: Session = Depends(get_session),
     current_user: User = Depends(require_role(Role.STUDENT)),
@@ -74,8 +75,8 @@ def submit_practice_code_route(
 
 @router.get("/submissions", response_model=PracticeSubmissionListResponse)
 def list_practice_submissions_route(
-    problem_id: int | None = Query(default=None),
-    page: int = Query(default=1, ge=1),
+    problem_id: int | None = Query(default=None, le=MAX_DB_INT),
+    page: int = Query(default=1, ge=1, le=MAX_DB_INT),
     page_size: int = Query(default=20, ge=1, le=100),
     session: Session = Depends(get_session),
     current_user: User = Depends(require_role(Role.STUDENT)),
@@ -87,7 +88,7 @@ def list_practice_submissions_route(
 
 @router.get("/submissions/{submission_id}", response_model=PracticeSubmissionDetailResponse)
 def get_practice_submission_route(
-    submission_id: int,
+    submission_id: PathId,
     session: Session = Depends(get_session),
     current_user: User = Depends(require_role(Role.STUDENT)),
 ) -> PracticeSubmissionDetailResponse:
@@ -100,7 +101,7 @@ def get_practice_submission_route(
     status_code=status.HTTP_202_ACCEPTED,
 )
 def regrade_practice_submission_route(
-    submission_id: int,
+    submission_id: PathId,
     session: Session = Depends(get_session),
     current_user: User = Depends(require_role(Role.STUDENT)),
 ) -> SubmitAcceptedResponse:

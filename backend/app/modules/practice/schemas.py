@@ -1,11 +1,12 @@
 """Hợp đồng API của khu luyện tập (sinh viên) và trang quản lý lộ trình (Admin)."""
 
 from datetime import datetime
-from typing import Literal
+from typing import Annotated, Literal
 
 from pydantic import BaseModel, Field, field_validator
 
 from app.core.exceptions import EmptyFieldError, InvalidFormatError
+from app.core.schemas import MAX_DB_INT
 from app.modules.problems.schemas import ProblemTestcaseResponse
 from app.modules.submissions.schemas import (
     StudentSubmissionTestcaseResponse,
@@ -150,7 +151,7 @@ class StageUpdateRequest(BaseModel):
 
 
 class StageItemInput(BaseModel):
-    problem_id: int
+    problem_id: int = Field(le=MAX_DB_INT)
     section: StageSection
 
 
@@ -169,7 +170,7 @@ class StageItemsRequest(BaseModel):
 
 
 class StageReorderRequest(BaseModel):
-    order: list[int]
+    order: list[Annotated[int, Field(le=MAX_DB_INT)]]
 
 
 class PublishIssue(BaseModel):

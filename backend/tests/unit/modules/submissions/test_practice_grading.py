@@ -547,31 +547,37 @@ class TestClassSubmit:
         submission = self._submit(session, class_problem, submission_student)
         assert submission.queued_at == submission.submitted_datetime
 
-    def test_requeued_old_submission_still_blocks(
-        self, session, class_problem, submission_student
+    @pytest.mark.parametrize("status", ["pending", "processing"])
+    def test_requeued_old_submission_does_not_block(
+        self, session, class_problem, submission_student, status
     ):
+        """Giảng viên chấm lại bài cũ không được làm sinh viên lỡ hạn nộp bài mới."""
+        old = make_submission(
+            session, class_problem, submission_student, status="internal_error"
+        )
+        judge_service.requeue_submission(session, old)
+        old.status = status
+        session.commit()
+        assert self._submit(session, class_problem, submission_student).status == "pending"
+
+    @pytest.mark.parametrize("has_queued_at", [True, False])
+    def test_recently_submitted_submission_blocks(
+        self, session, class_problem, submission_student, has_queued_at
+    ):
+        now = now_utc()
         make_submission(
-            session, class_problem, submission_student, status="pending", queued_at=now_utc()
+            session, class_problem, submission_student, status="pending",
+            submitted_datetime=now, queued_at=now if has_queued_at else None,
         )
         session.commit()
         with pytest.raises(ConflictError, match="đang được chấm"):
             self._submit(session, class_problem, submission_student)
 
-    def test_submission_without_queued_at_uses_submitted_datetime(
-        self, session, class_problem, submission_student
-    ):
+    def test_stale_submission_does_not_block(self, session, class_problem, submission_student):
+        stale = now_utc() - judge_service.PENDING_TTL - timedelta(minutes=1)
         make_submission(
             session, class_problem, submission_student, status="pending",
-            submitted_datetime=now_utc(),
-        )
-        session.commit()
-        with pytest.raises(ConflictError, match="đang được chấm"):
-            self._submit(session, class_problem, submission_student)
-
-    def test_stale_queued_at_does_not_block(self, session, class_problem, submission_student):
-        make_submission(
-            session, class_problem, submission_student, status="pending",
-            queued_at=now_utc() - judge_service.PENDING_TTL - timedelta(minutes=1),
+            submitted_datetime=stale, queued_at=stale,
         )
         session.commit()
         assert self._submit(session, class_problem, submission_student).status == "pending"
@@ -586,7 +592,8 @@ class TestClassSubmit:
             "return_type": "int",
         }
         make_submission(
-            session, class_problem, submission_student, status="pending", queued_at=now_utc()
+            session, class_problem, submission_student, status="pending",
+            submitted_datetime=now_utc(),
         )
         session.commit()
         java = CodeRequest(language="java", code="class Solution {}")

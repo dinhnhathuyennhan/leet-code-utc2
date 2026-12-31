@@ -1,6 +1,21 @@
 # Đề xuất: khu luyện tập theo lộ trình, giữ lửa và bài hôm nay
 
-Trạng thái: **chờ duyệt** (31/12/2026), đã sửa theo một vòng review độc lập (mục 14). Chưa có code.
+Trạng thái (31/12/2026): **đang làm giai đoạn 1**. Bản này đã sửa theo một vòng review độc lập (mục 14).
+
+| Phần | Trạng thái |
+|---|---|
+| Giai đoạn 1: backend, DB, docs | Đã có code |
+| Giai đoạn 1: giao diện | Đang làm |
+| Nội dung các chặng | Đang làm |
+| Giai đoạn 2: lửa, bài hôm nay | Chưa làm |
+
+Đây là bản thiết kế lúc đề xuất. Hành vi thật của giai đoạn 1 nằm ở [api-design-practice.md](../api-design-practice.md) và [use-cases-practice.md](../use-cases-practice.md). Những chỗ code khác hoặc rõ hơn bản này:
+
+- Quyền vào bài (mục 3.5) chưa có điều kiện "bài hôm nay", vì thuộc giai đoạn 2.
+- Admin đổi chữ ký bài ngân hàng cũng cắt liên kết với mọi bản sao (mục 3.4 chỉ nêu giảng viên đổi bản sao).
+- Bài đang được chấm lại không chặn sinh viên nộp bài mới (mục 7 nêu tối đa một bài đang chấm); chiều ngược lại vẫn chặn.
+- `recompute_stages` (mục 3.3) duyệt một lượt theo thứ tự thay vì lặp, kết quả như nhau.
+- `problem_solve.counts_for_streak` đã có trong DB nhưng chưa được dùng.
 
 ## 1. Mục đích
 

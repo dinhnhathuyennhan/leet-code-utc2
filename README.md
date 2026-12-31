@@ -4,8 +4,9 @@ ChamCode dùng cho các học phần lập trình:
 
 - Giảng viên tạo khoá học, buổi học và bài tập.
 - Sinh viên nộp code và được chấm tự động bằng [Judge0](https://judge0.com). Hỗ trợ Python, JavaScript, C, C++ và Java.
+- Sinh viên tự luyện thêm theo lộ trình nhiều chặng, không tính vào điểm lớp ([docs/api-design-practice.md](docs/api-design-practice.md)). Backend đã có, giao diện đang làm.
 - Sinh viên nhận nhận xét code bằng AI (Ollama). Mỗi sinh viên được dùng 3 lần cho mỗi bài.
-- Admin quản lý tài khoản, lớp hành chính và ngân hàng đề.
+- Admin quản lý tài khoản, lớp hành chính, ngân hàng đề và lộ trình luyện tập.
 
 | Thành phần | Công nghệ | Thư mục |
 |---|---|---|
@@ -42,6 +43,8 @@ docker compose up -d postgres migrate judge0-server judge0-workers
 ```
 
 Service `migrate` chạy `alembic upgrade head` lên DB.
+
+Bài trên lớp và bài luyện tập chấm bằng hai nhóm worker riêng, `GRADING_WORKERS` và `PRACTICE_GRADING_WORKERS` trong `.env`. Tổng hai số không nên vượt `COUNT` trong `judge0.conf`. `PRACTICE_RUN_CONCURRENCY` giới hạn số lượt chạy thử luyện tập cùng lúc.
 
 **Máy dùng cgroup v2** (Docker Desktop trên Windows/macOS, WSL2, Ubuntu ≥ 22.04): image Judge0 chính thức trả `Internal Error (13)` cho mọi bài nộp. Tạo file `docker-compose.cgroupv2.yml` theo [docs/judge0-setup.md](docs/judge0-setup.md#về-cgroup-v2), rồi thêm `-f docker-compose.yml -f docker-compose.cgroupv2.yml` vào lệnh trên.
 

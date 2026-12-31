@@ -12,6 +12,7 @@ import pytest
 from alembic.migration import MigrationContext
 from alembic.operations import Operations
 from sqlalchemy import create_engine, inspect, text
+from sqlalchemy.exc import IntegrityError
 from sqlmodel.pool import StaticPool
 
 from app.modules.problems.deduplication import problem_content_identity
@@ -200,7 +201,50 @@ def test_upgrade_creates_foreign_keys_and_indexes(engine):
         ("student_stage", "stage_id"): "CASCADE",
         ("student_stage", "student_id"): None,
     }
-    assert "ix_problem_source_problem_id" in {i["name"] for i in inspector.get_indexes("problem")}
+    indexes = {
+        (table, index["name"], tuple(index["column_names"]), bool(index["unique"]))
+        for table in NEW_TABLES | {"problem"}
+        for index in inspector.get_indexes(table)
+    }
+    assert indexes == {
+        ("problem", "ix_problem_source_problem_id", ("source_problem_id",), False),
+        ("roadmap_item", "ix_roadmap_item_stage_id", ("stage_id",), False),
+        ("problem_solve", "ix_problem_solve_problem_id", ("problem_id",), False),
+        ("student_stage", "ix_student_stage_stage_id", ("stage_id",), False),
+    }
+
+
+def test_upgrade_creates_primary_keys_and_unique_constraints(engine):
+    _run(engine, migration.upgrade)
+
+    inspector = inspect(engine)
+    assert {
+        table: inspector.get_pk_constraint(table)["constrained_columns"] for table in NEW_TABLES
+    } == {
+        "roadmap_stage": ["stage_id"],
+        "roadmap_item": ["item_id"],
+        "problem_solve": ["student_id", "problem_id"],
+        "student_stage": ["student_id", "stage_id"],
+    }
+    assert {
+        (table, unique["name"], tuple(unique["column_names"]))
+        for table in NEW_TABLES
+        for unique in inspector.get_unique_constraints(table)
+    } == {("roadmap_item", "uq_roadmap_item_problem", ("problem_id",))}
+
+
+def test_migrated_database_rejects_a_problem_in_two_stages(engine):
+    _add_problem(engine, 1)
+    _run(engine, migration.upgrade)
+    insert = text(
+        "INSERT INTO roadmap_item (stage_id, problem_id, section, position) "
+        "VALUES (:stage, 1, 'practice', 1)"
+    )
+    with engine.begin() as conn:
+        conn.execute(insert, {"stage": 1})
+
+    with pytest.raises(IntegrityError, match=r"roadmap_item\.problem_id"), engine.begin() as conn:
+        conn.execute(insert, {"stage": 2})
 
 
 def test_downgrade_then_upgrade_again(engine):

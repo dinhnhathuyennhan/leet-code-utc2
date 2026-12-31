@@ -7,6 +7,11 @@
 - Chưa có `created_by` cho Problem, archive hoặc Assignment snapshot.
 - Problem gắn Lesson (bản sao trong buổi học) chỉ được quản lý bởi Teacher chủ Course: tạo trong Lesson, sửa, xoá, upload testcase. Admin chỉ xem (403 khi gọi API ghi). Endpoint testcase của bank (`/problems/{problem_id}/testcases`, chỉ Admin) chỉ nhận bài bank (`lesson_id = null`), bản sao trong Lesson trả 404.
 - **Ngân hàng bài chỉ Admin được ghi**: tạo (`POST /problems`), import (`POST /problems/import`, `/import/preview`), sửa (`PATCH /problems/{problem_id}`) và xoá (`DELETE /problems/{problem_id}`) bài bank đều yêu cầu Admin. Teacher chỉ xem/tìm bài bank (`GET /problems`, `GET /problems/{problem_id}`), sao chép bài vào Lesson (`POST /courses/{course_id}/lessons/{lesson_id}/problems`) hoặc tạo bài mới thẳng trong Lesson (`POST /courses/{course_id}/lessons/{lesson_id}/problems/new`).
+- Bài bank bật `practice_enabled` (mặc định bật) có thể đưa vào lộ trình luyện tập cho sinh viên tự làm, xem [api-design-practice.md](api-design-practice.md). Vì vậy bài bank cũng có Submission.
+- **Liên kết bản sao với bài nguồn**: bản sao trong Lesson lưu `source_problem_id` trỏ tới bài bank (chép từ một bản sao khác thì lấy bài bank của bản đó). Sinh viên giải bản sao thì khu luyện tập tính là đã giải bài bank. Field này không có trong response. Liên kết bị cắt khi:
+  - Teacher đổi chữ ký hoặc nội dung testcase của bản sao (chỉ đổi testcase mẫu/ẩn thì giữ);
+  - Admin đổi chữ ký của bài bank: mọi bản sao bị cắt, và những lần giải ở bản sao không còn tính cho bài bank;
+  - bài bank bị xoá.
 - Datetime request phải kèm UTC offset; response dùng giờ Việt Nam với offset `+07:00`. `start_datetime` mở đề; `end_datetime` chỉ chặn Submit và không chặn xem đề.
 - Với Problem đã gắn Lesson, lịch được suy ra từ `Lesson.start_date`/`end_date`; không chỉnh lịch riêng trên Problem. Khi ngày Lesson thay đổi, các Problem thuộc Lesson được đồng bộ về đầu ngày bắt đầu và cuối ngày kết thúc theo giờ Việt Nam.
 - **Chỉ có một cách chấm, giống LeetCode**: mỗi Problem có một **chữ ký hàm** (`signature`) không phụ thuộc ngôn ngữ. Từ chữ ký, hệ thống tự sinh starter code và driver chấm cho từng ngôn ngữ. Sinh viên chỉ viết phần thân hàm; driver đọc đối số JSON, gọi hàm và so giá trị trả về với `expected_output`. Không còn chế độ stdin/stdout.
@@ -172,6 +177,8 @@ Các field cũ `function_name`, `starter_code`, `starter_codes` **không còn đ
 
 - `problem.signature`: cột JSON (`NOT NULL`) chứa chữ ký đã chuẩn hoá.
 - `problem.function_name`: luôn bằng `signature.function_name`, do service ghi; dùng cho phát hiện trùng đề và các màn hình cũ.
+- `problem.practice_enabled` (mặc định `true`), `problem.source_problem_id`: xem "Quy ước".
+- `problem.testcases_updated_at`: lần gần nhất testcase của bài bank đổi (kể cả chỉ đổi mẫu/ẩn). Bài nộp luyện tập vào hàng đợi trước mốc này không còn hiện kết quả từng testcase.
 - `problem_tag(problem_id, tag_id)`: tag của Problem; bảng `tag` chứa danh sách tag cố định.
 - `testcase.input` và `testcase.expected_output`: JSON-serialize. DB không còn cột loại testcase; response và file export luôn trả `input_type=json_args`, `expected_output_type=json`.
 - Các cột cũ `problem.starter_codes`, `problem.start_format_code`, `testcase.input_type`, `testcase.expected_output_type` đã bị xoá (migration `c6d7e8f9a0b1`, chỉ chạy được khi mọi đề đã có `signature`, xem `problem-data-reset-guide.md`).
@@ -188,6 +195,8 @@ Các field cũ `function_name`, `starter_code`, `starter_codes` **không còn đ
 | supported_languages | Ngôn ngữ chấm được (xem mục "Hệ kiểu") |
 | starter_codes | Starter code sinh ra cho từng ngôn ngữ trong `supported_languages` |
 | starter_code | Starter Python (giữ cho client cũ; sẽ bỏ) |
+| practice_enabled | bool. Bài có được đưa vào luyện tập không; chỉ có nghĩa với bài bank. `null` khi người gọi là Student |
+| in_roadmap | bool. Bài đang nằm trong một chặng **đã công bố**, tức sinh viên có thể đã gặp. Bản sao trong lớp tính theo bài bank gốc; bản sao đã cắt liên kết (đổi chữ ký hoặc testcase) thì `false`. `null` khi người gọi là Student |
 | testcases, total_number_testcase, submitted_count, ... | Như trước |
 
 Run/Submit/Preview bằng ngôn ngữ ngoài `supported_languages` bị từ chối với `422 UNSUPPORTED_LANGUAGE`. Problem cũ chưa có `signature` thì Run/Submit/Preview trả `409 CONFLICT` "Bài tập cần được import lại theo định dạng mới".
@@ -275,7 +284,7 @@ Nhận cùng `multipart/form-data` như route import, nhưng không ghi database
 
 Tham số `grading_mode` đã bị bỏ (chỉ còn một cách chấm).
 
-Teacher thấy tất cả Problem trong bank và Problem thuộc Course mình tạo; Admin thấy tất cả Problem. Khi không truyền `course_id`, danh sách của Teacher gồm cả bank và các bài thuộc Course của mình. Nếu truyền `course_id`, kết quả chỉ gồm Problem đã gắn vào Lesson của Course đó, không gồm bài bank vì bài bank chưa thuộc Course. `course_id` là bộ lọc, không phải field của Problem list item. Response gồm `items`, `total`, `page`, `page_size`; item có id, `code` (giá trị `report`, null nếu chưa đặt), title, level, `lesson_id` (null với bài bank), tổng testcase, `tags` và `supported_languages`.
+Teacher thấy tất cả Problem trong bank và Problem thuộc Course mình tạo; Admin thấy tất cả Problem. Khi không truyền `course_id`, danh sách của Teacher gồm cả bank và các bài thuộc Course của mình. Nếu truyền `course_id`, kết quả chỉ gồm Problem đã gắn vào Lesson của Course đó, không gồm bài bank vì bài bank chưa thuộc Course. `course_id` là bộ lọc, không phải field của Problem list item. Response gồm `items`, `total`, `page`, `page_size`; item có id, `code` (giá trị `report`, null nếu chưa đặt), title, level, `lesson_id` (null với bài bank), tổng testcase, `tags`, `supported_languages`, `practice_enabled` và `in_roadmap` (nghĩa như trong `ProblemDetailResponse`).
 
 Các bộ lọc được áp dụng ở DB trước khi phân trang nên `total` luôn khớp với danh sách đã lọc. Màn tạo/sửa buổi học dùng `bank_only=true&has_testcases=true` cho nhóm "Ngân hàng bài" và `course_id=<course>` cho nhóm "Bài trong lớp học này", tải thêm trang kế tiếp khi cuộn tới cuối danh sách.
 
@@ -306,18 +315,36 @@ Student chỉ xem Problem từ `start_datetime` trở đi và chỉ nhận testc
 | time_limit_seconds | int \| null | Nếu gửi phải >= 1 |
 | start_datetime, end_datetime | datetime \| null | Với Problem thuộc Lesson, các giá trị này không được áp dụng; lịch lấy theo Lesson |
 | testcases | array \| null | Nếu gửi, phải có 10–50 testcase đúng kiểu theo chữ ký, ít nhất 3 mẫu và 5 hidden; thay toàn bộ danh sách; null bỏ qua |
+| practice_enabled | bool \| null | Chỉ áp dụng cho bài bank; null bỏ qua. Bài trong Lesson gửi field này thì bị bỏ qua, không báo lỗi |
 
-Các field lịch trên endpoint Lesson được bỏ qua; muốn đổi thời gian mở/đóng bài phải cập nhật ngày của Lesson. Khi Problem đã có Submission, thay đổi `signature`, testcase hoặc `time_limit_seconds` bị chặn với 409 để giữ nguyên hợp đồng chấm lịch sử. Tag và nội dung đề sửa được bất cứ lúc nào. Gửi `function_name`/`starter_code(s)` trả 422.
+Các field lịch trên endpoint Lesson được bỏ qua; muốn đổi thời gian mở/đóng bài phải cập nhật ngày của Lesson. Tag và nội dung đề sửa được bất cứ lúc nào. Gửi `function_name`/`starter_code(s)` trả 422.
+
+Khi Problem đã có Submission:
+
+| Thay đổi | Bài trong Lesson | Bài bank |
+|---|---|---|
+| `signature` | 409 | 409 |
+| Testcase, `time_limit_seconds` | 409, để điểm của lớp không lệch | Được sửa, trừ khi còn bài nộp `pending`/`processing`: 409 "Bài còn bài nộp đang chấm, vui lòng thử lại sau khi chấm xong" |
+
+Luật cho bài bank áp dụng cho cả `POST /problems/{problem_id}/testcases`, `PUT` và `DELETE /problems/{problem_id}/testcases/{testcase_id}`. Sửa xong, dùng `POST /admin/practice/problems/{problem_id}/rejudge` để chấm lại các bài nộp chưa đạt. Bài nộp bị kẹt ở `processing` khoá việc sửa cho tới khi backend khởi động lại, xem [api-design-practice.md](api-design-practice.md#vận-hành).
+
+Tắt `practice_enabled` khi bài đang nằm trong chặng đã công bố: 409.
 
 **Response 200 OK**: `ProblemDetailResponse`.
 
-**Response lỗi**: 403 không có quyền; 404 Problem không thuộc Lesson; 409 đã có Submission khi đổi chữ ký/testcase/giới hạn thời gian; 422 field không hợp lệ, chữ ký sai, testcase không khớp chữ ký, tag không hợp lệ, hoặc testcase dưới/trên giới hạn.
+**Response lỗi**: 403 không có quyền; 404 Problem không thuộc Lesson; 409 theo bảng trên, hoặc tắt luyện tập bài đang ở chặng công bố; 422 field không hợp lệ, chữ ký sai, testcase không khớp chữ ký, tag không hợp lệ, hoặc testcase dưới/trên giới hạn.
 
 ## DELETE /courses/{course_id}/lessons/{lesson_id}/problems/{problem_id} — Xóa Problem
 
 **Response**: `204 No Content`.
 
 Xóa Problem, tag và testcase của bản gắn Lesson; không xóa Problem nguồn trong bank. Bị chặn với 409 nếu đã có Submission. Lỗi khác: 403 không có quyền; 404 Problem không thuộc Lesson.
+
+## DELETE /problems/{problem_id} — Xóa Problem trong bank
+
+**Response**: `204 No Content`. Chỉ Admin. Bản sao trong các Lesson giữ nguyên, chỉ mất liên kết với bài nguồn.
+
+**Response lỗi**: 403 không phải Admin; 404 không phải bài bank; 409 bài đã có Submission (ở khu luyện tập), hoặc đang nằm trong một chặng của lộ trình, kể cả chặng nháp.
 
 ## Chưa triển khai
 

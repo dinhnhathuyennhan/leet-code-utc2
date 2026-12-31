@@ -18,7 +18,7 @@
 
 ## Quan hệ với Problem bank
 
-Problem bank có `lesson_id = null` nên chưa thuộc Course; bản nguồn không xuất hiện trong `sessions[].problems` hoặc dữ liệu điểm của Course. Khi thêm bài bank vào Lesson, hệ thống tạo Problem bản sao gắn với Lesson đích; Course response và thống kê dùng bản sao đó.
+Problem bank có `lesson_id = null` và `exam_id = null` nên chưa thuộc Course; bản nguồn không xuất hiện trong `sessions[].problems` hoặc dữ liệu điểm của Course. Khi thêm bài bank vào Lesson, hệ thống tạo Problem bản sao gắn với Lesson đích; Course response và thống kê dùng bản sao đó.
 
 ## POST /courses — Tạo lớp học
 
@@ -47,6 +47,8 @@ Problem bank có `lesson_id = null` nên chưa thuộc Course; bản nguồn kh�
 | avt_link | string \| null | |
 | created_by | string | `user_id` của người tạo |
 | total_number_student | int | luôn = 0 lúc tạo |
+| exam_weight_percent | int | trọng số bài kiểm tra trong điểm tổng (0–100), mặc định 0 |
+| exams | `{id, title}[]` | các bài kiểm tra **đã có bài** của lớp, theo thứ tự tạo; là các cột kiểm tra của bảng điểm. Rỗng lúc tạo |
 
 **Response lỗi**
 
@@ -97,7 +99,12 @@ Problem bank có `lesson_id = null` nên chưa thuộc Course; bản nguồn kh�
 - `grades[]` (bảng điểm, mỗi sinh viên một dòng). Backend là nơi **duy nhất** tính điểm (`courses/grade_service.py`). Frontend và file xlsx chỉ hiển thị lại số này.
   - `session_scores[lesson_id][]`: điểm từng bài. Lấy `manual_score` nếu có, nếu không thì lấy `10 × passed_count / total_number_testcase`. Bài chưa nộp có `value = null`.
   - `session_totals[lesson_id]`: điểm buổi, bằng trung bình điểm các bài của buổi. Bài chưa nộp tính 0, làm tròn 1 chữ số. Buổi chưa có bài nào thì là `null`.
-  - `overall_score`: điểm tổng, bằng trung bình các `session_totals` khác `null`, làm tròn 1 chữ số. Buổi chưa có bài không bị tính là 0. Lớp chưa có bài nào thì là `null`.
+  - `exam_scores[exam_id]`: điểm bài kiểm tra, là lượt cao nhất đã chấm xong (xem `api-design-exam.md`). Sinh viên chưa làm thì `null`. Chỉ có các Exam trong `exams`.
+  - `exam_total`: trung bình điểm các bài kiểm tra trong `exams`, bài chưa làm tính 0, làm tròn 1 chữ số. Lớp chưa có bài kiểm tra nào có bài thì là `null`.
+  - `overall_score`: điểm tổng, làm tròn 1 chữ số. Gọi `lesson_avg` là trung bình các `session_totals` khác `null` (buổi chưa có bài không bị tính là 0) và `w = exam_weight_percent / 100`:
+    - `w = 0` hoặc `exam_total = null`: `overall_score = lesson_avg` (như trước khi có bài kiểm tra).
+    - Ngược lại: `overall_score = (1 - w) × lesson_avg + w × exam_total`. Nếu `lesson_avg = null` (lớp chưa có buổi nào có bài) thì lấy `exam_total`.
+    - Lớp chưa có bài nào thì là `null`.
 - **Yêu cầu quyền**: Bearer token hợp lệ, đúng phạm vi truy cập theo vai trò.
 
 ## PATCH /courses/{course_id} — Cập nhật lớp học
@@ -111,6 +118,7 @@ Problem bank có `lesson_id = null` nên chưa thuộc Course; bản nguồn kh�
 | start_date | datetime | không | xem [Quy ước thời gian](#quy-ước-thời-gian) |
 | end_date | datetime | không | |
 | avt_link | string | không | tối đa 2048 ký tự. Không gỡ được ảnh: gửi `null` sẽ bị bỏ qua |
+| exam_weight_percent | int | không | 0–100: trọng số bài kiểm tra trong `overall_score` |
 
 Field gửi lên với giá trị `null` sẽ bị **bỏ qua** (giữ nguyên giá trị cũ), không phải xoá giá trị.
 
@@ -135,7 +143,7 @@ Field gửi lên với giá trị `null` sẽ bị **bỏ qua** (giữ nguyên g
 
 **Quyền**: Admin (mọi lớp) hoặc Teacher là chủ lớp (`created_by`). Riêng `force=true` chỉ Admin. Đây là thao tác ghi duy nhất trên lớp học phần mà Admin còn giữ.
 
-Xoá lớp cùng toàn bộ buổi học, bài tập (bản sao trong lớp), testcase của các bài đó và danh sách ghi danh. Đề nguồn trong ngân hàng (`lesson_id = null`) và tài khoản Sinh viên không bị ảnh hưởng.
+Xoá lớp cùng toàn bộ buổi học, bài tập (bản sao trong lớp), testcase của các bài đó và danh sách ghi danh. Bài kiểm tra cũng bị xoá theo: lượt làm bài, bản nháp, lượt cấp thêm, bài và testcase của bài kiểm tra. Bài nộp của bài kiểm tra được đếm cùng bài nộp của buổi học khi kiểm tra 409 và bị xoá khi `force=true`. Đề nguồn trong ngân hàng (`lesson_id = null`, `exam_id = null`) và tài khoản Sinh viên không bị ảnh hưởng.
 
 **Query parameter**
 
@@ -351,8 +359,9 @@ Ví dụ một phần tử (Admin/Teacher gọi):
 `application/vnd.openxmlformats-officedocument.spreadsheetml.sheet` và tên file
 `bang-diem-{course_id}.xlsx`.
 
-Sheet `Bảng điểm` gồm MSSV, họ tên, lớp, điểm từng bài, tổng từng buổi và điểm
-tổng. Tổng từng buổi và điểm tổng lấy nguyên từ `session_totals` / `overall_score`
+Sheet `Bảng điểm` gồm MSSV, họ tên, lớp, điểm từng bài, tổng từng buổi, cột
+"Kiểm tra: {tên}" cho mỗi bài kiểm tra trong `exams`, cột "KIỂM TRA: TỔNG" (`exam_total`)
+và điểm tổng. Bài kiểm tra chưa làm ghi 0. Tổng từng buổi và điểm tổng lấy nguyên từ `session_totals` / `overall_score`
 của `GET /courses/{course_id}`, nên luôn khớp với bảng điểm trên UI. Bài chưa nộp
 ghi 0. Buổi chưa có bài để trống ô tổng.
 MSSV được xuất dạng text để giữ số 0 ở đầu. Các chuỗi bắt đầu bằng `=`, `+`,

@@ -52,6 +52,7 @@ Code, ngôn ngữ và đề bài luôn được lấy từ database theo `submis
 | Status | error_code | Khi nào |
 |---|---|---|
 | 404 | `NOT_FOUND` | Bài nộp không tồn tại hoặc không phải của người gọi |
+| 403 | `FORBIDDEN` | Bài nộp thuộc bài kiểm tra (`exam_attempt_id` khác null): không dùng được AI review, kể cả `GET .../usage` |
 | 409 | `SUBMISSION_NOT_ACCEPTED` | Bài nộp chưa pass toàn bộ testcase |
 | 429 | `AI_REVIEW_LIMIT_REACHED` | Đã dùng hết `AI_REVIEW_MAX_PER_PROBLEM` lượt cho bài này |
 

@@ -40,7 +40,7 @@ export const adminRoadmapMessages = {
   "adminRoadmap.moveDown": { vi: "Chuyển “{title}” xuống", en: "Move “{title}” down" },
   "adminRoadmap.moved": { vi: "Đã chuyển “{title}” tới vị trí {position}", en: "Moved “{title}” to position {position}" },
   "adminRoadmap.reorderTitle": { vi: "Đổi chỗ “{title}” và “{other}”?", en: "Swap “{title}” and “{other}”?" },
-  "adminRoadmap.reorderDesc": { vi: "Cả hai chặng đang công bố. Sinh viên vào khu luyện tập sau khi đổi có thể được mở sớm chặng được đưa lên trước, và đảo lại cũng không khoá chặng đó.", en: "Both stages are published. Students who visit the practice area after the swap may get the stage moved forward opened early, and swapping back does not lock it." },
+  "adminRoadmap.reorderDesc": { vi: "Cả hai chặng đang công bố. Sinh viên vào khu luyện tập sau khi đổi có thể được mở sớm chặng được đưa lên trước hoặc chặng ngay sau hai chặng này, và đảo lại cũng không khoá chặng đó.", en: "Both stages are published. Students who visit the practice area after the swap may get the stage moved forward, or the one right after these two, opened early, and swapping back does not lock it." },
   "adminRoadmap.reorderConfirm": { vi: "Đổi thứ tự", en: "Swap" },
   "adminRoadmap.edit": { vi: "Sửa chặng", en: "Edit stage" },
   "adminRoadmap.delete": { vi: "Xoá chặng", en: "Delete stage" },

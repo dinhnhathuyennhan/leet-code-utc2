@@ -227,7 +227,7 @@ Lỗi thì danh sách cũ giữ nguyên. Bớt bài không xoá tiến độ c�
 >
 > - Gỡ tạm một chặng: sinh viên đã qua chặng trước nó được mở luôn chặng sau nó. Gỡ chặng đầu tiên thì chặng công bố kế tiếp mở cho mọi sinh viên.
 > - Công bố chặng sau trước chặng trước: chặng sau thành chặng liền kề hoặc chặng đầu tiên, nên mở sớm.
-> - Đổi thứ tự hai chặng đang công bố, dù đảo lại ngay: chặng được đưa lên trước có thể mở cho sinh viên vào đúng lúc đó.
+> - Đổi thứ tự hai chặng đang công bố, dù đảo lại ngay: chặng được đưa lên trước, hoặc chặng ngay sau hai chặng này, có thể mở cho sinh viên vào đúng lúc đó.
 >
 > Việc mở chặng xảy ra khi sinh viên vào khu luyện tập hoặc có bài được chấm đúng trong lúc đó. Nên công bố lần lượt từ chặng đầu, và sửa chặng ngay khi đang công bố thay vì gỡ tạm.
 

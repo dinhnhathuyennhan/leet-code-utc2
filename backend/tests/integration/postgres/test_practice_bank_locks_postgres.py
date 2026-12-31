@@ -11,16 +11,19 @@ import uuid
 from collections.abc import Callable, Iterator
 
 import pytest
-from sqlmodel import Session, delete
+from sqlmodel import Session, delete, select
 
 from app.core.database import engine
 from app.core.dependencies import Role
 from app.core.exceptions import ConflictError
-from app.models import Problem, RoadmapItem, RoadmapStage, Submission, User
+from app.models import Course, Lesson, Problem, RoadmapItem, RoadmapStage, Submission, User
 from app.models import Testcase as CaseRow
 from app.modules.problems import service as problem_service
 from app.modules.problems.schemas import AdminTestcaseMutation, ProblemUpdateRequest
 from tests.support.fixtures.builders import (
+    SOLVE_SIGNATURE,
+    make_course,
+    make_lesson,
     make_problem,
     make_stage,
     make_stage_item,
@@ -113,3 +116,58 @@ def test_testcase_edit_waits_for_submission_being_created(ids: dict) -> None:
             session, ids["problem"], mutation, None))
 
     assert isinstance(error, ConflictError)
+
+
+@pytest.fixture()
+def classroom(ids: dict) -> Iterator[dict]:
+    """Buổi học có sẵn một bản sao còn nối với bài ngân hàng, và một buổi trống để chép vào."""
+    with Session(engine) as session:
+        teacher = make_user(session, str(uuid.uuid4()), Role.TEACHER)
+        course = make_course(session, teacher, f"PG{uuid.uuid4().hex[:10]}")
+        source = make_lesson(session, course)
+        target = make_lesson(session, course, lesson_name="L2", lesson_number=2)
+        copy = make_problem(
+            session, source, total_number_testcase=1, source_problem_id=ids["problem"])
+        make_testcase(session, copy)
+        session.commit()
+        created = {
+            "teacher": teacher.user_id, "course": course.course_id,
+            "lessons": [source.lesson_id, target.lesson_id], "copy": copy.problem_id,
+        }
+    yield created
+    with Session(engine) as session:
+        copies = select(Problem.problem_id).where(Problem.lesson_id.in_(created["lessons"]))
+        session.exec(delete(CaseRow).where(CaseRow.problem_id.in_(copies)))
+        session.exec(delete(Problem).where(Problem.lesson_id.in_(created["lessons"])))
+        session.exec(delete(Lesson).where(Lesson.lesson_id.in_(created["lessons"])))
+        session.exec(delete(Course).where(Course.course_id == created["course"]))
+        session.exec(delete(User).where(User.user_id == created["teacher"]))
+        session.commit()
+
+
+@pytest.mark.parametrize("from_bank", [True, False], ids=["bank-problem", "lesson-copy"])
+def test_copy_waits_for_bank_signature_change(ids: dict, classroom: dict, from_bank: bool) -> None:
+    source_id = ids["problem"] if from_bank else classroom["copy"]
+    target_id = classroom["lessons"][1]
+
+    def copy(session: Session) -> None:
+        problem_service.copy_problems_to_lesson(
+            session, [source_id], session.get(Lesson, target_id),
+            session.get(User, classroom["teacher"]),
+        )
+        session.commit()
+
+    with Session(engine) as admin:
+        bank = problem_service._get_bank_problem_for_update(admin, ids["problem"])
+        bank.signature = dict(SOLVE_SIGNATURE)
+        problem_service._unlink_copies(admin, ids["problem"])
+        admin.flush()
+        error = _run_against(admin, copy)
+
+    assert error is None
+    with Session(engine) as session:
+        clone = session.exec(select(Problem).where(Problem.lesson_id == target_id)).one()
+        if from_bank:
+            assert (clone.source_problem_id, clone.signature) == (ids["problem"], SOLVE_SIGNATURE)
+        else:
+            assert clone.source_problem_id is None

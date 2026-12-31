@@ -37,7 +37,7 @@ describe("AdminRoadmap", () => {
   it("hiện số liệu và khoá nút công bố kèm lý do khi chặng còn thiếu điều kiện", async () => {
     renderPage();
     const draft = await card("Mảng và chuỗi");
-    expect(draft.getByRole("button", { name: "Công bố" })).toBeDisabled();
+    expect(draft.getByRole("button", { name: "Công bố: Mảng và chuỗi" })).toBeDisabled();
     expect(draft.getByText("Cần thêm bài Luyện tay: có 1/3")).toBeInTheDocument();
     expect(draft.getByText("Bài “Bài 201” đang tắt luyện tập")).toBeInTheDocument();
     expect(await screen.findByText("42")).toBeInTheDocument();
@@ -56,7 +56,7 @@ describe("AdminRoadmap", () => {
     const user = renderPage();
     await user.click(await screen.findByRole("button", { name: "Thử lại" }));
     expect(await screen.findByText("42")).toBeInTheDocument();
-    expect((await card("Khởi động")).getByRole("link", { name: "Sửa chặng" })).toHaveAttribute("href", "/admin/roadmap/1");
+    expect((await card("Khởi động")).getByRole("link", { name: "Sửa chặng: Khởi động" })).toHaveAttribute("href", "/admin/roadmap/1");
   });
 
   it("công bố chặng đủ điều kiện; 409 thì hiện message của backend", async () => {
@@ -67,7 +67,7 @@ describe("AdminRoadmap", () => {
       ),
     );
     const user = renderPage();
-    await user.click((await card("Bảng băm")).getByRole("button", { name: "Công bố" }));
+    await user.click((await card("Bảng băm")).getByRole("button", { name: "Công bố: Bảng băm" }));
     await waitFor(() => expect(toast.error).toHaveBeenCalledWith("Bài vừa bị tắt luyện tập"));
   });
 
@@ -76,8 +76,8 @@ describe("AdminRoadmap", () => {
     server.use(http.post(`${STAGES}/1/unpublish`, () => { calls(); return HttpResponse.json({ ...mockAdminStages[0], status: "draft" }); }));
     const user = renderPage();
     const published = await card("Khởi động");
-    expect(published.queryByRole("button", { name: "Xoá chặng" })).not.toBeInTheDocument();
-    await user.click(published.getByRole("button", { name: "Gỡ công bố" }));
+    expect(published.queryByRole("button", { name: /^Xoá chặng/ })).not.toBeInTheDocument();
+    await user.click(published.getByRole("button", { name: "Gỡ công bố: Khởi động" }));
     const dialog = await screen.findByRole("dialog");
     expect(dialog).toHaveTextContent("Sinh viên sẽ không thấy chặng này nữa");
     expect(calls).not.toHaveBeenCalled();
@@ -88,7 +88,7 @@ describe("AdminRoadmap", () => {
   it("xoá chặng nháp sau khi xác nhận; backend từ chối thì chặng còn nguyên", async () => {
     server.use(http.delete(`${STAGES}/2`, () => HttpResponse.json({ error_code: "CONFLICT", message: "Không thể xoá chặng đã có sinh viên mở" }, { status: 409 }), { once: true }));
     const user = renderPage();
-    await user.click((await card("Mảng và chuỗi")).getByRole("button", { name: "Xoá chặng" }));
+    await user.click((await card("Mảng và chuỗi")).getByRole("button", { name: "Xoá chặng: Mảng và chuỗi" }));
     const dialog = await screen.findByRole("dialog");
     expect(dialog).toHaveTextContent("không khôi phục được");
     await user.click(within(dialog).getByRole("button", { name: "Xác nhận" }));
@@ -152,6 +152,8 @@ describe("AdminRoadmap", () => {
     expect(dialog.getByLabelText("Tên chặng (tiếng Việt)")).toHaveValue("Bảng băm");
     await user.click(dialog.getByRole("button", { name: "Thêm chặng" }));
     await waitFor(() => expect(push).toHaveBeenCalledWith("/admin/roadmap/3"));
+    // Đang chuyển trang: bấm nữa không được tạo trùng.
+    expect(dialog.getByRole("button", { name: "Đang xử lý..." })).toBeDisabled();
   });
 
   it("chưa có chặng nào thì hiện hướng dẫn", async () => {

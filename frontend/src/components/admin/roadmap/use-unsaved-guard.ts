@@ -4,7 +4,9 @@ import { useEffect } from "react";
 
 /**
  * Hỏi lại trước khi rời trang lúc còn thay đổi chưa lưu: đóng/tải lại tab, hoặc bấm một link trong ứng dụng.
- * Không chặn được nút Back của trình duyệt khi chuyển trang trong ứng dụng (Next.js không có API cho việc này).
+ *
+ * Chấp nhận không hỏi ở hai chỗ: nút Back của trình duyệt khi chuyển trang trong ứng dụng (Next.js không có
+ * API cho việc này) và nút Đăng xuất (không phải link).
  */
 export function useUnsavedGuard(dirty: boolean, message: string) {
   useEffect(() => {
@@ -15,7 +17,8 @@ export function useUnsavedGuard(dirty: boolean, message: string) {
       if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
       const link = event.target instanceof Element ? event.target.closest<HTMLAnchorElement>("a[href]") : null;
       if (!link || (link.target && link.target !== "_self")) return;
-      if (link.origin === window.location.origin && link.pathname === window.location.pathname) return;
+      // Sang tên miền khác là rời hẳn trang: `beforeunload` đã hỏi, hỏi ở đây nữa là hai lần.
+      if (link.origin !== window.location.origin || link.pathname === window.location.pathname) return;
       if (window.confirm(message)) return;
       event.preventDefault();
       event.stopPropagation();

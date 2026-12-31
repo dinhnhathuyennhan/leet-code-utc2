@@ -18,6 +18,7 @@ import {
   deleteAdminBankProblem,
 } from "@/lib/api/endpoints/admin-management";
 import { adminKeys } from "@/lib/hooks/use-admin";
+import { adminRoadmapKeys } from "@/lib/hooks/use-admin-roadmap";
 import type { AdminProblem, AdminProblemPayload } from "@/lib/types/admin";
 import { sameSignature } from "@/components/shared/problem-signature-editor";
 import { ProblemLanguageBadges, ProblemTagBadges } from "@/components/shared/problem-tags";
@@ -104,9 +105,12 @@ function problemPreviewKey(problem: AdminProblem): string {
 function LegacyProblemEditor({
   problem,
   onSave,
+  onUnchanged,
 }: {
   problem: AdminProblem;
   onSave: (data: Partial<AdminProblemPayload>) => Promise<void>;
+  /** Bấm lưu khi không có gì thay đổi. */
+  onUnchanged: () => void;
 }) {
   const { t } = useLocale();
   const [title, setTitle] = useState(problem.title);
@@ -137,6 +141,7 @@ function LegacyProblemEditor({
       }),
     };
     if (!Object.keys(data).length) {
+      onUnchanged();
       toast.info(t("admin.adminBankProblemDetail.noChanges"));
       return;
     }
@@ -259,6 +264,12 @@ export function AdminBankProblemDetail({ id }: { id: number }) {
   const detailKey = [...adminKeys.problems, "detail", id];
   // Dùng ngay bài server vừa trả về, để lần tải lại chậm hoặc lỗi không làm form hiện nội dung cũ.
   const showSaved = (saved: AdminProblem) => client.setQueryData(detailKey, saved);
+  // Lộ trình hiện tên, mức độ và số testcase của bài nên phải làm mới cùng.
+  const refresh = () =>
+    Promise.all([
+      client.invalidateQueries({ queryKey: adminKeys.problems }),
+      client.invalidateQueries({ queryKey: adminRoadmapKeys.all }),
+    ]);
   const query = useQuery({
     queryKey: detailKey,
     queryFn: () => getAdminBankProblem(id),
@@ -354,10 +365,11 @@ export function AdminBankProblemDetail({ id }: { id: number }) {
                 <LegacyProblemEditor
                   key={`legacy-editor-${key}`}
                   problem={baseline}
+                  onUnchanged={release}
                   onSave={async (data) => {
                     showSaved(await updateAdminBankProblem(id, data));
                     release();
-                    void client.invalidateQueries({ queryKey: adminKeys.problems });
+                    void refresh();
                     toast.success(t("admin.adminBankProblemDetail.contentSaved"));
                   }}
                 />
@@ -370,12 +382,13 @@ export function AdminBankProblemDetail({ id }: { id: number }) {
                     onSave={async (payload) => {
                       const changes = changedFields(baseline, payload);
                       if (!Object.keys(changes).length) {
+                        release();
                         toast.info(t("admin.adminBankProblemDetail.noChanges"));
                         return;
                       }
                       showSaved(await updateAdminBankProblem(id, changes));
                       release();
-                      void client.invalidateQueries({ queryKey: adminKeys.problems });
+                      void refresh();
                       toast.success(t("admin.adminBankProblemDetail.saved"));
                     }}
                   />
@@ -389,7 +402,7 @@ export function AdminBankProblemDetail({ id }: { id: number }) {
         <AdminProblemTestcases
           problem={problem}
           onChanged={async () => {
-            await client.invalidateQueries({ queryKey: adminKeys.problems });
+            await refresh();
           }}
         />
       )}

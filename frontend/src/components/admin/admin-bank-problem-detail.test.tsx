@@ -1,11 +1,13 @@
 /** Bài ngân hàng của Admin: bật/tắt luyện tập, chấm lại, và không làm mất nội dung đang sửa. */
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 
 import { AdminBankProblemDetail } from "./admin-bank-problem-detail";
 import type { AdminProblem } from "@/lib/types/admin";
+import { useAdminStages } from "@/lib/hooks/use-admin-roadmap";
+import { mockAdminStages } from "@/test/fixtures/practice";
 import { server } from "@/test/mocks/server";
 import { renderWithProviders } from "@/test/utils/render";
 
@@ -38,6 +40,12 @@ function mockProblem(initial: Partial<AdminProblem> = {}) {
       const body = (await request.json()) as Record<string, unknown>;
       state.patches.push(body);
       state.problem = { ...state.problem, ...body };
+      return HttpResponse.json(state.problem);
+    }),
+    http.post(`${URL_PROBLEM}/testcases`, async ({ request }) => {
+      const testcase = { id: 100, ...((await request.json()) as object) } as AdminProblem["testcases"][number];
+      const testcases = [...state.problem.testcases, testcase];
+      state.problem = { ...state.problem, testcases, total_number_testcase: testcases.length };
       return HttpResponse.json(state.problem);
     }),
     http.post("http://localhost:8000/problems/signature/preview", () => HttpResponse.json({ starter_codes: {}, supported_languages: ["python"] })),
@@ -105,6 +113,85 @@ describe("nội dung đang sửa", () => {
     expect(await screen.findByDisplayValue("Đề mới")).toBeInTheDocument();
     expect(title()).toHaveValue("Tổng mảng 2");
   });
+});
+
+describe("testcase đổi trong lúc đang sửa", () => {
+  async function addTestcase(user: ReturnType<typeof userEvent.setup>) {
+    await user.click(screen.getByRole("button", { name: "Thêm testcase" }));
+    await user.click(await screen.findByRole("button", { name: "Lưu testcase" }));
+    await screen.findByText("Testcase (10)");
+  }
+  const nine = { testcases: base.testcases.slice(0, 9), total_number_testcase: 9 };
+
+  it("sửa tên, thêm testcase thứ 10 rồi lưu: chỉ gửi tên", async () => {
+    const state = mockProblem(nine);
+    const user = renderPage();
+    await user.type(await screen.findByDisplayValue("Tổng mảng"), " 2");
+    await addTestcase(user);
+    await user.click(screen.getByRole("button", { name: "Lưu bài tập" }));
+    await waitFor(() => expect(state.patches).toEqual([{ title: "Tổng mảng 2" }]));
+  });
+
+  it("mới bấm vào form, thêm testcase, sửa tên rồi lưu: chỉ gửi tên", async () => {
+    const state = mockProblem(nine);
+    const user = renderPage();
+    await user.click(await screen.findByDisplayValue("Tổng mảng"));
+    await addTestcase(user);
+    await user.type(title(), " 2");
+    await user.click(screen.getByRole("button", { name: "Lưu bài tập" }));
+    await waitFor(() => expect(state.patches).toEqual([{ title: "Tổng mảng 2" }]));
+  });
+});
+
+describe("KeepDraft", () => {
+  // `fireEvent` không đưa focus vào nút, giống Safari: phải giữ được chỉ nhờ click hoặc change.
+  it.each([
+    ["tag", () => fireEvent.click(screen.getByRole("button", { name: "Mảng" })), () => expect(screen.getByRole("button", { name: "Mảng" })).toHaveAttribute("aria-pressed", "true")],
+    ["thêm tham số", () => fireEvent.click(screen.getByRole("button", { name: "Thêm tham số" })), () => expect(screen.getByDisplayValue("arg2")).toBeInTheDocument()],
+    ["kiểu trả về", () => fireEvent.change(screen.getByLabelText("Kiểu trả về"), { target: { value: "string" } }), () => expect(screen.getByLabelText("Kiểu trả về")).toHaveValue("string")],
+  ])("giữ thay đổi ở %s khi bài được tải lại", async (_, change, check) => {
+    const state = mockProblem();
+    renderPage();
+    await screen.findByRole("button", { name: "Mảng" });
+    change();
+    check();
+    fireEvent.click(screen.getByRole("button", { name: "Tắt luyện tập" }));
+    await screen.findByRole("button", { name: "Bật luyện tập" });
+    await waitFor(() => expect(state.gets).toBeGreaterThan(1));
+    check();
+  });
+
+  it.each([["đề có chữ ký", {}, "Lưu bài tập"], ["đề cũ", { signature: null, supported_languages: [] }, "Lưu nội dung đề"]])(
+    "lưu khi không có thay đổi thì form theo lại dữ liệu mới (%s)",
+    async (_, initial, save) => {
+      const state = mockProblem(initial);
+      const user = renderPage();
+      await user.click(await screen.findByDisplayValue("Tổng mảng"));
+      state.problem = { ...state.problem, constraints: "n > 5" };
+      await user.click(screen.getByRole("button", { name: "Tắt luyện tập" }));
+      await screen.findByText("n > 5");
+      expect(screen.getByDisplayValue("n > 0")).toBeInTheDocument();
+      await user.click(screen.getByRole("button", { name: save }));
+      expect(await screen.findByDisplayValue("n > 5")).toBeInTheDocument();
+      expect(state.patches).toEqual([{ practice_enabled: false }]);
+    },
+  );
+});
+
+it("lưu bài thì lộ trình cũng được làm mới", async () => {
+  const calls = vi.fn();
+  mockProblem();
+  server.use(http.get("http://localhost:8000/admin/roadmap/stages", () => { calls(); return HttpResponse.json(mockAdminStages); }));
+  function Page() {
+    useAdminStages();
+    return <AdminBankProblemDetail id={5} />;
+  }
+  renderWithProviders(<Page />);
+  const user = userEvent.setup();
+  await user.type(await screen.findByDisplayValue("Tổng mảng"), " 2");
+  expect(calls).toHaveBeenCalledOnce();
+  await user.click(screen.getByRole("button", { name: "Lưu bài tập" }));
+  await waitFor(() => expect(calls).toHaveBeenCalledTimes(2));
 });
 
 describe("khu luyện tập", () => {

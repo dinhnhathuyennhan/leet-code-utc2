@@ -100,10 +100,10 @@ describe("thông tin và bài đọc", () => {
     const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
     const { user } = renderEditor(1);
     const back = await screen.findByRole("link", { name: "Quay lại lộ trình" });
-    expect(await screen.findByRole("button", { name: "Công bố" })).toBeEnabled();
+    expect(await screen.findByRole("button", { name: "Công bố: Khởi động" })).toBeEnabled();
 
     await user.type(screen.getByLabelText(TITLE), " 2");
-    expect(screen.getByRole("button", { name: "Công bố" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Công bố: Khởi động" })).toBeDisabled();
     expect(fireEvent.click(back)).toBe(false);
     expect(confirm).toHaveBeenCalledOnce();
     expect(fireEvent(window, new Event("beforeunload", { cancelable: true }))).toBe(false);
@@ -193,5 +193,97 @@ describe("bài trong chặng", () => {
     await user.click(dialog.getByRole("button", { name: "Xong" }));
     await waitFor(() => expect(titlesIn("Vận dụng")).toEqual(["Bài 303"]));
     expect(screen.getByRole("button", { name: "Lưu danh sách bài" })).toBeEnabled();
+  });
+});
+
+describe("hai phần lưu riêng", () => {
+  const ITEMS = "Lưu danh sách bài";
+  const INFO = "Lưu thông tin";
+  const swapped = ["Bài 102", "Bài 101", "Bài 103"];
+
+  it("lưu thông tin không làm mất danh sách bài đang sửa", async () => {
+    const { user } = renderEditor(1);
+    await user.click(await screen.findByRole("button", { name: "Chuyển “Bài 101” xuống" }));
+    await user.type(screen.getByLabelText(TITLE), " 2");
+    await user.click(screen.getByRole("button", { name: INFO }));
+    await waitFor(() => expect(toast.success).toHaveBeenCalledWith("Đã lưu thông tin chặng"));
+    expect(titlesIn("Luyện tay")).toEqual(swapped);
+    expect(screen.getByRole("button", { name: ITEMS })).toBeEnabled();
+  });
+
+  it("lưu danh sách bài không làm mất thông tin đang sửa", async () => {
+    const { user } = renderEditor(1);
+    await user.type(await screen.findByLabelText(READING), " nháp");
+    await user.click(screen.getByRole("button", { name: "Chuyển “Bài 101” xuống" }));
+    await user.click(screen.getByRole("button", { name: ITEMS }));
+    await waitFor(() => expect(toast.success).toHaveBeenCalledWith("Đã lưu danh sách bài"));
+    expect(screen.getByLabelText(READING)).toHaveValue("## Bài đọc nháp");
+    expect(screen.getByRole("button", { name: INFO })).toBeEnabled();
+  });
+
+  it("tải lại ngầm giữ danh sách bài đang sửa, chỉ cập nhật tình trạng bài", async () => {
+    const { user, queryClient } = renderEditor(1);
+    await user.click(await screen.findByRole("button", { name: "Chuyển “Bài 101” xuống" }));
+    act(() => {
+      queryClient.setQueryData<AdminStage[]>(adminRoadmapKeys.stages(), [
+        { ...published, items: published.items.map((item) => (item.problem_id === 103 ? { ...item, practice_enabled: false } : item)) },
+        draft,
+      ]);
+    });
+    expect(await screen.findByText("Đang tắt luyện tập")).toBeInTheDocument();
+    expect(titlesIn("Luyện tay")).toEqual(swapped);
+  });
+});
+
+describe("rời trang", () => {
+  /** Link giả trong trang; trả về `true` nếu cú bấm không bị chặn. */
+  function clickLink(href: string, init: MouseEventInit = {}) {
+    const link = document.createElement("a");
+    link.href = href;
+    // Chỉ xem có bị chặn hay không, không để jsdom điều hướng thật.
+    let reached = false;
+    link.addEventListener("click", (event) => { reached = !event.defaultPrevented; event.preventDefault(); });
+    document.body.append(link);
+    fireEvent.click(link, init);
+    link.remove();
+    return reached;
+  }
+
+  it("tính cả danh sách bài; đồng ý thì đi, Ctrl+click và link ngoài không bị hỏi", async () => {
+    const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
+    const { user } = renderEditor(1);
+    const down = await screen.findByRole("button", { name: "Chuyển “Bài 101” xuống" });
+    expect(clickLink("/admin/courses")).toBe(true);
+    expect(confirm).not.toHaveBeenCalled();
+
+    await user.click(down);
+    expect(clickLink("/admin/courses")).toBe(false);
+    expect(confirm).toHaveBeenCalledOnce();
+
+    confirm.mockClear().mockReturnValue(true);
+    expect(clickLink("/admin/courses", { ctrlKey: true })).toBe(true);
+    expect(clickLink("https://example.com/docs")).toBe(true);
+    expect(confirm).not.toHaveBeenCalled();
+    expect(clickLink("/admin/courses")).toBe(true);
+    expect(confirm).toHaveBeenCalledOnce();
+  });
+});
+
+it("bộ chọn gửi mức độ và tag đang lọc", async () => {
+  let params = new URLSearchParams();
+  server.use(http.get(`${API}/problems`, ({ request }) => {
+    params = new URL(request.url).searchParams;
+    return HttpResponse.json({ items: [bankItem(303)], total: 1, page: 1, page_size: 20 });
+  }));
+  const { user } = renderEditor(2);
+  await user.click(await screen.findByRole("button", { name: "Thêm bài Vận dụng" }));
+  await screen.findByText("Bài 303");
+  await user.click(screen.getByRole("combobox", { name: "Lọc mức độ" }));
+  await user.click(await screen.findByRole("option", { name: "Khó" }));
+  await user.click(screen.getByRole("combobox", { name: "Lọc theo tag" }));
+  await user.click(await screen.findByRole("option", { name: "Mảng" }));
+  await waitFor(() => {
+    expect(params.get("level")).toBe("hard");
+    expect(params.getAll("tag")).toEqual(["array"]);
   });
 });

@@ -21,8 +21,9 @@ import {
 import { useLocale } from "@/lib/i18n";
 import { STAGE_SECTIONS, type AdminStage } from "@/lib/types/practice";
 import { cn } from "@/lib/utils";
-import { AdminConfirm, AdminDialog, AdminHeading, AdminLoading, AdminMetric, ADMIN_PRIMARY } from "../admin-ui";
+import { AdminDialog, AdminHeading, AdminLoading, AdminMetric, ADMIN_PRIMARY } from "../admin-ui";
 import { MoveButtons, moveButtonId, moveItem, type MoveDirection } from "./move-buttons";
+import { StageConfirm } from "./stage-confirm";
 import { PublishIssueList, PublishReady, StagePublishButton, StageStatusBadge } from "./stage-publish";
 
 function RoadmapHealthPanel() {
@@ -56,12 +57,14 @@ function CreateStageForm({ onBusyChange }: { onBusyChange: (busy: boolean) => vo
   const { t } = useLocale();
   const router = useRouter();
   const create = useCreateStage();
+  // Tạo xong vẫn khoá form cho tới khi sang trang mới, để bấm lần nữa không tạo trùng chặng.
+  const locked = create.isPending || create.isSuccess;
   const [titleVi, setTitleVi] = useState("");
   const [titleEn, setTitleEn] = useState("");
 
   async function submit(event: React.FormEvent) {
     event.preventDefault();
-    if (create.isPending) return;
+    if (locked) return;
     const data = { title_vi: titleVi.trim(), title_en: titleEn.trim() };
     if (!data.title_vi || !data.title_en) {
       toast.error(t("adminRoadmap.titleRequired"));
@@ -74,13 +77,12 @@ function CreateStageForm({ onBusyChange }: { onBusyChange: (busy: boolean) => vo
       router.push(`/admin/roadmap/${stage.stage_id}`);
     } catch (error) {
       toast.error(getErrorMessage(error));
-    } finally {
       onBusyChange(false);
     }
   }
   return (
     <form onSubmit={(event) => void submit(event)} className="space-y-4">
-      <fieldset disabled={create.isPending} className="space-y-4">
+      <fieldset disabled={locked} className="space-y-4">
         <label className="block space-y-2 text-sm font-medium">
           {t("adminRoadmap.field.title_vi")}
           <Input value={titleVi} onChange={(event) => setTitleVi(event.target.value)} required maxLength={255} />
@@ -91,8 +93,8 @@ function CreateStageForm({ onBusyChange }: { onBusyChange: (busy: boolean) => vo
         </label>
       </fieldset>
       <div className="flex justify-end">
-        <Button type="submit" disabled={create.isPending} className={ADMIN_PRIMARY}>
-          {create.isPending ? t("action.processing") : t("adminRoadmap.create")}
+        <Button type="submit" disabled={locked} className={ADMIN_PRIMARY}>
+          {locked ? t("action.processing") : t("adminRoadmap.create")}
         </Button>
       </div>
     </form>
@@ -133,14 +135,15 @@ function StageCard({ stage, first, last, reordering, onMove }: {
         stage.status === "draft" && <PublishReady />
       )}
       <div className="flex flex-wrap gap-2">
-        <Link href={`/admin/roadmap/${stage.stage_id}`} className={cn(buttonVariants({ variant: "outline", size: "sm" }))}>
+        <Link href={`/admin/roadmap/${stage.stage_id}`} aria-label={`${t("adminRoadmap.edit")}: ${title}`} className={cn(buttonVariants({ variant: "outline", size: "sm" }))}>
           {t("adminRoadmap.edit")}
         </Link>
         <StagePublishButton stage={stage} issuesId={stage.publish_issues.length ? issuesId : undefined} />
         {/* Backend chỉ cho xoá chặng nháp; chặng công bố phải gỡ trước. */}
         {stage.status === "draft" && (
-          <AdminConfirm
+          <StageConfirm
             label={t("adminRoadmap.delete")}
+            stageTitle={title}
             title={t("adminRoadmap.deleteTitle", { title })}
             description={t("adminRoadmap.deleteDesc")}
             onConfirm={async () => {

@@ -5,6 +5,7 @@ Service được thay bằng hàm giả luôn raise ``ServiceReached`` (418). Va
 đúng hàm service; vai trò còn lại phải bị chặn trước đó.
 """
 
+import re
 from dataclasses import dataclass
 from datetime import datetime
 from types import ModuleType, SimpleNamespace
@@ -117,15 +118,14 @@ def test_only_allowed_role_reaches_service(client, session, reached, endpoint, r
 
 
 def test_matrix_covers_every_practice_route():
-    paths = app.openapi()["paths"]
     declared = {
-        (method.upper(), path)
-        for path, operations in paths.items()
+        (method.upper(), re.sub(r"\{\w+\}", "1", path))  # ma trận dùng id 1 cho mọi tham số
+        for path, operations in app.openapi()["paths"].items()
         if path.startswith(("/practice", "/admin/roadmap", "/admin/practice"))
         for method in operations
     }
 
-    assert len(declared) == len(ENDPOINTS)
+    assert {(endpoint.method, endpoint.path) for endpoint in ENDPOINTS} == declared
 
 
 # ---------- Mã trạng thái và tham số truyền xuống service ----------

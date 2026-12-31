@@ -570,7 +570,10 @@ def _require_submittable(problem: Problem, data: CodeRequest) -> None:
 
 
 def queued_since():
-    """Biểu thức SQL: lúc bài vào hàng đợi (bài cũ chưa có ``queued_at`` thì lấy giờ nộp)."""
+    """Biểu thức SQL: lúc bài vào hàng đợi (bài cũ chưa có ``queued_at`` thì lấy giờ nộp).
+
+    Dùng cho khu luyện tập. ``submit`` trên lớp xét "đang chấm" theo ``submitted_datetime``.
+    """
     return func.coalesce(Submission.queued_at, Submission.submitted_datetime)
 
 
@@ -633,7 +636,8 @@ def submit(
             Submission.problem_id == problem_id,
             Submission.student_id == current_user.user_id,
             Submission.status.in_(ACTIVE_STATUSES),
-            queued_since() >= now_utc() - PENDING_TTL,
+            # Theo giờ nộp, không theo queued_at: giảng viên chấm lại bài cũ không được chặn nộp mới
+            Submission.submitted_datetime >= now_utc() - PENDING_TTL,
         )
     ).one()
     if active:

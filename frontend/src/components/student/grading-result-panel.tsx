@@ -34,6 +34,10 @@ export function GradingResultPanel({
   const errorOutput = submission.compile_output?.trim();
   const { t } = useLocale();
   const results = submission.testcase_results ?? [];
+  const problemName =
+    submission.problem_code ??
+    (submission.problem_id === undefined ? null : `${t("history.problemFallback")} ${submission.problem_id}`);
+  const problemLabel = [problemName, submission.problem_title].filter(Boolean).join(" · ");
 
   return (
     <div className={cn("space-y-4", className)}>
@@ -54,10 +58,8 @@ export function GradingResultPanel({
               {t("result.heading")}
             </p>
             <SubmissionStatusBadge status={submission.status} />
-            <p className="text-sm text-muted-foreground">
-              {submission.problem_code ?? `${t("history.problemFallback")} ${submission.problem_id ?? ""}`}
-              {submission.problem_title ? ` · ${submission.problem_title}` : ""}
-            </p>
+            {/* Bản rút gọn khi poll không có thông tin bài: ẩn dòng này thay vì hiện nhãn trống. */}
+            {problemLabel && <p className="text-sm text-muted-foreground">{problemLabel}</p>}
           </div>
 
           {score !== null && (

@@ -204,10 +204,10 @@ export function ProblemImportDialog({
               <code>problems</code>{t("problemImportDialog.struct2")} <code>signature</code>{" "}
               {t("problemImportDialog.struct3")}
               {" "}{t("problemImportDialog.struct4")}{" "}
-              <code>tags</code> {t("problemImportDialog.struct5")}
+              <code>tags</code> {t("problemImportDialog.struct5")}{" "}
               JSON: <code>input</code> {t("problemImportDialog.struct6")}
               {" "}{t("problemImportDialog.struct7")} <strong>10–50 testcase</strong>{t("problemImportDialog.struct8")}{" "}
-              <strong>3 sample</strong> {t("problemImportDialog.and")} <strong>5 hidden</strong>. Testcase
+              <strong>3 sample</strong> {t("problemImportDialog.and")} <strong>5 hidden</strong>. Testcase{" "}
               {t("problemImportDialog.struct9")}
             </p>
             <Button
@@ -247,7 +247,7 @@ export function ProblemImportDialog({
                 {preview.valid ? t("problemImportDialog.validCheck") : t("problemImportDialog.needsFix")}
               </p>
               <p>
-                {preview.ready_problem_count}/{preview.problem_count} problem
+                {preview.ready_problem_count}/{preview.problem_count} problem{" "}
                 {t("problemImportDialog.validSep")} {preview.testcase_count} testcase ·{" "}
                 {preview.sample_testcase_count} {t("teacher.testcaseManager.samplesSep")}{" "}
                 {preview.hidden_testcase_count} hidden

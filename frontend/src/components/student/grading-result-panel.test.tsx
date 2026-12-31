@@ -120,6 +120,20 @@ describe("GradingResultPanel", () => {
     expect(screen.queryByText("/10")).toBeNull();
   });
 
+  it.each(["pending", "processing", "internal_error"] as const)("hides the score and test count while there is no real result (%s)", (status) => {
+    renderPanel({ status, passed_count: 0, total_testcases: 13 });
+
+    expect(screen.queryByText("/10")).toBeNull();
+    expect(screen.queryByText(/0\/13/)).toBeNull();
+  });
+
+  it("still shows a real zero score", () => {
+    renderPanel({ status: "wrong_answer", passed_count: 0, total_testcases: 13 });
+
+    expect(screen.getByText("0.0")).toBeInTheDocument();
+    expect(screen.getByText(/Đạt 0\/13 test/)).toBeInTheDocument();
+  });
+
   it("shows the submission time and language", () => {
     renderPanel();
 

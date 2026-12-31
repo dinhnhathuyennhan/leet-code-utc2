@@ -52,8 +52,11 @@ export function AdminDialog({ title, description, open, onClose, busy, children 
   </Dialog>;
 }
 
-export function AdminConfirm({ label, title, description, onConfirm, disabled }: {
-  label: string; title: string; description: string; onConfirm: () => Promise<unknown>; disabled?: boolean;
+export function AdminConfirm({ label, ariaLabel, title, description, onConfirm, disabled }: {
+  label: string;
+  /** Nhãn đầy đủ của nút mở cho trình đọc màn hình, khi trang có nhiều nút trùng `label`. */
+  ariaLabel?: string;
+  title: string; description: string; onConfirm: () => Promise<unknown>; disabled?: boolean;
 }) {
   const { t } = useLocale();
   const [open, setOpen] = useState(false);
@@ -63,7 +66,7 @@ export function AdminConfirm({ label, title, description, onConfirm, disabled }:
     setBusy(true);
     try { await onConfirm(); setOpen(false); } catch (error) { toast.error(getErrorMessage(error)); } finally { setBusy(false); }
   }
-  return <><Button type="button" variant="outline" size="sm" onClick={() => setOpen(true)} disabled={disabled}>{label}</Button>
+  return <><Button type="button" variant="outline" size="sm" aria-label={ariaLabel} onClick={() => setOpen(true)} disabled={disabled}>{label}</Button>
     <AdminDialog title={title} description={description} open={open} onClose={() => setOpen(false)} busy={busy}>
       <div className="flex justify-end gap-2 pt-3"><Button variant="outline" disabled={busy} onClick={() => setOpen(false)}>{t("action.cancel")}</Button>
         <Button variant="destructive" disabled={busy} onClick={() => void confirm()}>{busy && <Loader2 className="size-4 animate-spin" />}{t("teacher.testcaseManager.confirm")}</Button></div>

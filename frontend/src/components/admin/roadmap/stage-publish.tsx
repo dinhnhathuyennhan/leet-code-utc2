@@ -10,8 +10,7 @@ import { usePublishStage, useUnpublishStage } from "@/lib/hooks/use-admin-roadma
 import { useLocale } from "@/lib/i18n";
 import type { AdminStage, AdminStageItem, PublishIssue } from "@/lib/types/practice";
 import { cn } from "@/lib/utils";
-import { ADMIN_PRIMARY } from "../admin-ui";
-import { StageConfirm } from "./stage-confirm";
+import { AdminConfirm, ADMIN_PRIMARY } from "../admin-ui";
 
 export function StageStatusBadge({ status }: { status: AdminStage["status"] }) {
   const { t } = useLocale();
@@ -75,9 +74,9 @@ export function StagePublishButton({ stage, dirty = false, issuesId }: { stage: 
 
   if (stage.status === "published") {
     return (
-      <StageConfirm
+      <AdminConfirm
         label={t("adminRoadmap.unpublish")}
-        stageTitle={title}
+        ariaLabel={`${t("adminRoadmap.unpublish")}: ${title}`}
         title={t("adminRoadmap.unpublishTitle", { title })}
         description={t("adminRoadmap.unpublishDesc")}
         onConfirm={async () => {

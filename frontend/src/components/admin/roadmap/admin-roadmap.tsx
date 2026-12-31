@@ -21,9 +21,8 @@ import {
 import { useLocale } from "@/lib/i18n";
 import { STAGE_SECTIONS, type AdminStage } from "@/lib/types/practice";
 import { cn } from "@/lib/utils";
-import { AdminDialog, AdminHeading, AdminLoading, AdminMetric, ADMIN_PRIMARY } from "../admin-ui";
+import { AdminConfirm, AdminDialog, AdminHeading, AdminLoading, AdminMetric, ADMIN_PRIMARY } from "../admin-ui";
 import { MoveButtons, moveButtonId, moveItem, type MoveDirection } from "./move-buttons";
-import { StageConfirm } from "./stage-confirm";
 import { PublishIssueList, PublishReady, StagePublishButton, StageStatusBadge } from "./stage-publish";
 
 function RoadmapHealthPanel() {
@@ -141,9 +140,9 @@ function StageCard({ stage, first, last, reordering, onMove }: {
         <StagePublishButton stage={stage} issuesId={stage.publish_issues.length ? issuesId : undefined} />
         {/* Backend chỉ cho xoá chặng nháp; chặng công bố phải gỡ trước. */}
         {stage.status === "draft" && (
-          <StageConfirm
+          <AdminConfirm
             label={t("adminRoadmap.delete")}
-            stageTitle={title}
+            ariaLabel={`${t("adminRoadmap.delete")}: ${title}`}
             title={t("adminRoadmap.deleteTitle", { title })}
             description={t("adminRoadmap.deleteDesc")}
             onConfirm={async () => {

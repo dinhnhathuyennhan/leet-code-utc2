@@ -83,11 +83,18 @@ const DETAIL_CARRYING_CODES = new Set([
 ]);
 
 /**
+ * Lỗi 503 người dùng cần biết để tự thử lại. Chỉ hiện bản dịch có sẵn, không lấy message của server;
+ * mọi lỗi 5xx khác vẫn dùng câu chung.
+ */
+const JUDGE_CODES = new Set(["JUDGE_BUSY", "JUDGE_UNAVAILABLE"]);
+
+/**
  * Backend luôn trả message tiếng Việt. Khi giao diện đang ở tiếng Anh và có `error_code`
  * đã khai báo (`apiError.<CODE>`), hiển thị bản dịch tiếng Anh; ngược lại giữ message gốc.
  * Với mã lỗi dùng chung (`DETAIL_CARRYING_CODES`) thì giữ kèm message gốc sau bản dịch.
  */
 export function localizeErrorDetail(code: string | null, detail: string, status: number): string {
+  if (status === 503 && code && JUDGE_CODES.has(code)) return translate(`apiError.${code}` as TranslationKey);
   if (status >= 500 || !code || getLocaleSnapshot() !== "en") return detail;
   const key = `apiError.${code}`;
   if (!(key in DICTIONARY)) return detail;

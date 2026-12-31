@@ -318,7 +318,7 @@ export interface ProblemDetailData {
   supported_languages: string[];
   /** Đang bật cho khu luyện tập; `null` với Sinh viên. */
   practice_enabled: boolean | null;
-  /** Đang nằm trong một chặng của lộ trình; `null` với Sinh viên. */
+  /** `true` khi bài thuộc chặng ĐÃ công bố, tính cả bản sao trên lớp còn liên kết với bài đó; `null` với Sinh viên. */
   in_roadmap: boolean | null;
   testcases: Array<{ id: number; input: unknown; expected_output: unknown; is_sample: boolean }>;
   submitted_count?: number;

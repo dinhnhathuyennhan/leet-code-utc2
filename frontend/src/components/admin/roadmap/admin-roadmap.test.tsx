@@ -153,6 +153,69 @@ describe("AdminRoadmap", () => {
     await waitFor(() => expect(screen.getByRole("button", { name: "Chuyển “Bảng băm” lên" })).toHaveFocus());
   });
 
+  describe("đổi chỗ hai chặng đang công bố", () => {
+    const second: AdminStage = { ...mockAdminStages[0], stage_id: 5, position: 2, title_vi: "Sắp xếp", title_en: "Sorting" };
+
+    async function openDialog() {
+      const orders: number[][] = [];
+      const all = [mockAdminStages[0], second, { ...mockAdminStages[1], position: 3 }];
+      server.use(
+        http.get(STAGES, () => HttpResponse.json(all)),
+        http.patch(`${STAGES}/reorder`, async ({ request }) => {
+          const { order } = (await request.json()) as { order: number[] };
+          orders.push(order);
+          return HttpResponse.json(order.map((id, index) => ({ ...all.find((stage) => stage.stage_id === id), position: index + 1 })));
+        }),
+      );
+      const user = renderPage();
+      await user.click(await screen.findByRole("button", { name: "Chuyển “Sắp xếp” lên" }));
+      return { user, orders, dialog: await screen.findByRole("dialog") };
+    }
+    const up = () => screen.getByRole("button", { name: "Chuyển “Sắp xếp” lên" });
+
+    it("hỏi trước; huỷ thì không gửi và focus về nút vừa bấm", async () => {
+      const { user, orders, dialog } = await openDialog();
+      expect(dialog).toHaveTextContent("Đổi chỗ “Sắp xếp” và “Khởi động”?");
+      expect(dialog).toHaveTextContent("đảo lại cũng không khoá chặng đó");
+      await user.click(within(dialog).getByRole("button", { name: "Huỷ" }));
+      await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+      await waitFor(() => expect(up()).toHaveFocus());
+      expect(orders).toEqual([]);
+    });
+
+    it("xác nhận thì gửi đủ danh sách và giữ focus sau khi đổi", async () => {
+      const { user, orders, dialog } = await openDialog();
+      await user.click(within(dialog).getByRole("button", { name: "Đổi thứ tự" }));
+      await waitFor(() => expect(orders).toEqual([[5, 1, 2]]));
+      expect(await screen.findByText("Đã chuyển “Sắp xếp” tới vị trí 1")).toBeInTheDocument();
+      await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+      await waitFor(() => expect(up()).toHaveFocus());
+    });
+
+    it("đổi chỗ với chặng nháp thì gửi ngay, không hỏi", async () => {
+      const { user, orders, dialog } = await openDialog();
+      await user.click(within(dialog).getByRole("button", { name: "Huỷ" }));
+      await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+      await user.click(screen.getByRole("button", { name: "Chuyển “Sắp xếp” xuống" }));
+      await waitFor(() => expect(orders).toEqual([[1, 2, 5]]));
+      expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    });
+  });
+
+  it("chỉ chặng công bố đầu tiên mới báo là mở chặng kế cho mọi sinh viên khi gỡ", async () => {
+    server.use(http.get(STAGES, () => HttpResponse.json([
+      { ...mockAdminStages[1], position: 1 }, { ...mockAdminStages[0], position: 2 }, { ...ready, status: "published" },
+    ])));
+    const user = renderPage();
+    for (const [title, first] of [["Khởi động", true], ["Bảng băm", false]] as const) {
+      await user.click((await card(title)).getByRole("button", { name: `Gỡ công bố: ${title}` }));
+      const dialog = await screen.findByRole("dialog");
+      expect(dialog.textContent?.includes("mọi sinh viên vào khu luyện tập đều được mở chặng kế tiếp")).toBe(first);
+      await user.click(within(dialog).getByRole("button", { name: "Huỷ" }));
+      await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    }
+  });
+
   it("đổi thứ tự lỗi thì báo và tải lại danh sách", async () => {
     let calls = 0;
     server.use(

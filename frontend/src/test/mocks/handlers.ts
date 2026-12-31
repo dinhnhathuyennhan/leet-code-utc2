@@ -129,7 +129,7 @@ export const handlers = [
     const stage = mockRoadmap.stages.find((item) => item.stage_id === Number(params.stageId));
     if (!stage) return notFound();
     if (stage.status === "locked") {
-      return HttpResponse.json({ error_code: "FORBIDDEN", message: "Chặng này chưa mở" }, { status: 403 });
+      return HttpResponse.json({ error_code: "STAGE_LOCKED", message: "Chặng này chưa mở" }, { status: 403 });
     }
     return HttpResponse.json({ ...mockStageDetail, ...stage });
   }),

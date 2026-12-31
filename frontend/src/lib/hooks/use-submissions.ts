@@ -12,6 +12,7 @@ import {
 import type { RunCodeResponse } from "@/lib/api/endpoints/submissions";
 import { ApiError } from "@/lib/api/error";
 import { getCourseById, getProblemDetail } from "@/lib/api/endpoints/courses";
+import { isGradingStatus } from "@/lib/helpers/submission-status";
 import { translate } from "@/lib/i18n";
 import type {
   SubmitCodePayload,
@@ -77,7 +78,7 @@ export function useSubmissionResult(id: string | number | undefined) {
       if (!data) {
         return isTransientError(error) && errorUpdateCount < MAX_RESULT_ERRORS ? RESULT_POLL_MS : false;
       }
-      return data.status === "pending" || data.status === "processing" ? RESULT_POLL_MS : false;
+      return isGradingStatus(data.status) ? RESULT_POLL_MS : false;
     },
   });
 }

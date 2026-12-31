@@ -160,6 +160,8 @@ function StageList({ stages, onReorderFailed }: { stages: AdminStage[]; onReorde
   const { t, locale } = useLocale();
   const reorder = useReorderStages();
   const [announcement, setAnnouncement] = useState("");
+  /** Lượt đổi chỗ đang chờ xác nhận. */
+  const [swap, setSwap] = useState<{ stage: AdminStage; other: AdminStage; direction: MoveDirection; next: AdminStage[] } | null>(null);
   const pendingFocus = useRef<{ buttonId: string; order: string } | null>(null);
 
   // Dòng đổi chỗ trong DOM thì nút vừa bấm bị mất focus: trả lại khi thứ tự mới đã hiện ra,
@@ -174,7 +176,14 @@ function StageList({ stages, onReorderFailed }: { stages: AdminStage[]; onReorde
   function move(index: number, direction: MoveDirection) {
     if (reorder.isPending) return;
     const stage = stages[index];
+    const other = stages[index + (direction === "up" ? -1 : 1)];
     const next = moveItem(stages, index, direction);
+    // Chỉ khi cả hai đang công bố thì thứ tự sinh viên thấy mới đổi, và có thể mở chặng không khoá lại được.
+    if (stage.status === "published" && other.status === "published") setSwap({ stage, other, direction, next });
+    else submit(stage, direction, next);
+  }
+
+  function submit(stage: AdminStage, direction: MoveDirection, next: AdminStage[]) {
     const order = next.map((item) => item.stage_id);
     pendingFocus.current = { buttonId: moveButtonId(`stage-${stage.stage_id}`, direction), order: order.join() };
     setAnnouncement("");
@@ -206,6 +215,28 @@ function StageList({ stages, onReorderFailed }: { stages: AdminStage[]; onReorde
           />
         ))}
       </ol>
+      <AdminDialog
+        title={swap ? t("adminRoadmap.reorderTitle", { title: localizedField(swap.stage, "title", locale), other: localizedField(swap.other, "title", locale) }) : ""}
+        description={t("adminRoadmap.reorderDesc")}
+        open={swap !== null}
+        onClose={() => setSwap(null)}
+      >
+        <div className="flex justify-end gap-2 pt-3">
+          <Button type="button" variant="outline" onClick={() => setSwap(null)}>{t("action.cancel")}</Button>
+          <Button
+            type="button"
+            className={ADMIN_PRIMARY}
+            onClick={() => {
+              if (!swap) return;
+              // Đóng hộp trước để focus về lại nút lên/xuống, rồi đi tiếp như lượt đổi chỗ thường.
+              setSwap(null);
+              submit(swap.stage, swap.direction, swap.next);
+            }}
+          >
+            {t("adminRoadmap.reorderConfirm")}
+          </Button>
+        </div>
+      </AdminDialog>
     </section>
   );
 }

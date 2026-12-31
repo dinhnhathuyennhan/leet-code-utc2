@@ -113,6 +113,9 @@ function Workspace({
       {
         onSuccess: (data) => {
           setSubmittedId(data.submission_id);
+          // Kết quả chạy thử nằm trên kết quả nộp: xoá đi, kể cả lượt chạy thử chưa xong.
+          setCheckResult(null);
+          runMutation.reset();
           toast.success(t("student.assignment.toastSubmitted"));
         },
         onError: (error) => {

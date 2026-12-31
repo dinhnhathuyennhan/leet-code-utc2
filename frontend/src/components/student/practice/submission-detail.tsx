@@ -5,7 +5,7 @@ import { FileQuestion, TriangleAlert } from "lucide-react";
 import { AiReviewSection } from "@/components/student/ai-review-panel";
 import { GradingResultPanel } from "@/components/student/grading-result-panel";
 import { BackLink, OutlineLink } from "@/components/student/practice/practice-ui";
-import { RegradeNotice, StagePassedAnnouncer, StagePassedBanner } from "@/components/student/practice/result-actions";
+import { RegradeNotice, SlowGradingNotice, StagePassedAnnouncer, StagePassedBanner } from "@/components/student/practice/result-actions";
 import { useStagePass } from "@/components/student/practice/use-stage-pass";
 import { EmptyState, ErrorState } from "@/components/shared/page-state";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -66,6 +66,7 @@ export function PracticeSubmissionView({ submissionId, backHref }: { submissionI
 
       <GradingResultPanel submission={submission} />
 
+      {isGradingStatus(submission.status) && <SlowGradingNotice />}
       {submission.status === "internal_error" && (
         <RegradeNotice pending={regrade.isPending} onRegrade={() => track(() => regrade.mutateAsync(submission.id))} />
       )}

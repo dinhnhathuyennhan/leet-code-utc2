@@ -433,8 +433,17 @@ def run(
     data: CodeRequest,
     current_user: User,
 ) -> RunResponse:
-    user_id = current_user.user_id
     problem = _get_student_problem(session, course_id, lesson_id, problem_id, current_user)
+    return run_samples(session, problem, data, current_user)
+
+
+def run_samples(session: Session, problem: Problem, data: CodeRequest, current_user: User) -> RunResponse:
+    """Chạy code với testcase mẫu của ``problem`` (đã kiểm tra quyền ở hàm gọi).
+
+    Dùng chung cho "Chạy thử" của buổi học và của bài kiểm tra.
+    """
+    user_id = current_user.user_id
+    problem_id = problem.problem_id
     samples = list(
         session.exec(
             select(Testcase)

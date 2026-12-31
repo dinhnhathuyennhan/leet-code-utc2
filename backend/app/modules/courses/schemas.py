@@ -22,11 +22,23 @@ class CourseGradeRowResponse(BaseModel):
     student_code: str | None = None     # MSSV (User.student_code)
     full_name: str
     class_id: str | None
-    # Điểm tổng = TB điểm các buổi có bài tập (grade_service.overall_score)
+    # Điểm tổng (grade_service.overall_score): TB các buổi có bài, gộp điểm kiểm tra theo
+    # Course.exam_weight_percent khi trọng số > 0
     overall_score: float | None
     session_scores: dict[str, list[GradeScoreResponse]]
     # lesson_id -> điểm buổi (TB các bài, chưa nộp = 0); None nếu buổi chưa có bài
     session_totals: dict[str, float | None] = Field(default_factory=dict)
+    # exam_id -> điểm bài kiểm tra (lượt cao nhất); None nếu chưa có lượt nào đã nộp
+    exam_scores: dict[str, float | None] = Field(default_factory=dict)
+    # TB các bài kiểm tra (chưa làm = 0); None nếu khoá chưa có bài kiểm tra nào có bài
+    exam_total: float | None = None
+
+
+class CourseExamColumnResponse(BaseModel):
+    """Cột bài kiểm tra trong bảng điểm."""
+
+    id: int
+    title: str
 
 
 # ----- hằng số giới hạn độ dài (khớp với column max_length trong models.py) -----
@@ -127,7 +139,11 @@ class CourseResponse(BaseModel):
     # Tên hiển thị của người tạo lớp; `created_by` là UUID nên không dùng để hiển thị.
     teacher_name: str | None = None
     total_number_student: int
+    # Trọng số (%) điểm kiểm tra trong điểm tổng
+    exam_weight_percent: int = 0
     sessions: list[CourseLessonResponse] = Field(default_factory=list)
+    # Các bài kiểm tra có bài, theo thứ tự cột trong bảng điểm
+    exams: list[CourseExamColumnResponse] = Field(default_factory=list)
     grades: list[CourseGradeRowResponse] = Field(default_factory=list)
 
 
@@ -174,6 +190,7 @@ class UpdateCourseRequest(BaseModel):
     start_date: datetime | None = None
     end_date: datetime | None = None
     avt_link: str | None = Field(default=None, max_length=AVT_LINK_MAX_LEN)
+    exam_weight_percent: int | None = Field(default=None, ge=0, le=100)
 
     @field_validator("course_name", "term")
     @classmethod

@@ -58,6 +58,8 @@ class Course(SQLModel, table=True):
     start_date: datetime = Field(sa_type=UTCDateTime)
     end_date: datetime = Field(sa_type=UTCDateTime)
     total_number_student: int = Field(default=0)
+    # Trọng số (%) của điểm bài kiểm tra trong điểm tổng; 0 = điểm tổng chỉ tính các buổi học.
+    exam_weight_percent: int = Field(default=0, sa_column_kwargs={"server_default": "0"})
 
     creator: User | None = Relationship(back_populates="created_courses")
     enrollments: list["Enrollment"] = Relationship(back_populates="course")
@@ -103,6 +105,8 @@ class Problem(SQLModel, table=True):
     lesson_id: int | None = Field(
         default=None, foreign_key="lesson.lesson_id", index=True
     )
+    # Bài thuộc một bài kiểm tra (bản sao riêng). Bài ngân hàng: lesson_id và exam_id đều NULL.
+    exam_id: int | None = Field(default=None, foreign_key="exam.exam_id", index=True)
     title: str = Field(max_length=255)
     # Luôn bằng signature.function_name (service ghi), giữ để chống trùng đề và cho response.
     function_name: str | None = Field(default=None, max_length=100)
@@ -190,9 +194,70 @@ class Submission(SQLModel, table=True):
     testcase_results: list[dict] | None = Field(default=None, sa_type=JSON)
     # Lease của worker đang chấm bài (status processing); NULL khi không ai giữ quyền chấm.
     grading_claimed_at: datetime | None = Field(default=None, sa_type=UTCDateTime)
+    # Lượt thi tạo ra bài nộp này; NULL với bài nộp của buổi học.
+    exam_attempt_id: int | None = Field(
+        default=None, foreign_key="exam_attempt.attempt_id", index=True
+    )
 
     problem: Problem | None = Relationship(back_populates="submissions")
     student: User | None = Relationship(back_populates="submissions")
+
+
+# ==================== EXAM ====================
+class Exam(SQLModel, table=True):
+    """Bài kiểm tra của một khoá học: gồm nhiều bài (Problem.exam_id), làm có giờ."""
+
+    exam_id: int | None = Field(default=None, primary_key=True)
+    course_id: str = Field(foreign_key="course.course_id", max_length=50, index=True)
+    title: str = Field(max_length=255)
+    description: str | None = None
+    # Thời lượng mỗi lượt, tính từ lúc sinh viên bấm bắt đầu
+    duration_minutes: int
+    # Khung giờ được bắt đầu lượt; lượt không kéo dài quá close_at
+    open_at: datetime = Field(sa_type=UTCDateTime)
+    close_at: datetime = Field(sa_type=UTCDateTime)
+    max_attempts: int = Field(default=1)
+    created_at: datetime = Field(sa_type=UTCDateTime)
+
+
+class ExamAttempt(SQLModel, table=True):
+    """Một lượt làm bài kiểm tra của sinh viên."""
+
+    __tablename__ = "exam_attempt"
+    __table_args__ = (
+        UniqueConstraint("exam_id", "student_id", "attempt_no", name="uq_exam_attempt_no"),
+    )
+    attempt_id: int | None = Field(default=None, primary_key=True)
+    exam_id: int = Field(foreign_key="exam.exam_id", index=True)
+    student_id: uuid.UUID = Field(foreign_key="user.user_id", index=True)
+    attempt_no: int
+    started_at: datetime = Field(sa_type=UTCDateTime)
+    # min(started_at + duration, close_at)
+    deadline_at: datetime = Field(sa_type=UTCDateTime)
+    submitted_at: datetime | None = Field(default=None, sa_type=UTCDateTime)
+    status: str = Field(default="in_progress", max_length=20)  # in_progress / submitted
+    # manual / timeout / fullscreen_exit / tab_hidden / page_leave / server_expired
+    end_reason: str | None = Field(default=None, max_length=30)
+
+
+class ExamDraft(SQLModel, table=True):
+    """Bản nháp code của sinh viên trong một lượt, tự lưu định kỳ; nộp lúc chốt lượt."""
+
+    __tablename__ = "exam_draft"
+    attempt_id: int = Field(foreign_key="exam_attempt.attempt_id", primary_key=True)
+    problem_id: int = Field(foreign_key="problem.problem_id", primary_key=True)
+    language: str = Field(max_length=30)
+    code: str
+    updated_at: datetime = Field(sa_type=UTCDateTime)
+
+
+class ExamAllowance(SQLModel, table=True):
+    """Số lượt giáo viên cấp thêm cho một sinh viên (ngoài max_attempts)."""
+
+    __tablename__ = "exam_allowance"
+    exam_id: int = Field(foreign_key="exam.exam_id", primary_key=True)
+    student_id: uuid.UUID = Field(foreign_key="user.user_id", primary_key=True)
+    extra_attempts: int = Field(default=0)
 
 
 # ==================== LOGIN ATTEMPT ====================

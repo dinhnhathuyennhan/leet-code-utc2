@@ -3,7 +3,7 @@
 from datetime import datetime
 
 import pytest
-from sqlalchemy import event, insert
+from sqlalchemy import event, insert, update
 from sqlalchemy.dialects import postgresql
 from sqlmodel import Session, select
 
@@ -13,7 +13,7 @@ from app.core.utils.datetime_utils import VN_TZ, as_utc, now_utc
 from app.models import Lesson, Problem, ProblemSolve, RoadmapItem, StudentStage, Submission
 from app.models import Testcase as CaseRow
 from app.modules.lessons import service as lesson_service
-from app.modules.lessons.schemas import LessonDuplicateRequest
+from app.modules.lessons.schemas import LessonDuplicateRequest, LessonUpdateRequest
 from app.modules.practice import progress
 from app.modules.problems import service as problem_service
 from app.modules.problems.schemas import (
@@ -699,6 +699,29 @@ class TestBankSignatureChange:
         assert moved.problem_id == linked.problem_id
         assert (as_utc(moved.first_solved_at), moved.counts_for_streak) == (solved_at, counts)
 
+    def test_two_solved_copies_keep_their_own_time(
+        self, session, course, linked, bank, student, solved
+    ):
+        second = _problem(
+            session, make_lesson(session, course, lesson_name="L2", lesson_number=2),
+            source_problem_id=bank.problem_id,
+        )
+        later = datetime(2026, 1, 20, tzinfo=VN_TZ)
+        for at in (later, datetime(2026, 1, 25, tzinfo=VN_TZ)):
+            make_submission(session, second, student, status="accepted", submitted_datetime=at)
+        session.commit()
+        progress.sync_progress(session, student.user_id)
+
+        self._patch_bank(session, bank, signature=RENAMED_SIGNATURE)
+
+        moved = {
+            solve.problem_id: as_utc(solve.first_solved_at)
+            for solve in session.exec(select(ProblemSolve)).all()
+        }
+        assert moved == {
+            linked.problem_id: datetime(2026, 1, 10, tzinfo=VN_TZ), second.problem_id: later,
+        }
+
     def test_passed_stage_is_kept(self, session, bank, student, solved):
         stage = make_stage(session, 1)
         make_stage_item(session, stage, bank, "practice")
@@ -734,3 +757,88 @@ class TestBankSignatureChange:
 
         assert linked.source_problem_id == bank.problem_id
         assert progress.solved_problem_ids(session, student.user_id) == {bank.problem_id}
+
+
+# ---------- Sao chép vào buổi học: khoá bài ngân hàng trước khi đọc ----------
+
+
+class TestCopyLocksBankProblems:
+    @pytest.fixture
+    def steps(self, engine, session):
+        """Thứ tự khoá, đọc và ghi; loại khoá đọc từ SQL biên dịch cho PostgreSQL."""
+        seen: list[str] = []
+
+        def on_orm(state):
+            sql = str(state.statement.compile(dialect=postgresql.dialect()))
+            if sql.rstrip().endswith("FOR KEY SHARE"):
+                seen.append("lock")
+
+        def on_sql(conn, cursor, statement, parameters, context, executemany):
+            if statement.startswith("SELECT problem.problem_id, problem.lesson_id, problem.title"):
+                seen.append("read problem")
+            elif statement.startswith("SELECT testcase.testcase_id"):
+                seen.append("read testcase")
+            elif statement.startswith(("UPDATE problem", "INSERT INTO problem ")):
+                seen.append("write problem")
+
+        event.listen(session, "do_orm_execute", on_orm)
+        event.listen(engine, "before_cursor_execute", on_sql)
+        yield seen
+        event.remove(session, "do_orm_execute", on_orm)
+        event.remove(engine, "before_cursor_execute", on_sql)
+
+    def test_lock_then_problem_then_testcases(self, session, bank, lesson, teacher, steps):
+        problem_service.copy_problems_to_lesson(session, [bank.problem_id], lesson, teacher)
+        assert steps[:3] == ["lock", "read problem", "read testcase"]
+        assert steps.count("lock") == 1
+
+    def test_lesson_date_change_is_written_after_the_lock(
+        self, session, course, lesson, linked, bank, teacher, steps
+    ):
+        """Admin khoá bài ngân hàng rồi ghi bản sao; ghi bản sao trước khi khoá sẽ deadlock."""
+        session.commit()
+        steps.clear()
+
+        lesson_service.update_lesson(
+            session, course.course_id, lesson.lesson_id,
+            LessonUpdateRequest(end_date="2026-03-01", problem_ids=[linked.problem_id, bank.problem_id]),
+            teacher,
+        )
+
+        assert steps.index("lock") < steps.index("write problem")
+        # populate_existing không được làm mất lịch mới của bài đã có trong buổi
+        _, end = problem_service.lesson_problem_window(lesson)
+        problems = session.exec(select(Problem).where(Problem.lesson_id == lesson.lesson_id)).all()
+        assert [as_utc(problem.end_datetime) for problem in problems] == [end, end]
+
+    def test_copying_a_copy_locks_its_bank_problem(self, engine, session, bank, linked, course, teacher):
+        """Đổi chữ ký ở ngân hàng cắt liên kết của bản sao, nên phải khoá bài nguồn chứ không chỉ bản sao."""
+        target = make_lesson(session, course, lesson_name="L2", lesson_number=2)
+        locked = problem_service._lock_bank_sources(session, [linked.problem_id])
+        assert locked == [bank.problem_id]
+        assert problem_service.copy_problems_to_lesson(
+            session, [linked.problem_id], target, teacher
+        )[0].source_problem_id == bank.problem_id
+
+    def test_copies_follow_the_requested_order(self, session, lesson, teacher):
+        ids = {title: _problem(session, title=title).problem_id for title in "ABC"}
+
+        copies = problem_service.copy_problems_to_lesson(
+            session, [ids["C"], ids["A"], ids["B"]], lesson, teacher)
+
+        assert [copy.title for copy in copies] == ["C", "A", "B"]
+        stored = session.exec(
+            select(Problem.title).where(Problem.lesson_id == lesson.lesson_id)
+            .order_by(Problem.problem_id)
+        ).all()
+        assert stored == ["C", "A", "B"]
+
+    def test_stale_problem_is_reloaded(self, session, bank, lesson, teacher):
+        """Bài đã nằm sẵn trong session được đọc lại sau khi có khoá."""
+        assert bank.title == "Two Sum"
+        session.connection().execute(
+            update(Problem).where(Problem.problem_id == bank.problem_id).values(title="Mới"))
+
+        copy = problem_service.copy_problems_to_lesson(session, [bank.problem_id], lesson, teacher)[0]
+
+        assert copy.title == "Mới"

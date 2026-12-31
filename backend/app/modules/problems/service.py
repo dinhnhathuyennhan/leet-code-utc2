@@ -454,6 +454,31 @@ def sync_problem_schedule(session: Session, lesson: Lesson) -> None:
         session.add(problem)
 
 
+def _lock_bank_sources(session: Session, problem_ids: list[int]) -> list[int]:
+    """Khoá các bài ngân hàng liên quan tới việc sao chép, trả id theo thứ tự khoá.
+
+    Gồm bài ngân hàng được chọn và bài nguồn của các bản sao được chọn (đổi chữ ký ở ngân hàng
+    cắt liên kết của bản sao). ``FOR KEY SHARE`` chờ Admin đang sửa/xoá bài nhưng không chặn sinh
+    viên nộp bài. Không khoá bài của lớp, để không chờ chéo với lúc xoá lớp học.
+
+    Tắt autoflush: Admin khoá bài ngân hàng rồi mới ghi bản sao, nên thay đổi đang chờ trên bài
+    của buổi học (vd lịch mới) phải ghi sau khoá này, nếu không sẽ deadlock.
+    """
+    sources = select(Problem.source_problem_id).where(
+        Problem.problem_id.in_(problem_ids), Problem.source_problem_id.is_not(None)
+    )
+    with session.no_autoflush:
+        return list(session.exec(
+            select(Problem.problem_id)
+            .where(
+                Problem.lesson_id.is_(None),
+                or_(Problem.problem_id.in_(problem_ids), Problem.problem_id.in_(sources)),
+            )
+            .order_by(Problem.problem_id)
+            .with_for_update(read=True, key_share=True)
+        ).all())
+
+
 def copy_problems_to_lesson(
     session: Session, problem_ids: list[int], lesson: Lesson, current_user: User
 ) -> list[Problem]:
@@ -466,10 +491,14 @@ def copy_problems_to_lesson(
     problem_ids = list(dict.fromkeys(problem_ids))   # bỏ id trùng, giữ thứ tự
     if not problem_ids:
         return []
+    # Khoá trước rồi mới đọc: bài và testcase luôn cùng một phiên bản
+    _lock_bank_sources(session, problem_ids)
     assert_can_copy_problems(session, problem_ids, current_user, lesson.lesson_id)
 
     sources = {p.problem_id: p for p in session.exec(
-        select(Problem).where(Problem.problem_id.in_(problem_ids))).all()}
+        select(Problem).where(Problem.problem_id.in_(problem_ids))
+        .execution_options(populate_existing=True)
+    ).all()}
     testcases_by_source: dict[int, list[Testcase]] = {pid: [] for pid in problem_ids}
     for tc in session.exec(
         select(Testcase).where(Testcase.problem_id.in_(problem_ids)).order_by(Testcase.testcase_id)

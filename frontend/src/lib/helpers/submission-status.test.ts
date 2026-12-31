@@ -3,7 +3,20 @@
  */
 import { describe, expect, it } from "vitest";
 
-import { canReviewCode, scoreOutOfTen, submissionStatusMeta } from "./submission-status";
+import { canReviewCode, hasGradingResult, scoreOutOfTen, submissionStatusMeta } from "./submission-status";
+
+describe("hasGradingResult", () => {
+  it.each(["pending", "processing", "internal_error"])("chưa có kết quả thật: %s", (status) => {
+    expect(hasGradingResult(status)).toBe(false);
+  });
+
+  it.each(["accepted", "wrong_answer", "compile_error", "runtime_error", "time_limit_exceeded"])(
+    "đã có kết quả: %s",
+    (status) => {
+      expect(hasGradingResult(status)).toBe(true);
+    },
+  );
+});
 
 describe("canReviewCode", () => {
   it("allows review when accepted and all testcases passed", () => {

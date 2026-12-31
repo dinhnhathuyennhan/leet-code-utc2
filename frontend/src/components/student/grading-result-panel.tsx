@@ -3,7 +3,7 @@
 import { CheckCircle2, CircleSlash, Clock, Gauge, XCircle } from "lucide-react";
 
 import { SubmissionStatusBadge } from "@/components/student/submission-status-badge";
-import { isGradingStatus, scoreOutOfTen, submissionStatusMeta } from "@/lib/helpers/submission-status";
+import { hasGradingResult, scoreOutOfTen, submissionStatusMeta } from "@/lib/helpers/submission-status";
 import { formatDate } from "@/lib/helpers/datetime";
 import { useLocale } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
@@ -30,8 +30,7 @@ export function GradingResultPanel({
   className?: string;
 }) {
   const meta = submissionStatusMeta(submission.status);
-  // Đang chấm hoặc máy chấm lỗi: số test đạt chưa có nghĩa, hiện 0 điểm sẽ gây hiểu lầm.
-  const hasResult = !isGradingStatus(submission.status) && submission.status !== "internal_error";
+  const hasResult = hasGradingResult(submission.status);
   const score = hasResult ? scoreOutOfTen(submission.passed_count, submission.total_testcases) : null;
   const errorOutput = submission.compile_output?.trim();
   const { t } = useLocale();

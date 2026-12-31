@@ -96,6 +96,15 @@ export function isGradingStatus(status: string | null | undefined): boolean {
   return status === "pending" || status === "processing";
 }
 
+/**
+ * Bài nộp đã có kết quả chấm thật.
+ *
+ * Đang chấm hoặc máy chấm lỗi thì số test đạt chưa có nghĩa, hiện 0 điểm sẽ gây hiểu lầm.
+ */
+export function hasGradingResult(status: string | null | undefined): boolean {
+  return !isGradingStatus(status) && status !== "internal_error";
+}
+
 export type TestcaseVerdictTone = "pass" | "fail" | "skip" | "unknown";
 
 /**

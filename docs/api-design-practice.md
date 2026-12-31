@@ -10,7 +10,7 @@ Code: `backend/app/api/practice.py`, `backend/app/api/admin_roadmap.py`, `backen
 - **Bài luyện tập** là bài ngân hàng (`problem.lesson_id = null`). **Bài nộp luyện tập** là `submission` trỏ thẳng vào bài ngân hàng, dùng chung máy chấm với bài trên lớp. Mã bài của lớp gọi qua `/practice` trả 404.
 - **Không ảnh hưởng điểm môn học**: bảng điểm, file Excel, dashboard, `/submissions/pending` và `/submissions/mine` lấy bài nộp qua buổi học, nên không có bài nộp luyện tập.
 - Testcase ẩn không bao giờ được trả về cho sinh viên. Với testcase ẩn chỉ có trạng thái và thời gian.
-- Lỗi đi qua Global Exception Handler: `{"error_code": "...", "message": "..."}`. Lỗi chung: 401 chưa đăng nhập, 403 `FORBIDDEN` sai vai trò, 422 tham số sai kiểu.
+- Lỗi đi qua Global Exception Handler: `{"error_code": "...", "message": "..."}`. Lỗi chung: 401 chưa đăng nhập, 403 `FORBIDDEN` sai vai trò, 422 `VALIDATION_ERROR` tham số sai kiểu, hoặc id (trên đường dẫn, query, body) nằm ngoài khoảng -2147483648 đến 2147483647, hoặc `page` lớn hơn 2147483647.
 - Tiêu đề, mô tả ngắn và bài đọc của chặng có bản tiếng Việt (`_vi`) và tiếng Anh (`_en`). Đề bài thì không.
 
 ## Luật tiến độ

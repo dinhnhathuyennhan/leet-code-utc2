@@ -765,26 +765,30 @@ class TestBankSignatureChange:
 class TestCopyLocksBankProblems:
     @pytest.fixture
     def steps(self, engine, session):
-        """Thứ tự khoá, đọc và ghi; loại khoá đọc từ SQL biên dịch cho PostgreSQL."""
+        """Thứ tự khoá, đọc và ghi lúc SQL thật sự chạy, tức là sau autoflush.
+
+        SQLite bỏ mệnh đề khoá khỏi SQL, nên loại khoá đọc từ bản biên dịch cho PostgreSQL.
+        """
         seen: list[str] = []
 
-        def on_orm(state):
-            sql = str(state.statement.compile(dialect=postgresql.dialect()))
-            if sql.rstrip().endswith("FOR KEY SHARE"):
-                seen.append("lock")
+        def is_key_share_lock(statement, context) -> bool:
+            if context.compiled is None or not statement.startswith("SELECT"):
+                return False
+            sql = str(context.compiled.statement.compile(dialect=postgresql.dialect()))
+            return sql.rstrip().endswith("FOR KEY SHARE")
 
         def on_sql(conn, cursor, statement, parameters, context, executemany):
-            if statement.startswith("SELECT problem.problem_id, problem.lesson_id, problem.title"):
+            if is_key_share_lock(statement, context):
+                seen.append("lock")
+            elif statement.startswith("SELECT problem.problem_id, problem.lesson_id, problem.title"):
                 seen.append("read problem")
             elif statement.startswith("SELECT testcase.testcase_id"):
                 seen.append("read testcase")
             elif statement.startswith(("UPDATE problem", "INSERT INTO problem ")):
                 seen.append("write problem")
 
-        event.listen(session, "do_orm_execute", on_orm)
         event.listen(engine, "before_cursor_execute", on_sql)
         yield seen
-        event.remove(session, "do_orm_execute", on_orm)
         event.remove(engine, "before_cursor_execute", on_sql)
 
     def test_lock_then_problem_then_testcases(self, session, bank, lesson, teacher, steps):

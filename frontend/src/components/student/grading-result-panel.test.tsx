@@ -126,4 +126,21 @@ describe("GradingResultPanel", () => {
     expect(screen.getByText(/Nộp lúc/)).toBeInTheDocument();
     expect(screen.getByText(/Ngôn ngữ python/)).toBeInTheDocument();
   });
+
+  it("hides the problem line when the result has no problem info (polling result)", () => {
+    render(
+      <GradingResultPanel
+        submission={{ status: "accepted", passed_count: 2, total_testcases: 2, compile_output: null }}
+      />,
+    );
+
+    expect(screen.getByText("Đạt")).toBeInTheDocument();
+    expect(screen.queryByText(/^Bài/)).toBeNull();
+  });
+
+  it("still shows the problem line when only part of the problem info is known", () => {
+    renderPanel({ problem_code: null });
+
+    expect(screen.getByText("Bài 10 · Tổng hai số")).toBeInTheDocument();
+  });
 });

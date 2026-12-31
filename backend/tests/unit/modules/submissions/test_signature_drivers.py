@@ -345,10 +345,19 @@ def test_c_large_string_array_fits_in_judge0_memory_limit():
 
 def test_c_strings_with_escapes_are_read_completely():
     _require("c")
-    words = ['"', "\\", '\\"', "a\nb", "", "Đ", "x" * 1000]
-    [(result, actual)] = _run("c", COUNT_CHARS, COUNT_CHARS_C, [([words], None)])
-    assert result.exit_code == 0, result.stderr
-    assert json.loads(actual) == sum(len(word.encode("utf-8")) for word in words)
+    # Hai chuỗi dài có escape ở đầu: vùng đệm mà dừng ở escape thì tràn hẳn, không lọt vào phần dư
+    words = ['"', "\\", '\\"', "a\nb", "", "Đ", "😀", '"' + "x" * 1000, "\\" + "y" * 1000]
+    marker = new_result_marker()
+    program = LocalProgram("c", build_source(COUNT_CHARS, "c", COUNT_CHARS_C, marker))
+    try:
+        # ensure_ascii=True đi qua nhánh \\uXXXX và cặp surrogate
+        for ensure_ascii in (False, True):
+            result = program.run(cases_stdin([json.dumps([words], ensure_ascii=ensure_ascii)]))
+            assert result.exit_code == 0, result.stderr
+            total = json.loads(extract_result(result.stdout, marker))
+            assert total == sum(len(word.encode("utf-8")) for word in words)
+    finally:
+        program.close()
 
 
 def test_build_source_rejects_unsupported_language():

@@ -19,7 +19,7 @@ from sqlmodel import Session, select
 from app.core.dependencies import Role, get_current_user
 from app.core.utils.datetime_utils import as_utc, now_utc
 from app.main import app
-from app.models import RoadmapItem, StudentStage, Submission, Testcase
+from app.models import ProblemSolve, RoadmapItem, StudentStage, Submission, Testcase
 from app.modules.practice import progress
 from app.modules.submissions.judge0 import grading_queue
 from app.modules.submissions.judge0 import service as judge_service
@@ -202,9 +202,10 @@ class TestAccess:
             assert _submit(client, problem_id).status_code == 404
         assert queued == []
 
-    def test_progress_is_synced_once_only_when_needed(
-        self, client, session, student, problem, monkeypatch
+    def test_progress_is_synced_at_most_once_per_request(
+        self, client, session, student, problem, monkeypatch, judge
     ):
+        judge("accepted")
         calls = []
         sync = progress.sync_progress
 
@@ -213,15 +214,22 @@ class TestAccess:
             sync(*args)
 
         monkeypatch.setattr(progress, "sync_progress", spy)
-        outside = _bank_problem(session, "O")
+        outside_id = _bank_problem(session, "O").problem_id
         session.commit()
-        outside_id, problem_id = outside.problem_id, problem.problem_id
+        problem_id = problem.problem_id
 
-        client.get(f"/practice/problems/{outside_id}")
-        assert len(calls) == 1
-        client.get("/practice/problems/9999")
-        client.get(f"/practice/problems/{problem_id}")
-        assert len(calls) == 1
+        def syncs(request) -> int:
+            calls.clear()
+            request()
+            return len(calls)
+
+        assert syncs(lambda: _run(client, outside_id)) == 1
+        assert syncs(lambda: _run(client, 9999)) == 0
+        # Xem đề luôn bù tiến độ, chạy thử và nộp chỉ bù khi bài chưa mở
+        assert syncs(lambda: client.get(f"/practice/problems/{outside_id}")) == 1
+        assert syncs(lambda: client.get(f"/practice/problems/{problem_id}")) == 1
+        assert syncs(lambda: _run(client, problem_id)) == 0
+        assert syncs(lambda: _submit(client, problem_id)) == 0
 
     def test_submitted_problem_stays_open_after_leaving_the_roadmap(
         self, client, session, student, stage, problem, judge
@@ -301,6 +309,20 @@ class TestProblemContent:
 
         assert (before["solved"], before["complexity"]) == (False, None)
         assert (after["solved"], after["complexity"]) == (True, "O(n)")
+
+    def test_accepted_submission_without_recorded_solve_counts_as_solved(
+        self, client, session, student, problem
+    ):
+        """Giao diện tải lại đề ngay khi thấy ``accepted``, có thể trước khi tiến độ kịp ghi."""
+        url = f"/practice/problems/{problem.problem_id}"
+        assert client.get(url).json()["solved"] is False  # chặng đã mở, bài đã vào được
+        make_submission(session, problem, student, status="accepted")
+        session.commit()
+        assert session.exec(select(ProblemSolve)).all() == []
+
+        body = client.get(url).json()
+
+        assert (body["solved"], body["complexity"]) == (True, "O(n)")
 
     def test_solve_of_another_student_reveals_nothing(
         self, client, session, student, other_student, problem

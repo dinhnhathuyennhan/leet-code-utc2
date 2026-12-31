@@ -81,18 +81,22 @@ def _can_open(session: Session, problem_id: int, student_id: UUID) -> bool:
     ).first() is not None
 
 
-def _get_open_problem(session: Session, problem_id: int, student_id: UUID) -> Problem:
+def _get_open_problem(
+    session: Session, problem_id: int, student_id: UUID, *, synced: bool = False
+) -> Problem:
     """Bài mà sinh viên được vào, còn lại 404. Có thể commit ``session``.
 
     Chưa đạt thì bù tiến độ một lần rồi xét lại, vì sinh viên có thể mở thẳng link bài khi chưa
-    từng vào trang lộ trình.
+    từng vào trang lộ trình. ``synced``: nơi gọi vừa bù rồi, không làm lại.
     """
     problem = _get_bank_problem(session, problem_id)
-    if not _can_open(session, problem_id, student_id):
+    can_open = _can_open(session, problem_id, student_id)
+    if not can_open and not synced:
         progress.sync_progress(session, student_id)
-        if not _can_open(session, problem_id, student_id):
-            raise NotFoundError("Không tìm thấy bài tập")
+        can_open = _can_open(session, problem_id, student_id)
         problem = _get_bank_problem(session, problem_id)  # commit làm hết hạn dữ liệu đã đọc
+    if not can_open:
+        raise NotFoundError("Không tìm thấy bài tập")
     return problem
 
 
@@ -153,9 +157,14 @@ def _require_no_active_submission(
 def get_problem(
     session: Session, problem_id: int, current_user: User
 ) -> PracticeProblemResponse:
-    """Đề và testcase mẫu; ``complexity`` chỉ có sau khi đã giải."""
+    """Đề và testcase mẫu; ``complexity`` chỉ có sau khi đã giải.
+
+    Luôn bù tiến độ trước: kết quả ``accepted`` được commit trước khi tiến độ được ghi, mà giao
+    diện tải lại đề ngay khi thấy ``accepted``.
+    """
     student_id = current_user.user_id
-    problem = _get_open_problem(session, problem_id, student_id)
+    progress.sync_progress(session, student_id)
+    problem = _get_open_problem(session, problem_id, student_id, synced=True)
     solved = problem_id in progress.solved_problem_ids(session, student_id)
     samples = session.exec(
         select(Testcase)

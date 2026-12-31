@@ -252,7 +252,7 @@ Bài luyện tập có nhóm worker và hạn mức chạy thử riêng, để l
 
 ## Vận hành
 
-- **Tăng `PRACTICE_GRADING_WORKERS` trước khi chấm lại đợt lớn** và tạm giảm `GRADING_WORKERS` tương ứng để tổng không vượt `COUNT`. Ví dụ `COUNT=4`: đổi 3 + 1 thành 2 + 2 trong `.env`, chạy `docker compose up -d backend` (`restart` không đọc lại `.env`), chấm xong thì trả về 3 + 1. Nên làm lúc không có lớp sắp hết hạn nộp, vì bài trên lớp chấm chậm hơn. Hàng đợi vào trước ra trước, nên với một worker:
+- **Tăng `PRACTICE_GRADING_WORKERS` trước khi chấm lại đợt lớn** và tạm giảm `GRADING_WORKERS` tương ứng để tổng không vượt `COUNT`. Ví dụ `COUNT=4`: đổi 3 + 1 thành 2 + 2 trong `.env`, chạy `docker compose up -d backend` ở thư mục deploy của máy production, `/opt/chamcode` (`restart` không đọc lại `.env`; chạy local thì tắt và mở lại `uvicorn`), chấm xong thì trả về 3 + 1. Nên làm lúc không có lớp sắp hết hạn nộp, vì bài trên lớp chấm chậm hơn. Hàng đợi vào trước ra trước, nên với một worker:
   - bài sinh viên mới nộp phải chờ hết đợt chấm lại;
   - Admin **không sửa được testcase** và giới hạn thời gian của bài đó cho tới khi chấm xong;
   - bài chờ quá `PENDING_TTL_MINUTES` vẫn được chấm, nhưng nếu Judge0 lỗi đúng lúc đó thì về `internal_error` ngay, không tự thử lại. Khi đó gọi rejudge lần nữa.

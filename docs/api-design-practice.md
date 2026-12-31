@@ -143,7 +143,7 @@ Sinh viên tự chấm lại bài của mình ở trạng thái `internal_error`
 | Status | Khi nào |
 |---|---|
 | 404 | Không phải bài nộp luyện tập của mình |
-| 409 | Bài không ở trạng thái `internal_error`; đề không còn testcase; sinh viên có **bất kỳ** bài luyện tập nào đang chấm (kể cả bài đang chấm lại) |
+| 409 | Bài không ở trạng thái `internal_error`; đề không còn testcase; sinh viên có **bất kỳ** bài luyện tập nào đang chấm (kể cả bài đang chấm lại) và chưa quá `PENDING_TTL_MINUTES` kể từ lúc vào hàng đợi |
 
 Chấm lại vẫn chạy khi bài đã tắt luyện tập.
 
@@ -248,11 +248,11 @@ Bài luyện tập có nhóm worker và hạn mức chạy thử riêng, để l
 | `PRACTICE_GRADING_WORKERS` | 1 (tối thiểu 1) | Số bài luyện tập chấm song song |
 | `PRACTICE_RUN_CONCURRENCY` | 4 (tối thiểu 1) | Số lượt chạy thử luyện tập cùng lúc; vượt thì 503 `JUDGE_BUSY` |
 
-`GRADING_WORKERS + PRACTICE_GRADING_WORKERS` không nên vượt `COUNT` (số worker) trong `judge0.conf`. Nếu vượt, bài luyện tập và bài trên lớp tranh nhau worker của Judge0. Backend không tự kiểm tra điều này.
+`GRADING_WORKERS + PRACTICE_GRADING_WORKERS` không nên vượt `COUNT` (số worker) trong `judge0.conf`; file mẫu đặt 3 + 1 cho `COUNT=4`. `COUNT` tối thiểu là 2, để trống thì Judge0 1.13.1 dùng `2*nproc`. Nếu vượt, bài luyện tập và bài trên lớp tranh nhau worker của Judge0. Backend không tự kiểm tra điều này.
 
 ## Vận hành
 
-- **Tăng `PRACTICE_GRADING_WORKERS` trước khi chấm lại đợt lớn**, rồi khởi động lại backend. Hàng đợi vào trước ra trước, nên với một worker:
+- **Tăng `PRACTICE_GRADING_WORKERS` trước khi chấm lại đợt lớn** và tạm giảm `GRADING_WORKERS` tương ứng để tổng không vượt `COUNT`. Ví dụ `COUNT=4`: đổi 3 + 1 thành 2 + 2 trong `.env`, chạy `docker compose up -d backend` (`restart` không đọc lại `.env`), chấm xong thì trả về 3 + 1. Nên làm lúc không có lớp sắp hết hạn nộp, vì bài trên lớp chấm chậm hơn. Hàng đợi vào trước ra trước, nên với một worker:
   - bài sinh viên mới nộp phải chờ hết đợt chấm lại;
   - Admin **không sửa được testcase** và giới hạn thời gian của bài đó cho tới khi chấm xong;
   - bài chờ quá `PENDING_TTL_MINUTES` vẫn được chấm, nhưng nếu Judge0 lỗi đúng lúc đó thì về `internal_error` ngay, không tự thử lại. Khi đó gọi rejudge lần nữa.

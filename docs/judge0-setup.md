@@ -37,6 +37,10 @@ AUTHN_TOKEN=<token giống JUDGE0_AUTH_TOKEN trong .env>
 # Hành vi API
 ENABLE_WAIT_RESULT=false
 MAX_QUEUE_SIZE=200
+# Số worker chạy song song, nên bằng số vCPU của máy Judge0. Để trống thì Judge0 1.13.1 dùng 2*nproc.
+# Tối thiểu 2: backend có hai hàng đợi (bài trên lớp, bài luyện tập), mỗi hàng đợi cần ít nhất 1.
+# GRADING_WORKERS + PRACTICE_GRADING_WORKERS trong .env không nên vượt số này.
+COUNT=4
 ENABLE_PER_PROCESS_AND_THREAD_TIME_LIMIT=true
 ENABLE_PER_PROCESS_AND_THREAD_MEMORY_LIMIT=true
 
@@ -65,7 +69,7 @@ openssl rand -hex 24   # dùng cho AUTHN_TOKEN
 
 Kết quả review production `1.0.0-rc.1` (19/11/2026): Judge0 chạy testcase **gần như tuần tự**. Một bài lặp vô hạn trên đề 50 test chiếm máy chấm khoảng 237 s, nên bài của sinh viên khác phải xếp hàng (và "Kiểm tra đáp án" với `RUN_TIMEOUT_SECONDS=10` bị quá giờ).
 
-- **Tăng số worker:** đặt `COUNT=<số worker>` trong `judge0.conf` (biến của Judge0 cho số tiến trình worker chạy song song), rồi chạy `docker compose restart workers`. Chọn bằng số vCPU của máy Judge0. EC2 1–2 vCPU chỉ đủ cho nhóm nhỏ, nên nâng lên loại 4 vCPU trước buổi thi hoặc demo. Ở backend, đặt `GRADING_WORKERS + PRACTICE_GRADING_WORKERS` (bài trên lớp và bài luyện tập) không vượt số này.
+- **Tăng số worker:** đặt `COUNT=<số worker>` trong `judge0.conf` (biến của Judge0 cho số tiến trình worker chạy song song), rồi chạy `docker compose restart workers` trên máy Judge0 riêng, hoặc `docker compose up -d judge0-workers` với compose của repo này. Chọn bằng số vCPU của máy Judge0; mẫu đặt 4. Để trống thì Judge0 1.13.1 dùng `2*nproc`. EC2 1–2 vCPU chỉ đủ cho nhóm nhỏ, nên nâng lên loại 4 vCPU trước buổi thi hoặc demo. Ở backend, đặt `GRADING_WORKERS + PRACTICE_GRADING_WORKERS` (bài trên lớp và bài luyện tập) không vượt số này; `COUNT=4` thì đặt 3 và 1. `COUNT` tối thiểu là 2 vì mỗi hàng đợi cần ít nhất 1 worker. Máy đang chạy không tự nhận giá trị mới từ file mẫu, phải tự sửa `.env` và `judge0.conf`.
 - **Kiểm tra:** gửi 2 bài lặp vô hạn cùng lúc (Admin, `POST /problems/{id}/run-preview` ở 2 tab). Nếu tổng thời gian vẫn gấp đôi một bài, các worker chưa chạy song song.
 - **Backend chấm theo lô** `GRADING_CHUNK_SIZE` (mặc định 10 test). Lô có test quá thời gian thì không gửi các lô sau (test còn lại có trạng thái `skipped`), và lô lỗi biên dịch cũng dừng. Xem docs/api-design-submission.md, mục "Chấm theo lô và dừng sớm".
 - **Không chấm trùng:** mỗi bài chỉ một worker giữ quyền chấm (lease `GRADING_LEASE_SECONDS`, mặc định 120 s, gia hạn trong lúc chờ Judge0). Backend restart giữa chừng thì sau tối đa một lease bài được chấm lại. Xem docs/api-design-submission.md, mục "Nhận bài chấm và chống chấm trùng".

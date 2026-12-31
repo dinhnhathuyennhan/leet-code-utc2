@@ -281,12 +281,12 @@ Biến môi trường mới từ bản sau `1.0.0-rc.1`. Thêm tay vào `/opt/ch
 | `API_DOCS_ENABLED` | `false` | Ẩn Swagger `/docs`, `/redoc`, `/openapi.json` |
 | `GRADING_CHUNK_SIZE` | `10` | Chấm theo lô, dừng sớm sau test quá thời gian |
 | `GRADING_LEASE_SECONDS` | `120` (tuỳ chọn: không khai báo thì dùng 120; không để dòng rỗng `GRADING_LEASE_SECONDS=`, backend sẽ lỗi khi khởi động) | Thời hạn giữ quyền chấm một bài nộp. Backend dừng giữa chừng thì sau chừng này giây bài được chấm lại |
-| `PRACTICE_GRADING_WORKERS` | `1` (tối thiểu 1; không khai báo thì dùng 1) | Số bài luyện tập chấm song song, tách khỏi bài trên lớp |
-| `PRACTICE_RUN_CONCURRENCY` | `4` (tối thiểu 1; không khai báo thì dùng 4) | Số lượt chạy thử luyện tập cùng lúc; vượt thì sinh viên nhận 503 `JUDGE_BUSY` |
+| `PRACTICE_GRADING_WORKERS` | `1` (tối thiểu 1; không khai báo thì dùng 1; không để dòng rỗng `PRACTICE_GRADING_WORKERS=`, backend sẽ lỗi khi khởi động) | Số bài luyện tập chấm song song, tách khỏi bài trên lớp |
+| `PRACTICE_RUN_CONCURRENCY` | `4` (tối thiểu 1; không khai báo thì dùng 4; không để dòng rỗng `PRACTICE_RUN_CONCURRENCY=`, backend sẽ lỗi khi khởi động) | Số lượt chạy thử luyện tập cùng lúc; vượt thì sinh viên nhận 503 `JUDGE_BUSY` |
 
-Khi thêm khu luyện tập, giảm `GRADING_WORKERS` hoặc tăng `COUNT` nếu trước đó hai số đang bằng nhau. Backend không tự kiểm tra tổng này.
+File mẫu đặt `GRADING_WORKERS=3` và `PRACTICE_GRADING_WORKERS=1` cho `COUNT=4`. **Máy đang chạy phải tự sửa `/opt/chamcode/.env`**: file mẫu không ghi đè `.env`, và `GRADING_WORKERS=4` cũ cộng thêm 1 sẽ vượt `COUNT=4`. `COUNT` để trống thì Judge0 1.13.1 dùng `2*nproc`; tối thiểu là 2, vì mỗi hàng đợi cần ít nhất 1 worker. Backend không tự kiểm tra tổng này.
 
-Trước khi Admin chấm lại nhiều bài luyện tập, tăng `PRACTICE_GRADING_WORKERS` (vẫn giữ tổng ở trên) rồi khởi động lại backend. Với 1 worker, bài mới nộp phải chờ hết đợt, và Admin không sửa được testcase của bài đó tới khi chấm xong. Bài nộp kẹt ở `processing` cũng khoá việc sửa testcase; khởi động lại backend để bài được chấm lại. Chi tiết: [api-design-practice.md](api-design-practice.md#vận-hành).
+Trước khi Admin chấm lại nhiều bài luyện tập, tăng `PRACTICE_GRADING_WORKERS` và tạm giảm `GRADING_WORKERS` tương ứng (ví dụ 2 + 2), chạy `docker compose up -d backend`, chấm xong thì trả lại như cũ. Với 1 worker, bài mới nộp phải chờ hết đợt, và Admin không sửa được testcase của bài đó tới khi chấm xong. Bài nộp kẹt ở `processing` cũng khoá việc sửa testcase; khởi động lại backend để bài được chấm lại. Chi tiết: [api-design-practice.md](api-design-practice.md#vận-hành).
 
 Đồng thời xoá `"go":{...}` khỏi `JUDGE_LANGUAGES`, vì Go đã bị loại bỏ. Nếu để sót, backend chỉ ghi cảnh báo và bỏ qua.
 
@@ -298,7 +298,7 @@ bash deploy.sh db psql -c "SELECT course_id, student_id, count(*) FROM enrollmen
 
 Migration `d7e8f9a0b1c2` (khu luyện tập) thêm 4 bảng `roadmap_stage`, `roadmap_item`, `problem_solve`, `student_stage`, 3 cột ở `problem` và 2 cột ở `submission`. Migration cũng nạp dữ liệu cũ, không sửa bài nộp hay điểm:
 
-- nối bản sao trong lớp với bài ngân hàng (`source_problem_id`) khi tên, mô tả, ràng buộc và tên hàm trùng với **đúng một** bài. Trùng nhiều bài hoặc đã sửa nội dung thì không nối, nên bài giải ở bản sao đó không tính vào lộ trình;
+- nối bản sao trong lớp với bài ngân hàng (`source_problem_id`) khi tên, mô tả, ràng buộc và tên hàm trùng với **đúng một** bài (không phân biệt hoa thường và khoảng trắng). Trùng nhiều bài, hoặc một trong bốn phần này đã sửa, thì không nối, nên bài giải ở bản sao đó không tính vào lộ trình. Migration **không so testcase và kiểu tham số**: bản sao mà giảng viên chỉ đổi testcase hoặc kiểu dữ liệu vẫn được nối, và bài giải ở đó vẫn tính cho bài ngân hàng;
 - ghi bài đã giải (`problem_solve`) từ các bài nộp `accepted` đã có, để sinh viên không phải làm lại.
 
 Kiểm tra sau khi deploy:

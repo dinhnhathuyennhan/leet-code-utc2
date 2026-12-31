@@ -15,17 +15,17 @@ const [ARRAY, STRING] = mockTags;
 /** Ba chặng, đủ ba trạng thái: đã qua, đang mở (chặng hiện tại), còn khoá. */
 export const mockRoadmapStages: RoadmapStageSummary[] = [
   {
-    stage_id: 1, position: 0, title_vi: "Khởi động", title_en: "Warm-up",
+    stage_id: 1, position: 1, title_vi: "Khởi động", title_en: "Warm-up",
     summary_vi: "Vòng lặp và điều kiện", summary_en: "Loops and conditions",
     status: "passed", passed_via: "completed", required_total: 6, required_solved: 5, apply_solved: 2,
   },
   {
-    stage_id: 2, position: 1, title_vi: "Mảng và chuỗi", title_en: "Arrays and strings",
+    stage_id: 2, position: 2, title_vi: "Mảng và chuỗi", title_en: "Arrays and strings",
     summary_vi: "Duyệt, đếm, biến đổi tại chỗ", summary_en: "Traverse, count, transform in place",
     status: "unlocked", passed_via: null, required_total: 6, required_solved: 1, apply_solved: 0,
   },
   {
-    stage_id: 3, position: 2, title_vi: "Bảng băm", title_en: "Hash tables",
+    stage_id: 3, position: 3, title_vi: "Bảng băm", title_en: "Hash tables",
     summary_vi: "", summary_en: "",
     status: "locked", passed_via: null, required_total: 6, required_solved: 0, apply_solved: 0,
   },
@@ -98,7 +98,7 @@ export const mockPracticeSubmissionDetail: PracticeSubmissionDetail = {
 /** Chặng 1 đã công bố; chặng 2 là nháp, còn thiếu nhiều điều kiện công bố. */
 export const mockAdminStages: AdminStage[] = [
   {
-    stage_id: 1, position: 0, title_vi: "Khởi động", title_en: "Warm-up",
+    stage_id: 1, position: 1, title_vi: "Khởi động", title_en: "Warm-up",
     summary_vi: "Vòng lặp", summary_en: "Loops", reading_vi: "## Bài đọc", reading_en: "## Reading",
     status: "published",
     items: [101, 102, 103, 104, 105, 106].map((problem_id, index) => ({
@@ -109,7 +109,7 @@ export const mockAdminStages: AdminStage[] = [
     publish_issues: [],
   },
   {
-    stage_id: 2, position: 1, title_vi: "Mảng và chuỗi", title_en: "Arrays and strings",
+    stage_id: 2, position: 2, title_vi: "Mảng và chuỗi", title_en: "Arrays and strings",
     summary_vi: "", summary_en: "", reading_vi: "", reading_en: "",
     status: "draft",
     items: [

@@ -5,13 +5,14 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { http, HttpResponse } from "msw";
 
 import {
+  usePracticeProblem,
   usePracticeStage,
   usePracticeSubmission,
   useRegradePracticeSubmission,
   useRoadmap,
   useSubmitPracticeCode,
 } from "./use-practice";
-import { mockPracticeSubmissionDetail, mockRoadmap, mockStageDetail } from "@/test/fixtures/practice";
+import { mockPracticeProblem, mockPracticeSubmissionDetail, mockRoadmap, mockStageDetail } from "@/test/fixtures/practice";
 import { server } from "@/test/mocks/server";
 
 const API = "http://localhost:8000";
@@ -110,5 +111,25 @@ describe("usePracticeSubmission", () => {
   it("chưa có id thì không gọi API", () => {
     const { result } = renderHook(() => usePracticeSubmission(undefined), { wrapper });
     expect(result.current.fetchStatus).toBe("idle");
+  });
+});
+
+describe("usePracticeProblem", () => {
+  it("mở lại trang thì tải lại đề dù cache còn mới", async () => {
+    let calls = 0;
+    server.use(
+      http.get(`${API}/practice/problems/102`, () => {
+        calls += 1;
+        return HttpResponse.json({ ...mockPracticeProblem, solved: calls > 1 });
+      }),
+    );
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } });
+    const shared = ({ children }: { children: ReactNode }) => <QueryClientProvider client={client}>{children}</QueryClientProvider>;
+    const first = renderHook(() => usePracticeProblem(102), { wrapper: shared });
+    await waitFor(() => expect(first.result.current.data?.solved).toBe(false));
+    first.unmount();
+
+    const second = renderHook(() => usePracticeProblem(102), { wrapper: shared });
+    await waitFor(() => expect(second.result.current.data?.solved).toBe(true));
   });
 });

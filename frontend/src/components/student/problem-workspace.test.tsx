@@ -7,6 +7,7 @@ import { http, HttpResponse } from "msw";
 
 import { ProblemWorkspace, type ProblemWorkspaceProps } from "./problem-workspace";
 import { LocaleProvider, resetLocaleStore, setStoredLocale } from "@/lib/i18n";
+import { usePracticeProblem } from "@/lib/hooks/use-practice";
 import { mockPracticeProblem } from "@/test/fixtures/practice";
 import { server } from "@/test/mocks/server";
 import { renderWithProviders } from "@/test/utils/render";
@@ -127,5 +128,35 @@ describe("ProblemWorkspace — nộp bài", () => {
     expect(editor()).toHaveValue("code của tôi");
     await user.click(screen.getByRole("button", { name: "bài khác" }));
     expect(editor()).toHaveValue("# bài khác");
+  });
+
+  it("usePracticeProblem tải lại đề thì cập nhật đề nhưng giữ code đang soạn", async () => {
+    let calls = 0;
+    server.use(
+      http.get(`${API}/practice/problems/102`, () => {
+        calls += 1;
+        return HttpResponse.json({ ...mockPracticeProblem, description: `Đề lần ${calls}` });
+      }),
+    );
+    function Page() {
+      const query = usePracticeProblem(102);
+      return (
+        <>
+          <button type="button" onClick={() => void query.refetch()}>tải lại</button>
+          {query.data && <ProblemWorkspace problem={query.data} header={() => null} onRun={vi.fn()} onSubmit={vi.fn()} />}
+        </>
+      );
+    }
+    const user = userEvent.setup();
+    renderWithProviders(<Page />);
+    await screen.findByText("Đề lần 1");
+    const editor = screen.getByLabelText("Mã nguồn bài nộp");
+    await user.clear(editor);
+    await user.paste("code của tôi");
+
+    await user.click(screen.getByRole("button", { name: "tải lại" }));
+
+    expect(await screen.findByText("Đề lần 2")).toBeInTheDocument();
+    expect(screen.getByLabelText("Mã nguồn bài nộp")).toHaveValue("code của tôi");
   });
 });

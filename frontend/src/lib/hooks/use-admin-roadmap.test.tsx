@@ -7,11 +7,16 @@ import { http, HttpResponse } from "msw";
 import {
   useAdminStage,
   useAdminStages,
+  useCreateStage,
   useDeleteStage,
+  usePublishStage,
   useReorderStages,
+  useReplaceStageItems,
   useSetPracticeEnabled,
+  useUnpublishStage,
   useUpdateStage,
 } from "./use-admin-roadmap";
+import { adminKeys } from "@/lib/hooks/use-admin";
 import { mockAdminStages } from "@/test/fixtures/practice";
 import { server } from "@/test/mocks/server";
 
@@ -74,5 +79,40 @@ describe("mutation của Admin", () => {
     const { result } = renderHook(() => useSetPracticeEnabled(5), { wrapper });
     await act(() => result.current.mutateAsync(false));
     expect(body).toEqual({ practice_enabled: false });
+  });
+
+  it("vừa tạo xong là đọc được chặng mới, không chờ tải lại danh sách", async () => {
+    let listCalls = 0;
+    server.use(
+      http.get(`${API}/admin/roadmap/stages`, () => {
+        listCalls += 1;
+        // Lần tải lại sau khi tạo không bao giờ xong: dữ liệu phải đến từ cache.
+        return listCalls === 1 ? HttpResponse.json(mockAdminStages) : new Promise<Response>(() => {});
+      }),
+    );
+    const { result } = renderHook(() => ({ list: useAdminStages(), created: useAdminStage(3), create: useCreateStage() }), { wrapper });
+    await waitFor(() => expect(result.current.created.data).toBeNull());
+
+    await act(() => result.current.create.mutateAsync({ title_vi: "Bảng băm", title_en: "Hash tables" }));
+
+    await waitFor(() => expect(result.current.created.data).toMatchObject({ title_vi: "Bảng băm", position: 3 }));
+    expect(result.current.list.data?.map((stage) => stage.stage_id)).toEqual([1, 2, 3]);
+  });
+
+  it.each(["publish", "unpublish", "items", "remove"] as const)("%s làm cũ dữ liệu bài ngân hàng", async (action) => {
+    const client = new QueryClient();
+    const key = [...adminKeys.problems, "detail", 201];
+    client.setQueryData(key, { id: 201, in_roadmap: false });
+    const { result } = renderHook(
+      () => ({ publish: usePublishStage(), unpublish: useUnpublishStage(), items: useReplaceStageItems(), remove: useDeleteStage() }),
+      { wrapper: ({ children }: { children: ReactNode }) => <QueryClientProvider client={client}>{children}</QueryClientProvider> },
+    );
+
+    await act(async () => {
+      if (action === "items") await result.current.items.mutateAsync({ stageId: 2, items: [] });
+      else await result.current[action].mutateAsync(2);
+    });
+
+    expect(client.getQueryState(key)?.isInvalidated).toBe(true);
   });
 });

@@ -41,16 +41,20 @@ export function useRoadmapHealth() {
   return useQuery({ queryKey: adminRoadmapKeys.health(), queryFn: getRoadmapHealth });
 }
 
-/** Thao tác trả về một chặng: ghi chặng đó vào danh sách ngay, rồi tải lại phần còn lại. */
+/** Thao tác trả về một chặng: ghi chặng đó vào danh sách ngay (chặng mới thì thêm vào cuối), rồi tải lại phần còn lại. */
 function useStageMutation<TVariables>(mutationFn: (variables: TVariables) => Promise<AdminStage>) {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn,
     onSuccess: (stage) => {
       queryClient.setQueryData<AdminStage[]>(adminRoadmapKeys.stages(), (old) =>
-        old?.map((item) => (item.stage_id === stage.stage_id ? stage : item)),
+        old?.some((item) => item.stage_id === stage.stage_id)
+          ? old.map((item) => (item.stage_id === stage.stage_id ? stage : item))
+          : old && [...old, stage],
       );
       void queryClient.invalidateQueries({ queryKey: adminRoadmapKeys.all });
+      // `in_roadmap` của bài ngân hàng đổi theo danh sách bài và trạng thái công bố của chặng.
+      void queryClient.invalidateQueries({ queryKey: adminKeys.problems });
     },
   });
 }
@@ -85,7 +89,10 @@ export function useDeleteStage() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (stageId: number) => deleteStage(stageId),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: adminRoadmapKeys.all }),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: adminRoadmapKeys.all });
+      void queryClient.invalidateQueries({ queryKey: adminKeys.problems });
+    },
   });
 }
 

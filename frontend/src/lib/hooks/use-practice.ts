@@ -48,11 +48,16 @@ export function usePracticeStage(stageId: number | undefined) {
   });
 }
 
+/**
+ * Đề luyện tập. Luôn tải lại khi mở trang vì `solved` và `complexity` đổi theo kết quả chấm;
+ * `ProblemWorkspace` giữ code đang soạn khi đề được tải lại.
+ */
 export function usePracticeProblem(problemId: number | undefined) {
   return useQuery({
     queryKey: practiceKeys.problem(problemId),
     queryFn: () => getPracticeProblem(problemId as number),
     enabled: problemId !== undefined,
+    staleTime: 0,
   });
 }
 

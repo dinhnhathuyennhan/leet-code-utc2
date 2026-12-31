@@ -37,6 +37,14 @@ const COMPONENTS: Components = {
   ),
   th: ({ children }) => <th className="border bg-muted px-3 py-2 font-semibold">{children}</th>,
   td: ({ children }) => <td className="border px-3 py-2">{children}</td>,
+  img: ({ src, alt }) =>
+    // URL bị chặn thì react-markdown trả `src` rỗng: chỉ hiện chữ thay thế.
+    src ? (
+      // eslint-disable-next-line @next/next/no-img-element -- ảnh từ nội dung, không biết trước kích thước và tên miền
+      <img src={src} alt={alt ?? ""} loading="lazy" className="inline-block h-auto max-w-full rounded-lg" />
+    ) : (
+      <span>{alt}</span>
+    ),
   a: ({ href, children }) => {
     // react-markdown đổi URL có giao thức nguy hiểm (javascript:, data:...) thành chuỗi rỗng.
     if (!href) return <span>{children}</span>;

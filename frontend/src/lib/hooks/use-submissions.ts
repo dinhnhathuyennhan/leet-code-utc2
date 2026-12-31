@@ -10,6 +10,7 @@ import {
   submitAssignment,
 } from "@/lib/api/endpoints/submissions";
 import type { RunCodeResponse } from "@/lib/api/endpoints/submissions";
+import { ApiError } from "@/lib/api/error";
 import { getCourseById, getProblemDetail } from "@/lib/api/endpoints/courses";
 import { translate } from "@/lib/i18n";
 import type {
@@ -49,11 +50,22 @@ export function useMySubmissionDetail(id: string | number | undefined) {
   });
 }
 
+const RESULT_POLL_MS = 1_500;
+
+/** Số lần tải lỗi liên tiếp tối đa khi chưa lấy được kết quả nào, để không poll mãi khi backend hỏng. */
+export const MAX_RESULT_ERRORS = 20;
+
+/** Lỗi có thể tự hết: mất mạng hoặc lỗi máy chủ. Lỗi 4xx (vd 403, 404) thì thử lại cũng vô ích. */
+function isTransientError(error: unknown): boolean {
+  return error instanceof ApiError && (error.isNetworkError || error.status >= 500);
+}
+
 /**
  * Kết quả chấm của một bài nộp, tự poll cho tới khi backend chấm xong.
  *
  * Backend chấm nền nên trạng thái ban đầu là `pending`/`processing`; hook này
- * poll lại mỗi 1.5s và tự dừng khi trạng thái đã kết thúc.
+ * poll lại mỗi 1.5s và tự dừng khi trạng thái đã kết thúc. Lần tải đầu lỗi tạm thời thì
+ * cũng thử lại, tối đa `MAX_RESULT_ERRORS` lần.
  */
 export function useSubmissionResult(id: string | number | undefined) {
   return useQuery({
@@ -61,8 +73,11 @@ export function useSubmissionResult(id: string | number | undefined) {
     queryFn: () => getSubmissionResult(id as string | number),
     enabled: id !== undefined && id !== "",
     refetchInterval: (query) => {
-      const status = query.state.data?.status;
-      return status === "pending" || status === "processing" ? 1_500 : false;
+      const { data, error, errorUpdateCount } = query.state;
+      if (!data) {
+        return isTransientError(error) && errorUpdateCount < MAX_RESULT_ERRORS ? RESULT_POLL_MS : false;
+      }
+      return data.status === "pending" || data.status === "processing" ? RESULT_POLL_MS : false;
     },
   });
 }

@@ -168,7 +168,7 @@ export const handlers = [
   http.post(`${API}/admin/roadmap/stages`, async ({ request }) => {
     const data = (await request.json()) as object;
     return HttpResponse.json(
-      { ...mockAdminStages[1], items: [], stage_id: 3, position: 2, ...data },
+      { ...mockAdminStages[1], items: [], stage_id: 3, position: 3, ...data },
       { status: 201 },
     );
   }),
@@ -176,7 +176,7 @@ export const handlers = [
   http.patch(`${API}/admin/roadmap/stages/reorder`, async ({ request }) => {
     const { order } = (await request.json()) as { order: number[] };
     return HttpResponse.json(
-      order.map((id, position) => ({ ...mockAdminStages.find((stage) => stage.stage_id === id), position })),
+      order.map((id, index) => ({ ...mockAdminStages.find((stage) => stage.stage_id === id), position: index + 1 })),
     );
   }),
   http.patch(`${API}/admin/roadmap/stages/:stageId`, async ({ params, request }) =>

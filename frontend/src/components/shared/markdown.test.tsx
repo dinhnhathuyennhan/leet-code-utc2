@@ -49,4 +49,14 @@ describe("Markdown", () => {
     const { container } = render(<Markdown>{""}</Markdown>);
     expect(container).toHaveTextContent("");
   });
+
+  it("dựng ảnh; URL bị chặn thì chỉ hiện chữ thay thế", () => {
+    const { container } = render(
+      <Markdown>{"![Sơ đồ mảng](https://example.com/a.png)\n\n![ảnh hỏng](javascript:alert(1))\n\n![](data:image/svg+xml,x)"}</Markdown>,
+    );
+
+    expect(screen.getByRole("img", { name: "Sơ đồ mảng" })).toHaveAttribute("src", "https://example.com/a.png");
+    expect(container.querySelectorAll("img")).toHaveLength(1);
+    expect(screen.getByText("ảnh hỏng")).toBeInTheDocument();
+  });
 });

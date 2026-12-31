@@ -1,0 +1,251 @@
+/** Trang làm bài luyện tập `/student/practice/problems/[id]`: nộp, chấm lại, báo qua chặng. */
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { QueryClient } from "@tanstack/react-query";
+import { http, HttpResponse } from "msw";
+
+import PracticeProblemPage from "@/app/(dashboard)/student/practice/problems/[id]/page";
+import { practiceKeys } from "@/lib/hooks/use-practice";
+import { LocaleProvider, resetLocaleStore, setStoredLocale } from "@/lib/i18n";
+import type { PracticeProblem, Roadmap } from "@/lib/types/practice";
+import { mockPracticeProblem, mockRoadmap, mockRoadmapStages } from "@/test/fixtures/practice";
+import { server } from "@/test/mocks/server";
+import { renderWithProviders } from "@/test/utils/render";
+
+const route = vi.hoisted(() => ({ id: "102" }));
+vi.mock("next/navigation", () => ({
+  useParams: () => ({ id: route.id }),
+  usePathname: () => `/student/practice/problems/${route.id}`,
+}));
+const toast = vi.hoisted(() => ({ error: vi.fn(), success: vi.fn() }));
+vi.mock("sonner", () => ({ toast }));
+
+const API = "http://localhost:8000";
+const [FIRST, SECOND, THIRD] = mockRoadmapStages;
+
+/** Lộ trình sau khi qua chặng 2: chặng 3 mở ra. */
+const AFTER_PASS: Roadmap = {
+  stages: [FIRST, { ...SECOND, status: "passed", passed_via: "completed", required_solved: 5, apply_solved: 2 }, { ...THIRD, status: "unlocked" }],
+  current_stage_id: 3,
+};
+const ALL_PASSED: Roadmap = { stages: AFTER_PASS.stages.slice(0, 2), current_stage_id: null };
+
+/**
+ * API giả: lộ trình là `before` tới khi có một bài nộp `accepted`, sau đó là `after`.
+ * `results` là trạng thái chấm lần lượt trả về.
+ */
+function mockApi({
+  before = mockRoadmap, after = AFTER_PASS, results = ["accepted"], problem = {},
+}: { before?: Roadmap; after?: Roadmap; results?: string[]; problem?: Partial<PracticeProblem> } = {}) {
+  const state = { roadmapCalls: 0, regraded: 0, polls: 0, accepted: false };
+  server.use(
+    http.get(`${API}/practice/roadmap`, () => {
+      state.roadmapCalls += 1;
+      return HttpResponse.json(state.accepted ? after : before);
+    }),
+    http.get(`${API}/practice/problems/102`, () => HttpResponse.json({
+      ...mockPracticeProblem, ...problem,
+      ...(state.accepted && { solved: true, complexity: "O(n)" }),
+    })),
+    http.get(`${API}/submissions/903/result`, () => {
+      const status = results[Math.min(state.polls, results.length - 1)];
+      state.polls += 1;
+      state.accepted ||= status === "accepted";
+      return HttpResponse.json({
+        submission_id: 903, status, passed_count: status === "accepted" ? 10 : 0, total_testcases: 10, compile_output: null,
+      });
+    }),
+    http.post(`${API}/practice/submissions/903/regrade`, () => {
+      state.regraded += 1;
+      return HttpResponse.json({ submission_id: 903, status: "pending" }, { status: 202 });
+    }),
+  );
+  return state;
+}
+
+const editor = () => screen.getByLabelText("Mã nguồn bài nộp");
+const submitButton = () => screen.getByRole("button", { name: /Nộp bài/ });
+const PASSED_TEXT = "Bạn đã qua chặng 2: Mảng và chuỗi!";
+
+async function renderPage(queryClient?: QueryClient) {
+  const user = userEvent.setup();
+  renderWithProviders(<PracticeProblemPage />, { queryClient });
+  await screen.findByText(mockPracticeProblem.description);
+  await screen.findByRole("link", { name: "Chặng 2: Mảng và chuỗi" });
+  return user;
+}
+
+beforeEach(() => {
+  window.localStorage.clear();
+  resetLocaleStore();
+  route.id = "102";
+  toast.error.mockReset();
+  toast.success.mockReset();
+});
+
+describe("PracticeProblemPage: đề bài", () => {
+  it("che gợi ý, chưa giải thì không hiện độ phức tạp, có link về chặng", async () => {
+    mockApi();
+    await renderPage();
+
+    expect(screen.getByRole("heading", { name: "Đếm nguyên âm", level: 1 })).toBeInTheDocument();
+    expect(screen.queryByText("Duyệt từng ký tự.")).not.toBeInTheDocument();
+    expect(screen.queryByText("Độ phức tạp")).not.toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Chặng 2: Mảng và chuỗi" })).toHaveAttribute("href", "/student/practice/stages/2");
+  });
+
+  it("bài đã giải: có nhãn Đã giải và độ phức tạp", async () => {
+    mockApi({ problem: { solved: true, complexity: "O(n)" } });
+    await renderPage();
+
+    expect(screen.getByText("Đã giải")).toBeInTheDocument();
+    expect(screen.getByText("O(n)")).toBeInTheDocument();
+  });
+
+  it("bài không thuộc chặng nào thì link về lộ trình", async () => {
+    mockApi({ problem: { stage_id: null } });
+    renderWithProviders(<PracticeProblemPage />);
+
+    expect(await screen.findByRole("link", { name: "Về lộ trình" })).toHaveAttribute("href", "/student/practice");
+  });
+
+  it.each(["404", "abc"])("bài không mở được (%s): báo không tìm thấy", async (id) => {
+    route.id = id;
+    server.use(http.get(`${API}/practice/problems/404`, () =>
+      HttpResponse.json({ error_code: "NOT_FOUND", message: "Không tìm thấy bài tập" }, { status: 404 })));
+    renderWithProviders(<PracticeProblemPage />);
+
+    expect(await screen.findByText("Không mở được bài này")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Thử lại/ })).not.toBeInTheDocument();
+  });
+});
+
+describe("PracticeProblemPage: qua chặng", () => {
+  it("vừa qua chặng thì báo và có nút sang chặng kế", async () => {
+    mockApi();
+    const user = await renderPage();
+    expect(screen.queryByText(PASSED_TEXT)).not.toBeInTheDocument();
+
+    await user.click(submitButton());
+
+    const banner = (await screen.findByText(PASSED_TEXT)).closest<HTMLElement>("[role=status]");
+    expect(within(banner!).getByRole("link", { name: "Sang chặng 3: Bảng băm" })).toHaveAttribute("href", "/student/practice/stages/3");
+  });
+
+  it("qua chặng cuối: báo đã qua hết lộ trình", async () => {
+    mockApi({ before: { stages: [FIRST, SECOND], current_stage_id: 2 }, after: ALL_PASSED });
+    const user = await renderPage();
+    await user.click(submitButton());
+
+    expect(await screen.findByText(PASSED_TEXT)).toBeInTheDocument();
+    expect(screen.getByText("Bạn đã qua hết các chặng của lộ trình.")).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: /Sang chặng/ })).not.toBeInTheDocument();
+  });
+
+  it("nộp đúng nhưng chưa đủ điều kiện thì không báo qua chặng", async () => {
+    const state = mockApi({ after: mockRoadmap });
+    const user = await renderPage();
+    await user.click(submitButton());
+
+    expect(await screen.findByRole("link", { name: "Về danh sách bài của chặng" })).toBeInTheDocument();
+    await waitFor(() => expect(state.roadmapCalls).toBe(2));
+    expect(screen.queryByText(PASSED_TEXT)).not.toBeInTheDocument();
+  });
+
+  it("chặng đã qua từ trước: mở trang và nộp lại đều không báo", async () => {
+    const state = mockApi({ before: AFTER_PASS });
+    const user = await renderPage();
+    expect(screen.queryByText(PASSED_TEXT)).not.toBeInTheDocument();
+    await user.click(submitButton());
+
+    await screen.findByRole("link", { name: "Về danh sách bài của chặng" });
+    await waitFor(() => expect(state.roadmapCalls).toBe(2));
+    expect(screen.queryByText(PASSED_TEXT)).not.toBeInTheDocument();
+  });
+
+  it("cache cũ ghi chặng đang mở, tải về đã qua: không báo nhầm", async () => {
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    queryClient.setQueryData(practiceKeys.roadmap(), mockRoadmap);
+    const state = mockApi({ before: AFTER_PASS });
+    const user = await renderPage(queryClient);
+    await waitFor(() => expect(queryClient.getQueryData<Roadmap>(practiceKeys.roadmap())?.current_stage_id).toBe(3));
+    await user.click(submitButton());
+
+    await screen.findByRole("link", { name: "Về danh sách bài của chặng" });
+    await waitFor(() => expect(state.roadmapCalls).toBe(2));
+    expect(screen.queryByText(PASSED_TEXT)).not.toBeInTheDocument();
+  });
+});
+
+describe("PracticeProblemPage: lỗi", () => {
+  it("internal_error: chấm lại được, chấm xong vẫn báo qua chặng", async () => {
+    const state = mockApi({ results: ["internal_error", "pending", "accepted"] });
+    const user = await renderPage();
+    await user.click(submitButton());
+
+    await user.click(await screen.findByRole("button", { name: "Chấm lại" }));
+
+    expect(await screen.findByText(PASSED_TEXT, {}, { timeout: 4000 })).toBeInTheDocument();
+    expect(state.regraded).toBe(1);
+    expect(screen.queryByRole("button", { name: "Chấm lại" })).not.toBeInTheDocument();
+    // Chờ poll thật (~1,5 giây) nên cho rộng hơn mặc định 5 giây khi CI tải nặng.
+  }, 15_000);
+
+  it("chấm lại bị từ chối: báo lỗi và vẫn bấm lại được", async () => {
+    mockApi({ results: ["internal_error"] });
+    server.use(http.post(`${API}/practice/submissions/903/regrade`, () =>
+      HttpResponse.json({ error_code: "CONFLICT", message: "Bạn có bài đang được chấm" }, { status: 409 })));
+    const user = await renderPage();
+    await user.click(submitButton());
+    await user.click(await screen.findByRole("button", { name: "Chấm lại" }));
+
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith("Bạn có bài đang được chấm"));
+    expect(screen.getByRole("button", { name: "Chấm lại" })).toBeEnabled();
+  });
+
+  it("bài đang tắt luyện tập (409): hiện lý do, giữ nguyên code", async () => {
+    mockApi();
+    server.use(http.post(`${API}/practice/problems/102/submissions`, () =>
+      HttpResponse.json({ error_code: "CONFLICT", message: "Bài tập đang tắt luyện tập" }, { status: 409 })));
+    const user = await renderPage();
+    await user.clear(editor());
+    await user.paste("print(1)");
+    await user.click(submitButton());
+
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith("Bài tập đang tắt luyện tập"));
+    expect(toast.error).toHaveBeenCalledTimes(1);
+    expect(editor()).toHaveValue("print(1)");
+    expect(submitButton()).toBeEnabled();
+  });
+
+  it("tải lại ngầm bị lỗi thì giữ code đang soạn", async () => {
+    mockApi();
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const user = await renderPage(queryClient);
+    await user.clear(editor());
+    await user.paste("print(1)");
+
+    server.use(
+      http.get(`${API}/practice/problems/102`, () => HttpResponse.json({}, { status: 500 })),
+      http.get(`${API}/practice/roadmap`, () => HttpResponse.json({}, { status: 500 })),
+    );
+    await queryClient.refetchQueries();
+
+    await waitFor(() =>
+      expect(queryClient.getQueryCache().getAll().filter((query) => query.state.status === "error")).toHaveLength(2));
+    expect(editor()).toHaveValue("print(1)");
+  });
+
+  it("tiếng Anh: thông báo qua chặng bằng tiếng Anh", async () => {
+    setStoredLocale("en");
+    mockApi();
+    const user = userEvent.setup();
+    renderWithProviders(<LocaleProvider><PracticeProblemPage /></LocaleProvider>);
+    await screen.findByRole("link", { name: "Stage 2: Arrays and strings" });
+    await user.click(screen.getByRole("button", { name: /Submit/ }));
+
+    expect(await screen.findByText("You passed stage 2: Arrays and strings!")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Go to stage 3: Hash tables" })).toBeInTheDocument();
+  });
+});

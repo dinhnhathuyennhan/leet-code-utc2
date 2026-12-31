@@ -10,10 +10,11 @@ from sqlmodel import Session, select
 from app.core.dependencies import Role
 from app.core.exceptions import ConflictError, InvalidFormatError
 from app.core.utils.datetime_utils import VN_TZ, as_utc, now_utc
-from app.models import Problem, ProblemSolve, RoadmapItem, Submission
+from app.models import Lesson, Problem, ProblemSolve, RoadmapItem, StudentStage, Submission
 from app.models import Testcase as CaseRow
 from app.modules.lessons import service as lesson_service
 from app.modules.lessons.schemas import LessonDuplicateRequest
+from app.modules.practice import progress
 from app.modules.problems import service as problem_service
 from app.modules.problems.schemas import (
     AdminTestcaseMutation,
@@ -43,6 +44,7 @@ pytest_plugins = ("tests.support.fixtures.db_fixtures",)
 FINISHED = ("accepted", "wrong_answer", "compile_error", "internal_error")
 ACTIVE = ("pending", "processing")
 OLD_UPDATE = datetime(2026, 1, 5, tzinfo=VN_TZ)
+RENAMED_SIGNATURE = {**SOLVE_SIGNATURE, "function_name": "add"}
 
 
 @pytest.fixture
@@ -598,6 +600,11 @@ class TestStageLocking:
         }[name]()
         assert locks == ["roadmap_stage", "problem"]
 
+    def test_signature_change_locks_only_the_problem(self, session, bank, linked, locks):
+        renamed = {**SOLVE_SIGNATURE, "function_name": "add"}
+        problem_service.update_bank_problem(session, bank.problem_id, _patch(signature=renamed))
+        assert locks == ["problem"]
+
     def test_plain_edit_locks_only_the_problem(self, session, bank, locks):
         problem_service.update_bank_problem(session, bank.problem_id, _patch(title="Tên mới"))
         assert locks == ["problem"]
@@ -637,3 +644,93 @@ class TestStageLocking:
         with pytest.raises(ConflictError, match="ít nhất một testcase"):
             problem_service.delete_admin_testcase(session, problem.problem_id, case.testcase_id)
         assert len(_cases(session, problem)) == 1
+
+
+# ---------- Đổi chữ ký bài ngân hàng: bản sao chữ ký cũ không còn là bài này ----------
+
+
+class TestBankSignatureChange:
+    @pytest.fixture
+    def solved(self, session, linked, bank, student):
+        """Sinh viên đã giải bản sao, tiến độ ghi cho bài ngân hàng."""
+        make_submission(session, linked, student, status="accepted", passed_count=11)
+        session.commit()
+        progress.sync_progress(session, student.user_id)
+        assert progress.solved_problem_ids(session, student.user_id) == {bank.problem_id}
+
+    def _patch_bank(self, session, bank, **fields):
+        problem_service.update_bank_problem(session, bank.problem_id, _patch(**fields))
+        session.expire_all()
+
+    def test_copies_are_unlinked_and_no_longer_count(
+        self, session, course, linked, bank, student, solved
+    ):
+        other_bank = _problem(session, title="Other")
+        second = _problem(
+            session, make_lesson(session, course, lesson_name="L2", lesson_number=2),
+            source_problem_id=bank.problem_id,
+        )
+        unrelated = _problem(session, session.get(Lesson, linked.lesson_id),
+                             source_problem_id=other_bank.problem_id)
+        make_solve(session, student, other_bank)
+
+        self._patch_bank(session, bank, signature=RENAMED_SIGNATURE)
+
+        assert (linked.source_problem_id, second.source_problem_id) == (None, None)
+        assert unrelated.source_problem_id == other_bank.problem_id
+        expected = {linked.problem_id, other_bank.problem_id}
+        assert progress.solved_problem_ids(session, student.user_id) == expected
+        progress.sync_progress(session, student.user_id)
+        assert progress.solved_problem_ids(session, student.user_id) == expected
+
+    @pytest.mark.parametrize("counts", [True, False])
+    def test_solve_moves_to_the_copy_with_time_and_streak_flag(
+        self, session, linked, bank, student, solved, counts
+    ):
+        """Dữ liệu cũ có ``counts_for_streak = false``: xoá rồi để sync ghi lại sẽ thành true."""
+        solve = session.get(ProblemSolve, (student.user_id, bank.problem_id))
+        solve.counts_for_streak, solved_at = counts, as_utc(solve.first_solved_at)
+        session.commit()
+
+        self._patch_bank(session, bank, signature=RENAMED_SIGNATURE)
+        progress.sync_progress(session, student.user_id)
+
+        moved = session.exec(select(ProblemSolve)).one()
+        assert moved.problem_id == linked.problem_id
+        assert (as_utc(moved.first_solved_at), moved.counts_for_streak) == (solved_at, counts)
+
+    def test_passed_stage_is_kept(self, session, bank, student, solved):
+        stage = make_stage(session, 1)
+        make_stage_item(session, stage, bank, "practice")
+        passed_at = datetime(2026, 1, 11, tzinfo=VN_TZ)
+        session.add(StudentStage(
+            student_id=student.user_id, stage_id=stage.stage_id,
+            unlocked_at=passed_at, passed_at=passed_at, passed_via="completed",
+        ))
+        session.commit()
+
+        self._patch_bank(session, bank, signature=RENAMED_SIGNATURE)
+        progress.sync_progress(session, student.user_id)
+
+        assert session.exec(select(StudentStage)).one().passed_via == "completed"
+
+    @pytest.mark.parametrize(
+        "fields", [{"signature": dict(SOLVE_SIGNATURE)}, {"title": "Tên mới"}],
+        ids=["same-signature", "title-only"],
+    )
+    def test_other_edits_keep_link_and_solve(self, session, linked, bank, student, solved, fields):
+        self._patch_bank(session, bank, **fields)
+
+        assert linked.source_problem_id == bank.problem_id
+        assert progress.solved_problem_ids(session, student.user_id) == {bank.problem_id}
+
+    def test_rejected_change_keeps_link_and_solve(self, session, linked, bank, student, solved):
+        make_submission(session, bank, student, status="wrong_answer")
+        session.commit()
+        with pytest.raises(ConflictError):
+            problem_service.update_bank_problem(
+                session, bank.problem_id, _patch(signature=RENAMED_SIGNATURE))
+        session.rollback()
+
+        assert linked.source_problem_id == bank.problem_id
+        assert progress.solved_problem_ids(session, student.user_id) == {bank.problem_id}

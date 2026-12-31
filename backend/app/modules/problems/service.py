@@ -1,7 +1,8 @@
 from datetime import datetime
 
+from sqlalchemy import insert
 from sqlalchemy.exc import IntegrityError
-from sqlmodel import Session, func, select, or_
+from sqlmodel import Session, delete, func, select, or_, update
 
 from app.core.utils.datetime_utils import as_utc, now_utc, vn_day_end, vn_day_start
 from app.core.exceptions import ConflictError, ForbiddenError, InvalidFormatError, NotFoundError
@@ -29,7 +30,8 @@ from app.modules.courses.access import (
     get_lesson_in_course, get_manageable_course, get_problem_in_lesson, get_viewable_course,
 )
 from app.models import (
-    Course, Lesson, Problem, ProblemTag, RoadmapItem, RoadmapStage, Submission, Testcase, User,
+    Course, Lesson, Problem, ProblemSolve, ProblemTag, RoadmapItem, RoadmapStage, Submission,
+    Testcase, User,
 )
 from app.modules.submissions.judge0.signature import parse_signature, validate_testcase
 from app.modules.submissions.judge0.signature.problem import (
@@ -760,6 +762,40 @@ GRADING_LOCKED_MESSAGE = "Bài đã có bài nộp, không thể sửa thông ti
 LEGACY_CONVERSION_MESSAGE = "Bài tập cũ cần gửi kèm testcases JSON khi thêm signature"
 
 
+def _unlink_copies(session: Session, bank_problem_id: int) -> None:
+    """Cắt mọi bản sao trên lớp khỏi bài ngân hàng vừa đổi chữ ký. Không commit.
+
+    Chữ ký chỉ đổi được khi chưa ai nộp trực tiếp, nên mọi ``problem_solve`` của bài ngân hàng
+    đều đến từ bản sao: chuyển sang id bản sao. Không xoá rồi chờ ``sync_progress`` ghi lại, vì
+    dòng ghi lại luôn có ``counts_for_streak = true``, làm bài giải cũ được tính lửa.
+    """
+    solved_copies = (
+        select(
+            Submission.student_id,
+            Submission.problem_id,
+            func.min(Submission.submitted_datetime),
+            ProblemSolve.counts_for_streak,
+        )
+        .join(Problem, Problem.problem_id == Submission.problem_id)
+        .join(ProblemSolve, ProblemSolve.student_id == Submission.student_id)
+        .where(
+            Problem.source_problem_id == bank_problem_id,
+            ProblemSolve.problem_id == bank_problem_id,
+            Submission.status == "accepted",
+        )
+        .group_by(Submission.student_id, Submission.problem_id, ProblemSolve.counts_for_streak)
+    )
+    session.exec(insert(ProblemSolve).from_select(
+        ["student_id", "problem_id", "first_solved_at", "counts_for_streak"], solved_copies
+    ))
+    session.exec(delete(ProblemSolve).where(ProblemSolve.problem_id == bank_problem_id))
+    session.exec(
+        update(Problem)
+        .where(Problem.source_problem_id == bank_problem_id)
+        .values(source_problem_id=None)
+    )
+
+
 def _apply_problem_update(
     session: Session, problem: Problem, data: ProblemUpdateRequest, *, keep_schedule: bool,
 ) -> None:
@@ -821,8 +857,11 @@ def _apply_problem_update(
     if signature_changed:
         problem.signature = data.signature
         problem.function_name = signature.function_name
-        if not in_bank:
-            problem.source_problem_id = None  # chữ ký khác thì không còn là bài nguồn
+        # Chữ ký khác thì bản sao và bài nguồn không còn là một bài
+        if in_bank:
+            _unlink_copies(session, problem.problem_id)
+        else:
+            problem.source_problem_id = None
     # Gửi lại đúng bộ testcase đang có thì không cần ghi lại.
     if testcases_changed:
         _replace_testcases(session, problem, [

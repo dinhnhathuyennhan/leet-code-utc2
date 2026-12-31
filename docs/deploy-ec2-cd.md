@@ -259,7 +259,7 @@ cat /etc/ssh/ssh_host_ed25519_key.pub
 
 **Chuyển sang RDS (từ bản 2.0.0):** `docker-compose.prod.yml` không còn service `postgres`. Trong `.env`:
 - Bỏ `POSTGRES_PASSWORD`; thêm `DB_SERVER` (endpoint RDS), `DB_PORT=5432`, `DB_NAME=ChamCodeDB`, `DB_USER=chamcode`, `DB_PASSWORD`, `DB_SSLMODE=require`.
-- `JUDGE0_URL=http://<private IP Judge0>:2358`, `JUDGE0_AUTH_TOKEN` = `AUTHN_TOKEN` trong `judge0.conf` của máy Judge0, `GRADING_WORKERS` = `COUNT` của Judge0.
+- `JUDGE0_URL=http://<private IP Judge0>:2358`, `JUDGE0_AUTH_TOKEN` = `AUTHN_TOKEN` trong `judge0.conf` của máy Judge0, `GRADING_WORKERS + PRACTICE_GRADING_WORKERS` không vượt `COUNT` của Judge0 (ví dụ `COUNT=4` thì đặt 3 và 1).
 - `TS_AUTHKEY` nếu dùng AI review qua Tailscale.
 
 Tạo user và DB trên RDS một lần (chạy trên `chamcode-app`, đăng nhập bằng master user):
@@ -281,6 +281,12 @@ Biến môi trường mới từ bản sau `1.0.0-rc.1`. Thêm tay vào `/opt/ch
 | `API_DOCS_ENABLED` | `false` | Ẩn Swagger `/docs`, `/redoc`, `/openapi.json` |
 | `GRADING_CHUNK_SIZE` | `10` | Chấm theo lô, dừng sớm sau test quá thời gian |
 | `GRADING_LEASE_SECONDS` | `120` (tuỳ chọn: không khai báo thì dùng 120; không để dòng rỗng `GRADING_LEASE_SECONDS=`, backend sẽ lỗi khi khởi động) | Thời hạn giữ quyền chấm một bài nộp. Backend dừng giữa chừng thì sau chừng này giây bài được chấm lại |
+| `PRACTICE_GRADING_WORKERS` | `1` (tối thiểu 1; không khai báo thì dùng 1) | Số bài luyện tập chấm song song, tách khỏi bài trên lớp |
+| `PRACTICE_RUN_CONCURRENCY` | `4` (tối thiểu 1; không khai báo thì dùng 4) | Số lượt chạy thử luyện tập cùng lúc; vượt thì sinh viên nhận 503 `JUDGE_BUSY` |
+
+Khi thêm khu luyện tập, giảm `GRADING_WORKERS` hoặc tăng `COUNT` nếu trước đó hai số đang bằng nhau. Backend không tự kiểm tra tổng này.
+
+Trước khi Admin chấm lại nhiều bài luyện tập, tăng `PRACTICE_GRADING_WORKERS` (vẫn giữ tổng ở trên) rồi khởi động lại backend. Với 1 worker, bài mới nộp phải chờ hết đợt, và Admin không sửa được testcase của bài đó tới khi chấm xong. Bài nộp kẹt ở `processing` cũng khoá việc sửa testcase; khởi động lại backend để bài được chấm lại. Chi tiết: [api-design-practice.md](api-design-practice.md#vận-hành).
 
 Đồng thời xoá `"go":{...}` khỏi `JUDGE_LANGUAGES`, vì Go đã bị loại bỏ. Nếu để sót, backend chỉ ghi cảnh báo và bỏ qua.
 
@@ -289,6 +295,20 @@ Migration `d712d1718327` tạo lại ràng buộc unique `(course_id, student_id
 ```bash
 bash deploy.sh db psql -c "SELECT course_id, student_id, count(*) FROM enrollment GROUP BY 1, 2 HAVING count(*) > 1;"
 ```
+
+Migration `d7e8f9a0b1c2` (khu luyện tập) thêm 4 bảng `roadmap_stage`, `roadmap_item`, `problem_solve`, `student_stage`, 3 cột ở `problem` và 2 cột ở `submission`. Migration cũng nạp dữ liệu cũ, không sửa bài nộp hay điểm:
+
+- nối bản sao trong lớp với bài ngân hàng (`source_problem_id`) khi tên, mô tả, ràng buộc và tên hàm trùng với **đúng một** bài. Trùng nhiều bài hoặc đã sửa nội dung thì không nối, nên bài giải ở bản sao đó không tính vào lộ trình;
+- ghi bài đã giải (`problem_solve`) từ các bài nộp `accepted` đã có, để sinh viên không phải làm lại.
+
+Kiểm tra sau khi deploy:
+
+```bash
+bash deploy.sh db psql -c "SELECT count(*) FILTER (WHERE source_problem_id IS NOT NULL) AS da_noi, count(*) AS ban_sao FROM problem WHERE lesson_id IS NOT NULL;"
+bash deploy.sh db psql -c "SELECT count(*) FROM problem_solve;"
+```
+
+Downgrade migration này **xoá toàn bộ lộ trình và tiến độ**, bài nộp vẫn giữ. Sau khi deploy, lộ trình rỗng cho tới khi Admin tạo và công bố chặng.
 
 `Caddyfile` đã thêm header bảo mật (HSTS, `X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy`, `Permissions-Policy`) và bỏ header `Server`. Sau lần deploy đầu tiên có thay đổi này, kiểm tra cấu hình bằng:
 

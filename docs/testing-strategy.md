@@ -6,7 +6,7 @@ Tài liệu này trả lời ba câu hỏi:
 2. Doanh nghiệp thường kiểm thử sản phẩm theo quy trình nào.
 3. Theo quy trình đó, test nào đang loãng (ngừng đầu tư thêm), module và luồng nghiệp vụ nào phải test kỹ.
 
-Số liệu lấy trên nhánh `develop` ngày 04/12/2026: backend đếm bằng `pytest --collect-only -q` (đã tính cả `parametrize`), frontend đếm số `it(...)`/`test(...)` trong `*.test.ts(x)`. Cập nhật lại khi số liệu thay đổi nhiều.
+Cập nhật 31/12/2026: bảng 1.1 (E2E, PostgreSQL), mục 5.2, mục 6 và mục 5.3 về khu luyện tập. Số liệu còn lại lấy trên nhánh `develop` ngày 04/12/2026: backend đếm bằng `pytest --collect-only -q` (đã tính cả `parametrize`), frontend đếm số `it(...)`/`test(...)` trong `*.test.ts(x)`. Cập nhật lại khi số liệu thay đổi nhiều.
 
 ---
 
@@ -19,17 +19,18 @@ Số liệu lấy trên nhánh `develop` ngày 04/12/2026: backend đếm bằng
 | Unit (backend) | `backend/tests/unit` | 46 file, **967** case | Có |
 | Integration (backend) | `backend/tests/integration/api`: gọi HTTP qua `TestClient`, DB SQLite in-memory, Judge0 giả lập | 16 file, **336** case | Có |
 | Unit/Component (frontend) | Vitest + MSW, `frontend/src/**/*.test.ts(x)` | 25 file, **190** case | Có |
-| E2E | `backend/tools/e2e_student_flow.py`, `e2e_ai_review.py`, `live_judge_check.py`, `frontend/test/e2e-create-and-solve.mjs` | 4 script | **Không**, chạy tay |
-| UI automation | `frontend/test/ui-test-student.mjs`, `ui-test-admin.mjs`, `ui-test-ai-review.mjs`: Playwright tự viết, đếm kết quả bằng hàm `check()` riêng | 3 script, khoảng 235 lần `check()` | **Không**, chạy tay, phụ thuộc dữ liệu seed |
+| Integration trên PostgreSQL (backend) | `backend/tests/integration/postgres`: khoá dòng, chạy đồng thời, migration | 6 file, **27** case (31/12/2026) | Có, job `backend-postgres`. Không đặt `RUN_POSTGRES_TESTS=1` thì tự bỏ qua |
+| E2E | `frontend/e2e/{access,admin,teacher,student,ai-review}`: Playwright | 6 file `*.spec.ts` | `access`, `admin`, `teacher`: **tự động mỗi đêm** (`e2e.yaml`). `student`, `ai-review`: chưa nằm trong workflow, chạy tay |
+| UI automation | `tools/selenium-tests/`: Selenium, trỏ tới môi trường đã deploy | 54 test case | **Tự động mỗi đêm** (`selenium.yaml`) |
 
 Nhận xét:
 
 - **Unit và integration: đủ.** Tổng 1.303 case backend, chạy khoảng 5,5 phút.
-- **E2E và UI automation: có viết nhưng chưa tự động.** Chúng cần backend, frontend, Judge0 (và Ollama) đang chạy sẵn, không nằm trong CI, nên chỉ được chạy khi có người nhớ chạy.
-- **Test "chết":** `backend/tests/e2e/flows/` có 2 file nhưng pytest **không thu thập được test nào**, vì chúng là script có hàm `main()`. Thực chất chúng là integration (TestClient + SQLite), không phải E2E. `test_live_api_flow_main_legacy.py` gần như trùng với `test_live_api_flow.py`. `tests/integration/api/test_edge_cases_main_legacy.py` (275 dòng) cũng không có test nào được chạy.
-- Toàn bộ test backend chạy trên **SQLite**. Khác biệt riêng của PostgreSQL (window function trong `best_grade_scores`, múi giờ, ràng buộc) chưa được kiểm tra ở đâu.
+- **E2E và UI automation: đã chạy theo lịch mỗi đêm và chạy tay được, không chạy ở từng PR.** `e2e.yaml` dựng PostgreSQL, backend và frontend tạm, không có Judge0 và Ollama. `selenium.yaml` chạy trên môi trường đã deploy, cần khai báo tài khoản admin trong secrets. Luồng cần Judge0 của Playwright (`student`) và AI review vẫn phải chạy tay.
+- **Test "chết"** nêu ở mục 4.1 (`backend/tests/e2e/`, `test_edge_cases_main_legacy.py`) đã được xoá.
+- Phần lớn test backend chạy trên **SQLite**, vốn bỏ qua mọi mệnh đề khoá dòng. Khoá, chạy đồng thời và migration được kiểm trên PostgreSQL thật ở `tests/integration/postgres`.
 
-Tỉ lệ hiện tại tính theo số case: unit 74%, integration 26%, E2E tự động 0%.
+Tỉ lệ ngày 04/12/2026 tính theo số case: unit 74%, integration 26%; khi đó chưa có E2E tự động.
 
 ### 1.2. Test đang dồn vào đâu (backend)
 
@@ -228,7 +229,7 @@ Kiểm tra ngày 04/12/2026: integration test hiện **chưa gọi** route nộp
 - Tạo, sửa, xoá buổi; `reorder`; nhân bản buổi.
 - Sinh viên không thấy bài chưa mở (`problem.start_datetime`).
 
-**Hạ tầng:** một job CI chạy integration trên PostgreSQL thật (service container) cho `best_grade_scores` (window function) và các truy vấn có múi giờ.
+**Hạ tầng:** đã có job CI `backend-postgres` chạy integration trên PostgreSQL thật.
 
 #### Frontend
 
@@ -250,11 +251,27 @@ Kiểm tra ngày 04/12/2026: integration test hiện **chưa gọi** route nộp
 
 Các luồng 1, 2, 4, 5 có thêm một bộ kiểm thử giao diện bằng Selenium (Python + pytest, Page Object Model) ở `tools/selenium-tests/`. Bộ này có 54 test case, chạy được trên Chrome/Firefox/Edge và xuất báo cáo HTML kèm báo cáo test case Excel `TestReport_<ngày>_<giờ>.xlsx`. Chạy bằng `tools/selenium-tests/run-tests.bat` (hoặc `.ps1`, `.sh`); chi tiết xem `tools/selenium-tests/README.md`.
 
-Hướng chuyển đổi:
+Tự động hoá hiện tại: Playwright chạy mỗi đêm luồng 2, 4, 5; Selenium chạy mỗi đêm luồng 1, 2, 4, 5. Luồng 3 (`frontend/e2e/student/judge-languages.spec.ts`) và 6 (`frontend/e2e/ai-review`) đã có kịch bản nhưng chạy tay. Khu luyện tập chưa có E2E trên trình duyệt.
 
-- Chuyển các script `frontend/test/*.mjs` sang runner `@playwright/test` (báo cáo, retry, chạy song song có sẵn).
-- Mỗi kịch bản **tự tạo dữ liệu riêng** như `e2e-create-and-solve.mjs`, không phụ thuộc tài khoản do `seed_demo_data` tạo (script này dự kiến bị xoá).
-- Chạy bằng một job CI riêng (chạy tay hoặc theo lịch đêm), dựng hệ thống bằng `docker compose`.
+Nguyên tắc:
+
+- Mỗi kịch bản **tự tạo dữ liệu riêng**, không phụ thuộc dữ liệu có sẵn.
+- Chạy bằng workflow riêng (chạy tay hoặc theo lịch đêm), không chặn PR.
+
+### 5.3. Khu luyện tập
+
+Rủi ro chính: ảnh hưởng điểm môn học, lộ testcase ẩn, mất tiến độ, và sai khi chạy đồng thời.
+
+| Kiểm tra | File (trong `backend/tests/`) |
+|---|---|
+| Luồng ghép qua API thật, Judge0 giả lập: Admin công bố chặng → sinh viên giải 5/6 bài → chặng sau mở → bảng điểm và file Excel của lớp không đổi; giải bản sao trên lớp thì lộ trình tăng | `integration/api/test_practice_flow.py` |
+| Ma trận endpoint × vai trò, so với tập route thật | `integration/api/test_practice_access.py` |
+| Từng endpoint | `integration/api/test_practice_roadmap.py`, `test_practice_submissions.py`, `test_admin_roadmap.py` |
+| Luật qua chặng, bù tiến độ | `unit/modules/practice/` |
+| Migration và nạp dữ liệu cũ | `unit/migrations/test_practice_backfill.py`, `integration/postgres/test_practice_migration_postgres.py` |
+| Khoá dòng và chạy đồng thời | `integration/postgres/test_practice_*_postgres.py`, `test_admin_roadmap_postgres.py` |
+
+Còn thiếu: chạy trên Judge0 thật, E2E trên trình duyệt, và đo tải khi bài luyện tập và bài trên lớp nộp cùng lúc.
 
 ---
 
@@ -269,7 +286,7 @@ Hướng chuyển đổi:
 Chỉ số theo dõi:
 
 - Thời gian chạy `pytest` (hiện khoảng 5,5 phút).
-- Số luồng E2E chạy tự động (hiện 0/6).
+- Số luồng E2E chạy tự động (hiện 4/6: thiếu luồng 3 và 6).
 - Tỉ lệ test thuộc module P0 trên tổng số test.
 - Số lỗi production thuộc module P0 sau mỗi đợt release.
 

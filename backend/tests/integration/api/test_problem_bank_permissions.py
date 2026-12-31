@@ -17,6 +17,7 @@ from app.core.dependencies import get_current_user
 from app.main import app
 from app.models import Problem
 from app.modules.problems.service import lesson_problem_window
+from tests.support.fixtures.builders import make_stage, make_stage_item
 
 pytest_plugins = ("tests.support.fixtures.problem_fixtures",)
 
@@ -192,3 +193,24 @@ def test_student_cannot_create_problem_in_lesson(
     )
 
     assert response.status_code == 403
+
+
+# ---------- Bài ngân hàng trong lộ trình luyện tập ----------
+
+
+def test_bank_problem_in_published_stage_cannot_be_disabled_or_deleted(
+    client, session, problem_admin, problem_bank_problem
+):
+    make_stage_item(session, make_stage(session, 1), problem_bank_problem, "practice")
+    session.commit()
+    _login(problem_admin)
+    url = f"/problems/{problem_bank_problem.problem_id}"
+
+    unchanged = client.patch(url, json={"practice_enabled": None})
+    assert unchanged.status_code == 200
+    assert (unchanged.json()["practice_enabled"], unchanged.json()["in_roadmap"]) == (True, True)
+    for response in (client.patch(url, json={"practice_enabled": False}), client.delete(url)):
+        assert response.status_code == 409
+        assert response.json()["error_code"] == "CONFLICT"
+    item = client.get("/problems").json()["items"][0]
+    assert (item["practice_enabled"], item["in_roadmap"]) == (True, True)

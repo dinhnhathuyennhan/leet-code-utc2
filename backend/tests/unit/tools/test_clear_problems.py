@@ -9,13 +9,16 @@ from sqlalchemy import create_engine, text
 from sqlmodel import Session, func, select
 
 from app.core.dependencies import Role
-from app.models import AIReviewUsage, Lesson, Problem, ProblemTag, Submission, Tag
+from app.models import AIReviewUsage, Lesson, Problem, ProblemSolve, ProblemTag, RoadmapItem, RoadmapStage, Submission, Tag
 from app.models import Testcase as CaseRow
 from tests.support.fixtures.builders import (
     VN_TZ,
     make_course,
     make_lesson,
     make_problem,
+    make_solve,
+    make_stage,
+    make_stage_item,
     make_submission,
     make_testcase,
     make_user,
@@ -134,3 +137,65 @@ def test_cli_defaults_to_dry_run(monkeypatch: pytest.MonkeyPatch, fk_session: Se
 
     assert "Sẽ xoá" in output and "chạy thử" in output
     assert _count(fk_session, Problem) == 4
+
+
+@pytest.fixture()
+def practice(fk_session: Session, seeded: dict) -> dict:
+    """Đề cũ và đề mới cùng nằm trong một chặng, mỗi đề đã có người giải."""
+    student = make_user(fk_session, "6451071002", Role.STUDENT)
+    stage = make_stage(fk_session, 1)
+    for title in ("Bank legacy", "Bank new"):
+        problem = fk_session.exec(select(Problem).where(Problem.title == title)).one()
+        make_stage_item(fk_session, stage, problem, "practice")
+        make_solve(fk_session, student, problem)
+    fk_session.commit()
+    return seeded
+
+
+def test_dry_run_counts_practice_rows_and_keeps_them(fk_session: Session, practice: dict) -> None:
+    counts = clear_problems(fk_session, apply=False)
+
+    assert (counts.roadmap_items, counts.problem_solves) == (1, 1)
+    assert _count(fk_session, RoadmapItem) == 2
+    assert _count(fk_session, ProblemSolve) == 2
+
+
+def test_apply_removes_practice_rows_of_deleted_problems_only(
+    fk_session: Session, practice: dict
+) -> None:
+    clear_problems(fk_session, apply=True)
+
+    assert set(fk_session.exec(select(Problem.problem_id)).all()) == practice["kept"]
+    assert set(fk_session.exec(select(RoadmapItem.problem_id)).all()) <= practice["kept"]
+    assert set(fk_session.exec(select(ProblemSolve.problem_id)).all()) <= practice["kept"]
+    assert (_count(fk_session, RoadmapItem), _count(fk_session, ProblemSolve)) == (1, 1)
+
+    counts = clear_problems(fk_session, include_all=True, apply=True)
+
+    assert (counts.roadmap_items, counts.problem_solves) == (1, 1)
+    assert (_count(fk_session, RoadmapItem), _count(fk_session, ProblemSolve)) == (0, 0)
+    assert _count(fk_session, RoadmapStage) == 1
+
+
+def test_cli_prints_practice_counts(
+    monkeypatch: pytest.MonkeyPatch, fk_session: Session, practice: dict, capsys
+) -> None:
+    monkeypatch.setattr("app.core.database.engine", fk_session.get_bind())
+
+    assert main(["--all"]) == 0
+    output = capsys.readouterr().out
+
+    assert "bài trong chặng: 2" in output
+    assert "lượt đã giải:   2" in output
+
+
+def test_database_without_practice_tables_still_works(fk_session: Session, seeded: dict) -> None:
+    """Script chạy cả trên DB chưa có migration khu luyện tập (docs/problem-data-reset-guide.md)."""
+    for table in ("roadmap_item", "problem_solve"):
+        fk_session.execute(text(f"DROP TABLE {table}"))
+    fk_session.commit()
+
+    counts = clear_problems(fk_session, apply=True)
+
+    assert (counts.problems, counts.roadmap_items, counts.problem_solves) == (2, 0, 0)
+    assert set(fk_session.exec(select(Problem.problem_id)).all()) == seeded["kept"]

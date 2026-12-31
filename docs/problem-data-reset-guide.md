@@ -11,12 +11,13 @@ Hai script hỗ trợ nằm trong `backend/tools/`:
 | Script | Việc làm | Đụng DB? |
 |---|---|---|
 | `convert_problem_json.py` | Đổi file JSON đề cũ sang format có `signature`, kèm file báo cáo | Không, chỉ đọc và ghi file |
-| `clear_problems.py` | Xoá đề cũ cùng testcase, bài nộp và lượt AI review của chúng | Có. **Mặc định chỉ chạy thử**, phải có `--yes` mới xoá |
+| `clear_problems.py` | Xoá đề cũ cùng testcase, bài nộp, lượt AI review và dữ liệu luyện tập của chúng | Có. **Mặc định chỉ chạy thử**, phải có `--yes` mới xoá |
 
 ## 1. Ảnh hưởng
 
-- **Mất**: mọi đề cũ (cả trong ngân hàng lẫn bản sao trong buổi học), testcase, **bài nộp và điểm** của các đề đó, và lượt AI review. Bản backup ở bước 3.1 giữ lại để tra cứu khi cần.
-- **Giữ nguyên**: tài khoản, lớp hành chính, lớp học phần, ghi danh, buổi học, tag.
+- **Mất**: mọi đề cũ (cả trong ngân hàng lẫn bản sao trong buổi học), testcase, **bài nộp và điểm** của các đề đó, và lượt AI review. Nếu DB đã có khu luyện tập (migration `d7e8f9a0b1c2`) thì mất thêm: các đề đó trong những chặng của lộ trình, và ghi nhận sinh viên đã giải chúng. Bản backup ở bước 3.1 giữ lại để tra cứu khi cần.
+- **Giữ nguyên**: tài khoản, lớp hành chính, lớp học phần, ghi danh, buổi học, tag, các chặng của lộ trình (tiêu đề, bài đọc, trạng thái) và việc sinh viên đã mở, đã qua chặng.
+- **Chặng đang công bố có thể thiếu hoặc hết bài**, vì script không kiểm tra điều kiện công bố. Trước khi xoá, Admin nên gỡ các chặng bị ảnh hưởng về nháp. Sau khi import, chọn lại bài cho từng chặng rồi công bố lại.
 - Sau khi import, đề mới chỉ nằm trong **ngân hàng đề**. Giảng viên phải gắn lại đề vào từng buổi học (Soạn buổi → "Thêm từ ngân hàng"). `total_number_assignment` của buổi học được script đếm lại, nên buổi học sẽ về 0 bài cho tới khi gắn lại.
 
 Nếu prod đang có lớp học thật với điểm của sinh viên, **cả nhóm phải xác nhận trước** khi làm trên prod.
@@ -83,11 +84,11 @@ Hoặc trong `backend/`: `$env:DB_SERVER="127.0.0.1"; alembic upgrade head`. Mig
 ```powershell
 cd backend
 $env:DB_SERVER="127.0.0.1"
-python -m tools.clear_problems          # chạy thử: in số đề, testcase, bài nộp, lượt AI review sẽ xoá
+python -m tools.clear_problems          # chạy thử: in số đề, testcase, bài nộp, lượt AI review, bài trong chặng, lượt đã giải sẽ xoá
 python -m tools.clear_problems --yes    # xoá thật
 ```
 
-- Mặc định script chỉ xoá đề **chưa có chữ ký**. Thêm `--all` để xoá mọi đề (kể cả đề đã import theo format mới).
+- Mặc định script chỉ xoá đề **chưa có chữ ký**. Thêm `--all` để xoá mọi đề (kể cả đề đã import theo format mới). Sau migration `c6d7e8f9a0b1`, mọi đề đều có chữ ký nên chỉ `--all` mới xoá được gì.
 - Mọi thứ chạy trong một transaction: lỗi giữa chừng thì không có gì bị xoá.
 
 ### 3.4. Import và kiểm tra
@@ -114,7 +115,7 @@ python -m tools.clear_problems --yes    # xoá thật
    docker compose exec backend python -m tools.clear_problems --yes
    ```
 4. **Import** `de-moi.json` bằng tài khoản Admin trên giao diện, rồi kiểm tra như mục 3.4 (bước 3 và 4).
-5. Báo giảng viên gắn lại đề vào buổi học.
+5. Báo giảng viên gắn lại đề vào buổi học. Nếu đang dùng khu luyện tập: Admin xem chặng nào thiếu bài (`GET /admin/roadmap/health`), rồi chọn lại bài và công bố lại.
 
 **Quay lại trạng thái trước khi xoá**: restore bản backup ở bước 2 theo đoạn "Rollback bằng tay" trong [deploy-ec2-cd.md](deploy-ec2-cd.md):
 

@@ -70,7 +70,7 @@ Khi `start_date` hoặc `end_date` thực sự thay đổi, hệ thống đồng
 
 **Request body**: `{ "problem_ids": [1, 2] }`; danh sách không được rỗng.
 
-Problem bank được dùng chung và không bị chuyển khỏi bank. Khi thêm Problem bank, hệ thống tạo bản sao với `problem_id` mới, `lesson_id` là Lesson đích, sao chép testcase và giữ `report`; `start_datetime`/`end_datetime` của bản sao được đặt theo ngày bắt đầu/kết thúc của Lesson đích. Problem thuộc Lesson khác cũng được sao chép; Teacher chỉ được sao chép nếu sở hữu Course nguồn (Admin không gắn bài vào Lesson). Submission không được sao chép. Problem đã nằm trong chính Lesson đích được giữ nguyên.
+Problem bank được dùng chung và không bị chuyển khỏi bank. Khi thêm Problem bank, hệ thống tạo bản sao với `problem_id` mới, `lesson_id` là Lesson đích, sao chép testcase, giữ `report` và lưu liên kết `source_problem_id` về bài bank (xem [api-design-problem.md](api-design-problem.md), mục Quy ước); `start_datetime`/`end_datetime` của bản sao được đặt theo ngày bắt đầu/kết thúc của Lesson đích. Problem thuộc Lesson khác cũng được sao chép; Teacher chỉ được sao chép nếu sở hữu Course nguồn (Admin không gắn bài vào Lesson). Submission không được sao chép. Problem đã nằm trong chính Lesson đích được giữ nguyên.
 
 **Response 200 OK**: `CourseResponse`.
 

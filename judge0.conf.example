@@ -16,6 +16,10 @@ AUTHN_TOKEN=change-me-judge0-token
 
 ENABLE_WAIT_RESULT=false
 MAX_QUEUE_SIZE=200
+# Số worker chạy song song, nên bằng số vCPU của máy Judge0. Để trống thì Judge0 1.13.1 dùng 2*nproc.
+# Tối thiểu 2: backend có hai hàng đợi (bài trên lớp, bài luyện tập), mỗi hàng đợi cần ít nhất 1.
+# GRADING_WORKERS + PRACTICE_GRADING_WORKERS trong .env không nên vượt số này.
+COUNT=4
 # Giữ true: isolate giới hạn bằng rlimit, không cần cgroup v1 (chạy được trên Ubuntu 24.04/cgroup v2).
 # Đổi sang false thì isolate dùng cgroup v1 => mọi bài ra Internal Error trên máy cgroup v2.
 ENABLE_PER_PROCESS_AND_THREAD_TIME_LIMIT=true

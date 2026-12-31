@@ -16,7 +16,7 @@ from app.core.dependencies import Role, get_current_user
 from app.main import app
 from app.models import User
 from app.modules.ai_review.schemas import MAX_REVIEW_CODE_CHARS, AIReviewResponse
-from app.modules.ai_review.service import AIReviewService, AIReviewUnavailableError
+from app.modules.ai_review.service import AIReviewService, AIReviewUnavailableError, is_fully_accepted
 from tests.support.fixtures.builders import (
     make_course,
     make_lesson,
@@ -349,3 +349,44 @@ def test_service_error_goes_through_global_exception_handler(client, session, pr
         "error_code": "AI_UNAVAILABLE",
         "message": "Không thể kết nối AI Server.",
     }
+
+
+def test_accepted_submission_can_be_reviewed_after_testcase_added(
+    client, session, problem, student, captured
+):
+    """Tổng testcase lúc chấm được lưu trong bài nộp: thêm testcase sau đó không làm mất quyền review."""
+    submission = make_submission(
+        session, problem, student, status="accepted", passed_count=3, total_testcases=3
+    )
+    problem.total_number_testcase = 4
+    session.add(problem)
+    session.flush()
+    _login(student)
+
+    response = client.post(_url(submission))
+
+    assert response.status_code == 200, response.text
+    assert captured["data"].code == submission.submitted_code
+
+
+@pytest.mark.parametrize(
+    ("status", "passed_count", "total_testcases", "current_total", "expected"),
+    [
+        ("accepted", 3, 3, 2, True),  # bớt testcase
+        ("accepted", 3, None, 3, True),  # bài chấm trước khi có cột: dùng tổng của đề
+        ("accepted", 3, None, 4, False),
+        ("accepted", 0, 0, 3, False),  # 0 là giá trị thật, không được coi là rỗng
+        ("accepted", 3, 4, 3, False),
+        ("wrong_answer", 3, 4, 3, False),  # bớt testcase không biến bài sai thành đúng
+    ],
+)
+def test_is_fully_accepted_uses_total_at_grading_time(
+    session, problem, student, status, passed_count, total_testcases, current_total, expected
+):
+    submission = make_submission(
+        session, problem, student, status=status, passed_count=passed_count,
+        total_testcases=total_testcases,
+    )
+    problem.total_number_testcase = current_total
+
+    assert is_fully_accepted(submission, problem) is expected

@@ -3,6 +3,7 @@ from sqlmodel import Session
 
 from app.core.database import get_session
 from app.core.dependencies import Role, require_role
+from app.core.schemas import PathId
 from app.models import User
 from app.modules.practice import admin_service, submission_service
 from app.modules.practice.schemas import (
@@ -49,7 +50,7 @@ def reorder_stages_route(
 
 @router.patch("/roadmap/stages/{stage_id}", response_model=AdminStageResponse)
 def update_stage_route(
-    stage_id: int,
+    stage_id: PathId,
     data: StageUpdateRequest,
     session: Session = Depends(get_session),
     current_user: User = Depends(require_role(Role.ADMIN)),
@@ -59,7 +60,7 @@ def update_stage_route(
 
 @router.delete("/roadmap/stages/{stage_id}", status_code=status.HTTP_204_NO_CONTENT)
 def delete_stage_route(
-    stage_id: int,
+    stage_id: PathId,
     session: Session = Depends(get_session),
     current_user: User = Depends(require_role(Role.ADMIN)),
 ) -> None:
@@ -68,7 +69,7 @@ def delete_stage_route(
 
 @router.put("/roadmap/stages/{stage_id}/items", response_model=AdminStageResponse)
 def replace_stage_items_route(
-    stage_id: int,
+    stage_id: PathId,
     data: StageItemsRequest,
     session: Session = Depends(get_session),
     current_user: User = Depends(require_role(Role.ADMIN)),
@@ -78,7 +79,7 @@ def replace_stage_items_route(
 
 @router.post("/roadmap/stages/{stage_id}/publish", response_model=AdminStageResponse)
 def publish_stage_route(
-    stage_id: int,
+    stage_id: PathId,
     session: Session = Depends(get_session),
     current_user: User = Depends(require_role(Role.ADMIN)),
 ) -> AdminStageResponse:
@@ -87,7 +88,7 @@ def publish_stage_route(
 
 @router.post("/roadmap/stages/{stage_id}/unpublish", response_model=AdminStageResponse)
 def unpublish_stage_route(
-    stage_id: int,
+    stage_id: PathId,
     session: Session = Depends(get_session),
     current_user: User = Depends(require_role(Role.ADMIN)),
 ) -> AdminStageResponse:
@@ -104,7 +105,7 @@ def get_roadmap_health_route(
 
 @router.post("/practice/problems/{problem_id}/rejudge", response_model=RejudgeResponse)
 def rejudge_problem_route(
-    problem_id: int,
+    problem_id: PathId,
     session: Session = Depends(get_session),
     current_user: User = Depends(require_role(Role.ADMIN)),
 ) -> RejudgeResponse:

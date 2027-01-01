@@ -64,6 +64,8 @@ Bài của chặng thuộc một trong ba phần (`section`): `practice` (luyệ
 
 Sinh viên vào được một bài ngân hàng khi bài thuộc chặng **đang công bố và đã mở với họ**, hoặc họ **đã từng nộp chính bài đó** ở khu luyện tập. Còn lại trả 404. Áp dụng cho ba endpoint dưới đây.
 
+**Đang thi thì khoá bài gốc.** Khi sinh viên có lượt thi chưa nộp mà đề chứa bản sao của bài này, xem đề, chạy thử, nộp, xem chi tiết bài nộp cũ và chấm lại đều trả 409 `PROBLEM_IN_EXAM`. Nộp bài thi xong thì vào lại được. Nhờ vậy không ai dùng khu luyện tập để biết trước kết quả testcase ẩn của đề.
+
 ### GET /practice/problems/{problem_id} — Đề bài
 
 **Response 200 OK**

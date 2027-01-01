@@ -310,3 +310,13 @@ def test_exam_problem_is_linked_as_copy_and_never_used_as_source(engine):
     assert _all(engine, "SELECT problem_id, source_problem_id FROM problem ORDER BY problem_id") == [
         (1, None), (10, 1), (11, None), (12, None),
     ]
+
+
+def test_accepted_exam_submission_is_backfilled_for_the_bank_problem(engine):
+    _add_problem(engine, 1)
+    _add_problem(engine, 10, exam_id=5)
+    _add_submission(engine, 10, S1, 9)
+
+    _run(engine, migration.upgrade)
+
+    assert _all(engine, "SELECT problem_id, counts_for_streak FROM problem_solve") == [(1, 0)]

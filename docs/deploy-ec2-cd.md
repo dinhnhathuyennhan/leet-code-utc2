@@ -298,15 +298,17 @@ bash deploy.sh db psql -c "SELECT course_id, student_id, count(*) FROM enrollmen
 
 Migration `d7e8f9a0b1c2` (khu luyện tập) thêm 4 bảng `roadmap_stage`, `roadmap_item`, `problem_solve`, `student_stage`, 3 cột ở `problem` và 2 cột ở `submission`. Migration cũng nạp dữ liệu cũ, không sửa bài nộp hay điểm:
 
-- nối bản sao trong lớp với bài ngân hàng (`source_problem_id`) khi tên, mô tả, ràng buộc và tên hàm trùng với **đúng một** bài (không phân biệt hoa thường và khoảng trắng). Trùng nhiều bài, hoặc một trong bốn phần này đã sửa, thì không nối, nên bài giải ở bản sao đó không tính vào lộ trình. Migration **không so testcase và kiểu tham số**: bản sao mà giảng viên chỉ đổi testcase hoặc kiểu dữ liệu vẫn được nối, và bài giải ở đó vẫn tính cho bài ngân hàng;
+- nối bản sao trong lớp và trong bài kiểm tra với bài ngân hàng (`source_problem_id`) khi tên, mô tả, ràng buộc và tên hàm trùng với **đúng một** bài (không phân biệt hoa thường và khoảng trắng). Trùng nhiều bài, hoặc một trong bốn phần này đã sửa, thì không nối, nên bài giải ở bản sao đó không tính vào lộ trình. Migration **không so testcase và kiểu tham số**: bản sao mà giảng viên chỉ đổi testcase hoặc kiểu dữ liệu vẫn được nối, và bài giải ở đó vẫn tính cho bài ngân hàng;
 - ghi bài đã giải (`problem_solve`) từ các bài nộp `accepted` đã có, để sinh viên không phải làm lại.
 
 Kiểm tra sau khi deploy:
 
 ```bash
-bash deploy.sh db psql -c "SELECT count(*) FILTER (WHERE source_problem_id IS NOT NULL) AS da_noi, count(*) AS ban_sao FROM problem WHERE lesson_id IS NOT NULL;"
+bash deploy.sh db psql -c "SELECT count(*) FILTER (WHERE source_problem_id IS NOT NULL) AS da_noi, count(*) AS ban_sao FROM problem WHERE lesson_id IS NOT NULL OR exam_id IS NOT NULL;"
 bash deploy.sh db psql -c "SELECT count(*) FROM problem_solve;"
 ```
+
+Migration này chạy sau `a1e2b3c4d5f6` (bài kiểm tra). Database nào đã chạy thử bản `d7e8f9a0b1c2` trước khi có bài kiểm tra thì phải tạo lại: Alembic coi như đã chạy `a1e2b3c4d5f6` nên sẽ không tạo các bảng bài kiểm tra. Database đi từ `develop` hoặc `main` không bị ảnh hưởng.
 
 Downgrade migration này **xoá toàn bộ lộ trình và tiến độ**, bài nộp vẫn giữ. Sau khi deploy, lộ trình rỗng cho tới khi Admin tạo và công bố chặng.
 

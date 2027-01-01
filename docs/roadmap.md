@@ -17,10 +17,11 @@ Các phase 0–3 đã xong, phase 4 (AI review) đã chạy được với Ollam
 - Bảng điểm và file xlsx dùng chung một nguồn tính điểm ở backend.
 - Admin quản lý tài khoản (tạo, import Excel, reset mật khẩu, khoá/mở khoá), lớp hành chính và ngân hàng đề. Admin chỉ xem khoá học; mọi thao tác trên khoá học thuộc về giảng viên sở hữu.
 - AI review song ngữ. Sinh viên được dùng 3 lần cho mỗi bài.
-- **Khu luyện tập theo lộ trình** (cập nhật 31/12/2026):
+- **Khu luyện tập theo lộ trình** (cập nhật 01/01/2027):
   - Giai đoạn 1, backend: đã có code. Sinh viên luyện bài ngân hàng theo chặng, qua chặng này thì mở chặng sau; Admin soạn lộ trình, công bố chặng và chấm lại sau khi sửa testcase. Kết quả không tính vào điểm lớp. Xem [api-design-practice.md](api-design-practice.md).
   - Giai đoạn 1, giao diện và nội dung các chặng: đang làm.
-  - Giai đoạn 2 (lửa cá nhân, bài hôm nay): chưa làm. Xem [proposals/practice-roadmap.md](proposals/practice-roadmap.md).
+  - Giai đoạn 2, backend: đã có code. Mỗi ngày giao một bài vừa sức; làm đúng bài mới thì giữ được lửa, mỗi tháng có 2 lượt đóng băng.
+  - Giai đoạn 2, giao diện: đang làm. Xem [proposals/practice-roadmap.md](proposals/practice-roadmap.md).
 - Bảo mật đăng nhập:
   - Sai 5 lần thì email bị chặn tạm.
   - Luật mật khẩu mạnh, kiểm tra cả ở backend.

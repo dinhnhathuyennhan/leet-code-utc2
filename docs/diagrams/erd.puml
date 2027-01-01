@@ -191,6 +191,22 @@ entity "student_stage\n(Chặng đã mở)" as e_student_stage {
   passed_via : varchar(20)
 }
 
+entity "streak_day\n(Ngày có lửa)" as e_streak_day {
+  * <b>student_id</b> : uuid <<PK, FK>>
+  * <b>day</b> : date <<PK>>
+  --
+  * kind : varchar(20)
+  * late : bool
+}
+
+entity "daily_problem\n(Bài hôm nay)" as e_daily_problem {
+  * <b>student_id</b> : uuid <<PK, FK>>
+  * <b>day</b> : date <<PK>>
+  --
+  * problem_id : int <<FK, ON DELETE CASCADE>>
+  * source : varchar(20)
+}
+
 e_class |o--o{ e_user : "gồm"
 e_user |o--o{ e_user : "khoá (locked_by)"
 e_user ||--o{ e_course : "tạo (created_by)"
@@ -213,6 +229,9 @@ e_user ||--o{ e_problem_solve : "đã giải"
 e_problem ||--o{ e_problem_solve : "được giải"
 e_user ||--o{ e_student_stage : "đã mở"
 e_roadmap_stage ||--o{ e_student_stage : "được mở"
+e_user ||--o{ e_streak_day : "có lửa"
+e_user ||--o{ e_daily_problem : "được giao"
+e_problem ||--o{ e_daily_problem : "giao trong ngày"
 
 legend right
   * : cột NOT NULL
@@ -225,6 +244,8 @@ legend right
   roadmap_stage.status: draft | published; roadmap_item.section: practice | apply | challenge
   problem_solve.problem_id: bài nguồn nếu sinh viên giải ở bản sao còn liên kết
   student_stage.passed_via: completed | skipped (NULL khi chưa qua)
+  streak_day.kind: solved | review; late: ngày được ghi khi đã cũ hơn hôm qua
+  daily_problem.source: stage | extra | bank | review; ngày theo giờ Việt Nam
   submission.grading_claimed_at: lease của worker đang chấm (NULL khi không ai giữ)
   login_attempt: đếm đăng nhập sai theo email (không FK, email chưa có tài khoản cũng được đếm)
   ai_review_usage: mỗi SV tối đa AI_REVIEW_MAX_PER_PROBLEM lượt/problem (attempt_no 1..giới hạn)

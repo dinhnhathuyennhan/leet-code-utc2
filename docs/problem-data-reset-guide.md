@@ -15,8 +15,8 @@ Hai script hỗ trợ nằm trong `backend/tools/`:
 
 ## 1. Ảnh hưởng
 
-- **Mất**: mọi đề cũ (cả trong ngân hàng lẫn bản sao trong buổi học), testcase, **bài nộp và điểm** của các đề đó, và lượt AI review. Nếu DB đã có khu luyện tập (migration `d7e8f9a0b1c2`) thì mất thêm: các đề đó trong những chặng của lộ trình, và ghi nhận sinh viên đã giải chúng. Bản backup ở bước 3.1 giữ lại để tra cứu khi cần.
-- **Giữ nguyên**: tài khoản, lớp hành chính, lớp học phần, ghi danh, buổi học, tag, các chặng của lộ trình (tiêu đề, bài đọc, trạng thái) và việc sinh viên đã mở, đã qua chặng.
+- **Mất**: mọi đề cũ (cả trong ngân hàng lẫn bản sao trong buổi học), testcase, **bài nộp và điểm** của các đề đó, và lượt AI review. Nếu DB đã có khu luyện tập (migration `d7e8f9a0b1c2`) thì mất thêm: các đề đó trong những chặng của lộ trình, và ghi nhận sinh viên đã giải chúng. Từ migration `e8f9a0b1c2d3` còn mất bài hôm nay trỏ tới các đề đó (sinh viên được giao bài khác). Bản backup ở bước 3.1 giữ lại để tra cứu khi cần.
+- **Giữ nguyên**: tài khoản, lớp hành chính, lớp học phần, ghi danh, buổi học, tag, các chặng của lộ trình (tiêu đề, bài đọc, trạng thái), việc sinh viên đã mở, đã qua chặng, và ngày có lửa (`streak_day`): dọn đề không làm sinh viên mất lửa.
 - **Chặng đang công bố có thể thiếu hoặc hết bài**, vì script không kiểm tra điều kiện công bố. Trước khi xoá, Admin nên gỡ các chặng bị ảnh hưởng về nháp. Sau khi import, chọn lại bài cho từng chặng rồi công bố lại.
 - Sau khi import, đề mới chỉ nằm trong **ngân hàng đề**. Giảng viên phải gắn lại đề vào từng buổi học (Soạn buổi → "Thêm từ ngân hàng"). `total_number_assignment` của buổi học được script đếm lại, nên buổi học sẽ về 0 bài cho tới khi gắn lại.
 
@@ -84,7 +84,7 @@ Hoặc trong `backend/`: `$env:DB_SERVER="127.0.0.1"; alembic upgrade head`. Mig
 ```powershell
 cd backend
 $env:DB_SERVER="127.0.0.1"
-python -m tools.clear_problems          # chạy thử: in số đề, testcase, bài nộp, lượt AI review, bài trong chặng, lượt đã giải sẽ xoá
+python -m tools.clear_problems          # chạy thử: in số đề, testcase, bài nộp, lượt AI review, bài trong chặng, lượt đã giải, bài hôm nay sẽ xoá
 python -m tools.clear_problems --yes    # xoá thật
 ```
 

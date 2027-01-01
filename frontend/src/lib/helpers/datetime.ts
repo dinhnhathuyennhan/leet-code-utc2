@@ -85,6 +85,21 @@ export function toDateInput(value: string | Date): string {
   }
 }
 
+/** Giá trị cho `<input type="datetime-local">`: "2026-09-07T14:30" theo giờ VN */
+export function toDateTimeInput(value: string | Date): string {
+  try {
+    const p = vnParts(value);
+    return `${p.year}-${p.month}-${p.day}T${p.hour}:${p.minute}`;
+  } catch {
+    return "";
+  }
+}
+
+/** "2026-09-07T14:30" (giờ VN) → "2026-09-07T14:30:00+07:00" để gửi lên API */
+export function fromDateTimeInput(value: string): string {
+  return `${value}:00+07:00`;
+}
+
 /** "2026-09-07" → "2026-09-07T00:00:00+07:00" để gửi lên API */
 export function fromDateInput(value: string, time = "00:00:00"): string {
   return `${value}T${time}+07:00`;

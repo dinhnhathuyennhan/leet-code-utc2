@@ -128,6 +128,15 @@ export interface CourseDetail extends CourseSummary {
   updated_at: string | null;
   sessions: CourseSession[];
   grades?: GradeRow[];
+  /** Trọng số (%) điểm kiểm tra trong điểm tổng. */
+  exam_weight_percent?: number;
+  /** Bài kiểm tra có bài, theo thứ tự cột trong bảng điểm. */
+  exams?: GradeExamColumn[];
+}
+
+export interface GradeExamColumn {
+  id: number;
+  title: string;
 }
 
 export interface LessonMutationRequest {
@@ -209,6 +218,10 @@ export interface GradeRow {
   session_scores?: Record<string, GradeScoreValue[]>;
   /** lesson_id -> điểm buổi (TB các bài, chưa nộp = 0), backend tính; null khi buổi chưa có bài. */
   session_totals?: Record<string, number | null>;
+  /** exam_id -> điểm bài kiểm tra (lượt cao nhất); null khi chưa có lượt nào đã nộp. */
+  exam_scores?: Record<string, number | null>;
+  /** TB các bài kiểm tra (chưa làm = 0); null khi khoá chưa có bài kiểm tra. */
+  exam_total?: number | null;
 }
 
 export interface GradeScore {

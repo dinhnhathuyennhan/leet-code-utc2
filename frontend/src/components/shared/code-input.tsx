@@ -18,7 +18,16 @@ export interface CodeInputProps {
   ariaLabel: string;
   disabled?: boolean;
   className?: string;
+  /** Chặn dán, kéo thả và menu chuột phải (dùng khi làm bài kiểm tra). */
+  blockPaste?: boolean;
 }
+
+/** Chặn sự kiện và báo CodeMirror đã xử lý (không chèn nội dung). */
+const swallow = (event: Event) => {
+  event.preventDefault();
+  return true;
+};
+const BLOCK_PASTE = EditorView.domEventHandlers({ paste: swallow, drop: swallow, contextmenu: swallow });
 
 function languageExtension(language: string): Extension[] {
   switch (language) {
@@ -42,14 +51,15 @@ function languageExtension(language: string): Extension[] {
  * Trong unit test (jsdom) component này được thay bằng `<textarea>` ở `vitest.setup.ts`,
  * vì CodeMirror dùng contenteditable mà jsdom không mô phỏng được việc gõ phím.
  */
-export function CodeInput({ value, onChange, language, ariaLabel, disabled = false, className }: CodeInputProps) {
+export function CodeInput({ value, onChange, language, ariaLabel, disabled = false, className, blockPaste = false }: CodeInputProps) {
   const extensions = useMemo(
     () => [
       ...languageExtension(language),
       EditorView.lineWrapping,
       EditorView.contentAttributes.of({ "aria-label": ariaLabel }),
+      ...(blockPaste ? [BLOCK_PASTE] : []),
     ],
-    [language, ariaLabel],
+    [language, ariaLabel, blockPaste],
   );
 
   return (

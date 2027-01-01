@@ -2,7 +2,8 @@
 
 ## Quy ước
 
-- `lesson_id = null` biểu thị Problem nằm trong bank; Problem khác gắn trực tiếp vào Lesson.
+- `lesson_id = null` **và** `exam_id = null` biểu thị Problem nằm trong bank; Problem khác gắn trực tiếp vào Lesson (`lesson_id`) hoặc vào bài kiểm tra (`exam_id`).
+- Problem của bài kiểm tra (`exam_id` khác null) không phải bài bank: không xuất hiện trong `GET /problems` với mọi vai trò (chỉ xem qua trang bài kiểm tra), `GET/PATCH/DELETE /problems/{problem_id}` trả 404 và API testcase của bank cũng trả 404. Teacher chủ Course vẫn sao chép được bài của bài kiểm tra sang Lesson hoặc bài kiểm tra khác. Bài của bài kiểm tra được tạo/gỡ qua API exam (`api-design-exam.md`) và không sửa được.
 - Problem trong bank là nguồn dùng chung, chưa thuộc Course nào. Khi thêm vào Lesson, hệ thống tạo một Problem mới cho Lesson; không đổi `lesson_id` của bản nguồn.
 - Chưa có `created_by` cho Problem, archive hoặc Assignment snapshot.
 - Problem gắn Lesson (bản sao trong buổi học) chỉ được quản lý bởi Teacher chủ Course: tạo trong Lesson, sửa, xoá, upload testcase. Admin chỉ xem (403 khi gọi API ghi). Endpoint testcase của bank (`/problems/{problem_id}/testcases`, chỉ Admin) chỉ nhận bài bank (`lesson_id = null`), bản sao trong Lesson trả 404.
@@ -277,7 +278,7 @@ Nhận cùng `multipart/form-data` như route import, nhưng không ghi database
 | level | string | không | `easy`, `medium`, `hard` |
 | tag | string | không | Lặp được (`?tag=array&tag=string`). Lấy Problem có **ít nhất một** tag trong danh sách. Slug không tồn tại trả 422 |
 | course_id | string | không | Giới hạn Problem thuộc Course |
-| bank_only | bool | không | Mặc định `false`. `true` chỉ lấy bài trong bank (`lesson_id = null`) |
+| bank_only | bool | không | Mặc định `false`. `true` chỉ lấy bài trong bank (`lesson_id = null`, `exam_id = null`) |
 | has_testcases | bool | không | Mặc định `false`. `true` chỉ lấy bài có ít nhất một testcase (bài gắn được vào Lesson) |
 | page | int | không | Mặc định 1, >= 1 |
 | page_size | int | không | Mặc định 20, từ 1 đến 100 |

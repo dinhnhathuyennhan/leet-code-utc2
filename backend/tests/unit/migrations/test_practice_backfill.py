@@ -1,6 +1,6 @@
 """Test migration d7e8f9a0b1c2 (bảng lộ trình luyện tập và nạp dữ liệu cũ).
 
-Chạy migration trên SQLite trong bộ nhớ với các bảng tối thiểu ở trạng thái c6d7e8f9a0b1.
+Chạy migration trên SQLite trong bộ nhớ với các bảng tối thiểu ở trạng thái a1e2b3c4d5f6.
 """
 
 import importlib.util
@@ -44,6 +44,7 @@ def engine():
         conn.execute(text('CREATE TABLE "user" (user_id CHAR(32) PRIMARY KEY)'))
         conn.execute(text(
             "CREATE TABLE problem (problem_id INTEGER PRIMARY KEY, lesson_id INTEGER, "
+            "exam_id INTEGER, "
             "title VARCHAR(255) NOT NULL, function_name VARCHAR(100), signature JSON NOT NULL, "
             "description VARCHAR NOT NULL, constraints VARCHAR NOT NULL)"
         ))
@@ -71,17 +72,17 @@ def _row(problem_id, *, title="Two Sum", function_name="two_sum", signature=None
     }
 
 
-def _add_problem(engine, problem_id, lesson_id=None, **overrides):
+def _add_problem(engine, problem_id, lesson_id=None, exam_id=None, **overrides):
     row = _row(problem_id, **overrides)
     row["signature"] = json.dumps(row["signature"])
     with engine.begin() as conn:
         conn.execute(
             text(
-                "INSERT INTO problem (problem_id, lesson_id, title, function_name, signature, "
-                "description, constraints) VALUES (:problem_id, :lesson_id, :title, "
+                "INSERT INTO problem (problem_id, lesson_id, exam_id, title, function_name, signature, "
+                "description, constraints) VALUES (:problem_id, :lesson_id, :exam_id, :title, "
                 ":function_name, :signature, :description, :constraints)"
             ),
-            {**row, "lesson_id": lesson_id},
+            {**row, "lesson_id": lesson_id, "exam_id": exam_id},
         )
 
 
@@ -258,7 +259,7 @@ def test_downgrade_then_upgrade_again(engine):
     inspector = inspect(engine)
     assert not NEW_TABLES & set(inspector.get_table_names())
     assert {c["name"] for c in inspector.get_columns("problem")} == {
-        "problem_id", "lesson_id", "title", "function_name", "signature", "description",
+        "problem_id", "lesson_id", "exam_id", "title", "function_name", "signature", "description",
         "constraints",
     }
     assert not {"total_testcases", "queued_at"} & {
@@ -293,3 +294,19 @@ def test_postgres_alters_existing_tables_in_place(monkeypatch):
     assert upgrade_sql.count("CREATE TABLE") == len(NEW_TABLES)
     assert "CREATE TABLE" not in downgrade_sql
     assert "ALTER TABLE problem DROP COLUMN source_problem_id" in downgrade_sql
+
+
+# ---------- bài kiểm tra ----------
+
+
+def test_exam_problem_is_linked_as_copy_and_never_used_as_source(engine):
+    _add_problem(engine, 1)
+    _add_problem(engine, 10, exam_id=5)
+    _add_problem(engine, 11, exam_id=5, title="Only In Exam")
+    _add_problem(engine, 12, lesson_id=7, title="Only In Exam")
+
+    _run(engine, migration.upgrade)
+
+    assert _all(engine, "SELECT problem_id, source_problem_id FROM problem ORDER BY problem_id") == [
+        (1, None), (10, 1), (11, None), (12, None),
+    ]

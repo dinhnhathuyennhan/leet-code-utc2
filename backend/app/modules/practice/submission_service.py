@@ -21,10 +21,9 @@ from sqlmodel import Session, col, func, select
 
 from app.core.exceptions import ConflictError, NotFoundError
 from app.core.utils.datetime_utils import now_utc
-from app.models import (
-    ExamAttempt, Problem, ProblemSolve, RoadmapItem, Submission, Testcase, User,
-)
+from app.models import Problem, ProblemSolve, RoadmapItem, Submission, Testcase, User
 from app.modules.practice import progress
+from app.modules.practice.exam_lock import require_not_in_running_exam
 from app.modules.practice.schemas import (
     PracticeProblemResponse,
     PracticeSubmissionDetailResponse,
@@ -98,32 +97,8 @@ def _get_open_problem(
         problem = _get_bank_problem(session, problem_id)  # commit làm hết hạn dữ liệu đã đọc
     if not can_open:
         raise NotFoundError("Không tìm thấy bài tập")
-    _require_not_in_running_exam(session, problem_id, student_id)
+    require_not_in_running_exam(session, problem_id, student_id)
     return problem
-
-
-class ProblemInExamError(ConflictError):
-    """Bài đang nằm trong lượt thi chưa nộp của chính sinh viên."""
-    error_code = "PROBLEM_IN_EXAM"
-
-
-def _require_not_in_running_exam(session: Session, problem_id: int, student_id: UUID) -> None:
-    """409 khi sinh viên đang thi bài chép từ bài này.
-
-    Phòng thi chỉ cho chạy testcase mẫu. Nộp bài gốc ở khu luyện tập sẽ biết trước kết quả trên
-    testcase ẩn, còn trang đề và bài nộp cũ thì có gợi ý và lời giải đã làm.
-    """
-    if session.exec(
-        select(ExamAttempt.attempt_id)
-        .join(Problem, col(Problem.exam_id) == col(ExamAttempt.exam_id))
-        .where(
-            ExamAttempt.student_id == student_id,
-            ExamAttempt.status == "in_progress",
-            Problem.source_problem_id == problem_id,
-        )
-        .limit(1)
-    ).first() is not None:
-        raise ProblemInExamError("Bài này nằm trong bài kiểm tra bạn đang làm, hãy quay lại sau khi nộp bài")
 
 
 # ─── Kiểm tra trước khi chạy, nộp, chấm lại ───────────────────────────────────
@@ -348,7 +323,7 @@ def get_submission(
     if row is None:
         raise NotFoundError("Không tìm thấy bài nộp")
     submission, problem = row
-    _require_not_in_running_exam(session, problem.problem_id, current_user.user_id)
+    require_not_in_running_exam(session, problem.problem_id, current_user.user_id)
     testcases = list(session.exec(
         select(Testcase)
         .where(Testcase.problem_id == problem.problem_id)
@@ -388,7 +363,7 @@ def regrade(session: Session, submission_id: int, current_user: User) -> Submiss
     ).first()
     if problem_id is None:
         raise NotFoundError("Không tìm thấy bài nộp")
-    _require_not_in_running_exam(session, problem_id, student_id)
+    require_not_in_running_exam(session, problem_id, student_id)
 
     _lock_student(session, student_id)
     _get_bank_problem(session, problem_id, lock=True)

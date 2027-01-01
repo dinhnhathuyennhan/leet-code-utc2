@@ -55,6 +55,7 @@ Code, ngôn ngữ và đề bài luôn được lấy từ database theo `submis
 | 403 | `FORBIDDEN` | Bài nộp thuộc bài kiểm tra (`exam_attempt_id` khác null): không dùng được AI review, kể cả `GET .../usage` |
 | 409 | `SUBMISSION_NOT_ACCEPTED` | Bài nộp chưa pass toàn bộ testcase, so với số testcase **lúc chấm** (`submission.total_testcases`; rỗng thì dùng số testcase hiện tại của đề) |
 | 429 | `AI_REVIEW_LIMIT_REACHED` | Đã dùng hết `AI_REVIEW_MAX_PER_PROBLEM` lượt cho bài này |
+| 409 | `PROBLEM_IN_EXAM` | Sinh viên đang thi một đề có bản sao của bài này; nộp bài thi xong thì dùng lại được (kể cả `GET .../usage`) |
 
 **Quy tắc nghiệp vụ**
 

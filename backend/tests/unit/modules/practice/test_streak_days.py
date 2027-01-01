@@ -4,6 +4,8 @@ import logging
 from datetime import UTC, date, datetime, timedelta
 
 import pytest
+from sqlalchemy import event
+from sqlalchemy.dialects import postgresql
 from sqlmodel import Session, select
 
 from app.core.dependencies import Role
@@ -242,6 +244,35 @@ def test_solved_never_becomes_review(session, student):
 
 
 # ---------- Bù và lỗi ----------
+def test_write_locks_student_and_reads_again_first(session, student):
+    """Thiếu khoá hoặc dùng lại kết quả đọc trước khi khoá thì hai worker ghi dựa trên dữ liệu cũ."""
+    make_solve(session, student, make_problem(session), at=MIDNIGHT)
+    session.commit()
+    log: list[str] = []
+
+    def on_execute(state):
+        if state.is_insert:
+            log.append(f"write {state.statement.table.name}")
+            return
+        # SQLite bỏ FOR UPDATE khỏi câu lệnh nên phải xem bản dịch cho PostgreSQL
+        sql = str(state.statement.compile(dialect=postgresql.dialect()))
+        table = sql.split("FROM ", 1)[1].split()[0].strip('"')
+        if " FOR " in sql:
+            log.append(f"{table}: FOR {sql.rsplit(' FOR ', 1)[1]}")
+        elif table in ("daily_problem", "problem_solve", "streak_day"):
+            log.append(f"read {table}")
+
+    event.listen(session, "do_orm_execute", on_execute)
+    try:
+        progress.sync_progress(session, student.user_id)
+    finally:
+        event.remove(session, "do_orm_execute", on_execute)
+
+    reads = ["read daily_problem", "read problem_solve", "read streak_day"]
+    assert log == [*reads, "user: FOR NO KEY UPDATE", *reads, "write streak_day"]
+    assert _recorded(session, student) == {TODAY: ("solved", False)}
+
+
 def test_second_sync_only_reads(session, engine, student):
     _accept(session, student, make_problem(session), MIDNIGHT)
     _accept(session, student, _review(session, student), MIDNIGHT - timedelta(days=1))

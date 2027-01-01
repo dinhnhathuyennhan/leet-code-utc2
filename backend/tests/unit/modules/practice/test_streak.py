@@ -1,5 +1,6 @@
 """Tính chuỗi, lịch 30 ngày và ngày đang chờ kết quả (app/modules/practice/streak.py)."""
 
+import random
 from datetime import UTC, date, datetime, timedelta
 
 import pytest
@@ -120,14 +121,64 @@ def test_late_day_joining_two_runs_extends_the_streak(session, student):
     assert (response.current, response.longest, response.freezes_left) == (5, 5, 1)
 
 
-def test_equal_streaks_use_every_day(session, student):
-    # Chuỗi hiện tại đều là 1, nhưng tính cả ngày muộn thì hai lượt tháng 1 đã dùng
+@pytest.mark.parametrize("extra_late", [[], ["01/01"]])
+def test_useful_late_day_is_kept_when_an_older_one_hurts(session, student, extra_late):
+    """Ngày 01 ăn hết lượt của tháng thì chỉ bỏ ngày 01, không bỏ luôn ngày 22 đang nối chuỗi."""
+    for day in ("20/01", "21/01", "23/01"):
+        make_streak_day(session, student, _day(day))
+    for day in ("22/01", *extra_late):
+        make_streak_day(session, student, _day(day), late=True)
+
+    response = streak.get_streak(session, student.user_id, _day("26/01"), NOT_WAITING)
+
+    assert (response.current, response.longest, response.freezes_left) == (4, 4, 0)
+
+
+def test_late_day_does_not_use_up_freezes(session, student):
+    """Chuỗi bằng nhau thì lấy bản còn nhiều lượt hơn."""
+    for day in ("09/01", "10/01"):
+        make_streak_day(session, student, _day(day))
     make_streak_day(session, student, _day("01/01"), late=True)
-    make_streak_day(session, student, TODAY)
 
     response = streak.get_streak(session, student.user_id, TODAY, NOT_WAITING)
 
-    assert (response.current, response.freezes_left) == (1, 0)
+    assert (response.current, response.freezes_left) == (2, 2)
+    assert _statuses(response) == {
+        _day("01/01"): "lit", _day("09/01"): "lit", _day("10/01"): "lit",
+    }
+
+
+def test_full_tie_keeps_more_days(session, student):
+    # Lượt tháng 1 không ảnh hưởng tháng 2 nên hai bản bằng nhau: giữ bản có ngày 20/01
+    make_streak_day(session, student, _day("20/01"), late=True)
+    make_streak_day(session, student, _day("10/02"))
+
+    response = streak.get_streak(session, student.user_id, _day("10/02"), NOT_WAITING)
+
+    assert (response.current, response.freezes_left) == (1, 2)
+    assert _statuses(response) == {
+        _day("20/01"): "lit", _day("21/01"): "frozen", _day("22/01"): "frozen",
+        _day("10/02"): "lit",
+    }
+
+
+def test_random_extra_late_day_does_not_shorten_the_streak():
+    """Thử ngẫu nhiên trong hai tháng, hạt giống cố định để lỗi lặp lại được."""
+    rng = random.Random(20260101)
+    days = [date(2026, 1, 1) + timedelta(days=offset) for offset in range(59)]
+    for _ in range(1500):
+        density = rng.choice((0.1, 0.3, 0.5, 0.7))
+        today = rng.choice(days[10:])
+        lit = {day for day in days if rng.random() < density}
+        late = {day for day in lit if rng.random() < 0.3}
+        extra = rng.choice([day for day in days if day not in lit])
+
+        before = streak._best_streak(lit - late, late, frozenset(), today)
+        after = streak._best_streak(lit - late, late | {extra}, frozenset(), today)
+
+        case = (sorted(lit - late), sorted(late), extra, today)
+        assert after.current >= before.current, case
+        assert after.longest >= before.longest, case
 
 
 def test_longest_is_the_larger_of_both_versions(session, student):

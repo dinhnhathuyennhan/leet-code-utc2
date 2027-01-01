@@ -42,9 +42,7 @@
 | Chưa giải bài nào và không còn bài để giao | `problem` là `null`, giao diện báo chưa có bài; lửa vẫn hiện |
 | Kết quả về trễ cho một ngày đã bị tính là lỡ | Tính lại nên lượt đóng băng của ngày đó được trả. Khác với "không hoàn lượt" của chuỗi đã mất |
 
-**Ngày lửa được cộng muộn không được làm chuỗi ngắn đi.** Ví dụ có lửa ngày 20, 21, 23/01 và hôm nay 25/01 thì chuỗi là 3. Chấm lại một bài cũ thêm ngày 01/01, tính thẳng thì ngày 02 và 03 ăn hết hai lượt của tháng và chuỗi về 0. Vì vậy `streak_day` có cột `late`, và chuỗi được tính nhiều lần: lần lượt bỏ k ngày `late` cũ nhất, k từ 0 tới hết. Lấy kết quả có chuỗi dài nhất; bằng nhau thì còn nhiều lượt đóng băng hơn; vẫn bằng nhau thì giữ nhiều ngày hơn. Kỷ lục là số lớn nhất của mọi cách tính. Lịch và `lit_today` vẫn hiện mọi ngày có lửa.
-
-Không bỏ tất cả ngày `late` cùng lúc, vì một ngày muộn có thể đang nối chuỗi: có lửa ngày 20, 21, 23/01 và ngày 22 `late`, hôm nay 26/01 thì chuỗi là 4, và thêm ngày 01/01 `late` vẫn phải là 4.
+**Ngày lửa được cộng muộn không được làm chuỗi ngắn đi.** Ví dụ có lửa ngày 20, 21, 23/01 và hôm nay 25/01 thì chuỗi là 3. Chấm lại một bài cũ thêm ngày 01/01, tính thẳng thì ngày 02 và 03 ăn hết hai lượt của tháng và chuỗi về 0. Vì vậy `streak_day` có cột `late`, và mỗi ngày `late` được tính hoặc coi như ngày trống, tuỳ cách nào lợi hơn cho sinh viên. Chọn cách có chuỗi dài nhất; bằng nhau thì còn nhiều lượt đóng băng hơn; vẫn bằng nhau thì tính nhiều ngày hơn. Kỷ lục là số lớn nhất trên mọi cách chọn. Lịch và `lit_today` vẫn hiện mọi ngày có lửa.
 
 ## Cách chạy
 
@@ -122,7 +120,7 @@ Khung, thân hàm trả giá trị rỗng hợp lệ (chuỗi 0, lịch 30 ngày
 def eligible_problem_filters() -> tuple: ...  # lesson_id NULL, practice_enabled, EXISTS testcase
 # streak.py (T2)
 FREEZES_PER_MONTH = 2
-def compute_streak(lit: Set[date], pending: Set[date], today: date) -> StreakState: ...
+def compute_streak(lit: Set[date], pending: Set[date], today: date, late: Set[date] = frozenset()) -> StreakState: ...
 class WaitingDays:    # dataclass: days: frozenset[date]; reason: Literal["grading", "failed"] | None
 def waiting_days(session, student_id: UUID, now: datetime) -> WaitingDays: ...
 def get_streak(session, student_id: UUID, today: date, waiting: WaitingDays) -> StreakResponse: ...
@@ -164,7 +162,7 @@ def is_daily_problem(session, problem_id: int, student_id: UUID, today: date) ->
 | 10, 11, 13/01 | 13/01 | 3 | 3 | 1 | 12 |
 | 01, 10, 11, 13/01 | 13/01 | 1 | 2 | 0 | 02, 03 |
 
-- [ ] `get_streak` thử mọi điểm cắt ngày `late` như mục "Ngày lửa được cộng muộn". Test: 20, 21, 23/01 cộng 01/01 `late`, hôm nay 25/01 ra chuỗi 3; 20, 21, 23/01 cộng 22/01 `late`, hôm nay 26/01 ra chuỗi 4, thêm 01/01 `late` vẫn là 4; 09, 10/01 cộng 01/01 `late` vẫn còn 2 lượt; ngày `late` nối liền hai đoạn thì chuỗi dài ra; thử ngẫu nhiên việc thêm một ngày `late`.
+- [ ] `get_streak` chọn tính hay bỏ từng ngày `late` như mục "Ngày lửa được cộng muộn". Test: 20, 21, 23/01 cộng 01/01 `late`, hôm nay 25/01 ra chuỗi 3; 20, 21, 23/01 cộng 22/01 `late`, hôm nay 26/01 ra chuỗi 4, thêm 01/01 `late` vẫn là 4; 09, 10/01 cộng 01/01 `late` vẫn còn 2 lượt; ngày `late` nối liền hai đoạn thì chuỗi dài ra; 29/01, 10, 12, 14/02 cộng 25/01 và 01/02 `late`, hôm nay 14/02 ra chuỗi 3, kỷ lục 3; so với vét cạn mọi tập con ngày `late` trên dữ liệu ngẫu nhiên.
 - [ ] Ghi ngày trong `_sync`, sau `_save_solves` và trước `_recompute`, theo cách hiện có: có gì thiếu thì khoá sinh viên, đọc lại, rồi upsert.
   - Ngày `solved`: ngày VN của `first_solved_at` ở các `problem_solve` có `counts_for_streak`.
   - Ngày `review`: ngày VN của giờ nộp các bài `accepted` có `problem_id` đúng bằng bài ôn của ngày D, khi ngày nộp là D hoặc D+1.

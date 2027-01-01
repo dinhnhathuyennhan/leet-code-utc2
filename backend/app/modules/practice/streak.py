@@ -4,11 +4,10 @@ Các số này không lưu mà tính lại từ danh sách ngày trong ``streak_
 (docs/proposals/practice-roadmap.md, mục 4). ``progress`` không được import module này.
 """
 
-from collections import Counter
 from collections.abc import Set
-from dataclasses import dataclass, replace
+from dataclasses import dataclass
 from datetime import date, datetime, timedelta
-from typing import Literal
+from typing import Literal, NamedTuple
 from uuid import UUID
 
 from sqlalchemy import and_, func
@@ -40,53 +39,63 @@ class WaitingDays:
     reason: Literal["grading", "failed"] | None
 
 
-def compute_streak(lit: Set[date], pending: Set[date], today: date) -> StreakState:
+class _Branch(NamedTuple):
+    """Kết quả tới một ngày của một cách chọn ngày muộn."""
+
+    current: int
+    freezes_left: int
+    counted: int  # số ngày có lửa đã tính
+    frozen: frozenset[date]
+
+    def by_streak(self) -> tuple[int, int]:
+        return self.current, self.counted
+
+    def by_counted(self) -> int:
+        return self.counted
+
+
+def compute_streak(
+    lit: Set[date], pending: Set[date], today: date, late: Set[date] = frozenset()
+) -> StreakState:
     """Tính chuỗi từ các ngày có lửa ``lit`` và các ngày đang chờ ``pending``.
 
     Ngày lỡ dùng một lượt đóng băng của tháng chứa ngày đó, hết lượt thì chuỗi về 0. Ngày đang
     chờ và hôm nay chưa có lửa thì bỏ qua. Ngày sau ``today`` không được tính.
+
+    Mỗi ngày cộng muộn (``late``, nằm trong ``lit``) được tính hoặc coi như ngày trống, tuỳ cách
+    nào lợi hơn: nó có thể nối dài chuỗi, nhưng cũng có thể ăn hết lượt của tháng. Chọn chuỗi
+    dài nhất, rồi còn nhiều lượt nhất, rồi tính nhiều ngày nhất; kỷ lục xét trên mọi cách chọn.
     """
-    current = longest = 0
-    frozen: set[date] = set()
-    used: Counter[tuple[int, int]] = Counter()  # lượt đã dùng theo (năm, tháng)
+    branches = [_Branch(0, FREEZES_PER_MONTH, 0, frozenset())]
+    longest = 0
     day = min(lit, default=today)
     while day <= today:
-        if day in lit:
-            current += 1
-            longest = max(longest, current)
-        elif current and day != today and day not in pending:
-            month = (day.year, day.month)
-            if used[month] < FREEZES_PER_MONTH:
-                used[month] += 1
-                frozen.add(day)
+        options = []
+        for current, left, counted, frozen in branches:
+            if day.day == 1:
+                left = FREEZES_PER_MONTH
+            if day in lit:
+                options.append(_Branch(current + 1, left, counted + 1, frozen))
+            if day in lit and day not in late:
+                continue
+            if current == 0 or day == today or day in pending:
+                options.append(_Branch(current, left, counted, frozen))
+            elif left:
+                options.append(_Branch(current, left - 1, counted, frozen | {day}))
             else:
-                current = 0
+                options.append(_Branch(0, left, counted, frozen))
+        # Những ngày sau chỉ phụ thuộc số lượt còn và chuỗi còn hay đã đứt (đã đứt thì ngày lỡ
+        # không tốn lượt). Mỗi trường hợp giữ nhánh có chuỗi dài nhất, và nhánh tính nhiều ngày
+        # nhất vì nó thắng khi về sau cả hai cùng đứt.
+        best = {}
+        for rank in (_Branch.by_streak, _Branch.by_counted):
+            for branch in sorted(options, key=rank):
+                best[rank, branch.current > 0, branch.freezes_left] = branch
+        branches = list(dict.fromkeys(best.values()))
+        longest = max(longest, *(branch.current for branch in branches))
         day += timedelta(days=1)
-    return StreakState(
-        current=current,
-        longest=longest,
-        freezes_left=FREEZES_PER_MONTH - used[(today.year, today.month)],
-        frozen=frozenset(frozen),
-    )
-
-
-def _best_streak(
-    on_time: Set[date], late: Set[date], pending: Set[date], today: date
-) -> StreakState:
-    """Chuỗi có lợi nhất cho sinh viên khi lần lượt bỏ qua 0, 1, 2... ngày cộng muộn cũ nhất.
-
-    Ngày cộng muộn có thể nối dài chuỗi, nhưng cũng có thể nằm trước chuỗi hiện tại và ăn hết
-    lượt đóng băng của tháng. Chọn chuỗi dài nhất, rồi còn nhiều lượt nhất, rồi giữ nhiều ngày
-    nhất. Kỷ lục là số lớn nhất của mọi cách.
-    """
-    newest_first = sorted(late, reverse=True)
-    states = [
-        compute_streak(on_time | set(newest_first[:kept]), pending, today)
-        for kept in range(len(newest_first), -1, -1)
-    ]
-    # max() trả về phần tử đầu tiên khi bằng nhau, tức là bản giữ nhiều ngày hơn
-    best = max(states, key=lambda state: (state.current, state.freezes_left))
-    return replace(best, longest=max(state.longest for state in states))
+    chosen = max(branches, key=lambda branch: branch[:3])
+    return StreakState(chosen.current, longest, chosen.freezes_left, chosen.frozen)
 
 
 def waiting_days(session: Session, student_id: UUID, now: datetime) -> WaitingDays:
@@ -150,7 +159,7 @@ def get_streak(
     ).all())
     lit = late_by_day.keys()
     late_days = {day for day, late in late_by_day.items() if late}
-    state = _best_streak(lit - late_days, late_days, waiting.days, today)
+    state = compute_streak(lit, waiting.days, today, late_days)
 
     def status(day: date) -> Literal["lit", "pending", "frozen", "none"]:
         if day in lit:

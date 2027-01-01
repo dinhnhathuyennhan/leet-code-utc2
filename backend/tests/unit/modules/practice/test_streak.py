@@ -1,6 +1,7 @@
 """Tính chuỗi, lịch 30 ngày và ngày đang chờ kết quả (app/modules/practice/streak.py)."""
 
 import random
+from itertools import combinations
 from datetime import UTC, date, datetime, timedelta
 
 import pytest
@@ -135,7 +136,7 @@ def test_useful_late_day_is_kept_when_an_older_one_hurts(session, student, extra
 
 
 def test_late_day_does_not_use_up_freezes(session, student):
-    """Chuỗi bằng nhau thì lấy bản còn nhiều lượt hơn."""
+    """Chuỗi bằng nhau thì chọn cách còn nhiều lượt hơn."""
     for day in ("09/01", "10/01"):
         make_streak_day(session, student, _day(day))
     make_streak_day(session, student, _day("01/01"), late=True)
@@ -149,7 +150,7 @@ def test_late_day_does_not_use_up_freezes(session, student):
 
 
 def test_full_tie_keeps_more_days(session, student):
-    # Lượt tháng 1 không ảnh hưởng tháng 2 nên hai bản bằng nhau: giữ bản có ngày 20/01
+    # Lượt tháng 1 không ảnh hưởng tháng 2 nên hai cách bằng nhau: chọn cách tính ngày 20/01
     make_streak_day(session, student, _day("20/01"), late=True)
     make_streak_day(session, student, _day("10/02"))
 
@@ -162,37 +163,59 @@ def test_full_tie_keeps_more_days(session, student):
     }
 
 
-def test_random_extra_late_day_does_not_shorten_the_streak():
-    """Thử ngẫu nhiên trong hai tháng, hạt giống cố định để lỗi lặp lại được."""
+def test_each_late_day_is_chosen_on_its_own():
+    """Bỏ ngày 01/02 mà vẫn giữ 25/01; bỏ cả hai thì 29/01 ăn hết lượt của tháng 2."""
+    late = _days("25/01", "01/02")
+    lit = late | _days("29/01", "10/02", "12/02", "14/02")
+
+    state = streak.compute_streak(lit, frozenset(), _day("14/02"), late)
+
+    assert (state.current, state.longest, state.freezes_left) == (3, 3, 0)
+    assert state.frozen == _days("26/01", "27/01", "11/02", "13/02")
+
+
+def test_late_choice_matches_brute_force():
+    """So với thử mọi tập con ngày muộn, trên dữ liệu ngẫu nhiên vắt qua hai tháng."""
     rng = random.Random(20260101)
-    days = [date(2026, 1, 1) + timedelta(days=offset) for offset in range(59)]
-    for _ in range(1500):
+    days = [date(2026, 1, 12) + timedelta(days=offset) for offset in range(40)]
+    for _ in range(400):
         density = rng.choice((0.1, 0.3, 0.5, 0.7))
-        today = rng.choice(days[10:])
-        lit = {day for day in days if rng.random() < density}
-        late = {day for day in lit if rng.random() < 0.3}
-        extra = rng.choice([day for day in days if day not in lit])
+        today = rng.choice(days[15:])
+        on_time = {day for day in days if rng.random() < density}
+        late = set(rng.sample([day for day in days if day not in on_time], 5))
+        pending = {day for day in days if rng.random() < 0.1}
 
-        before = streak._best_streak(lit - late, late, frozenset(), today)
-        after = streak._best_streak(lit - late, late | {extra}, frozenset(), today)
+        state = streak.compute_streak(on_time | late, pending, today, late)
 
-        case = (sorted(lit - late), sorted(late), extra, today)
-        assert after.current >= before.current, case
-        assert after.longest >= before.longest, case
+        past = sorted(day for day in late if day <= today)
+        choices = [
+            (streak.compute_streak(on_time | set(counted), pending, today), size)
+            for size in range(len(past) + 1)
+            for counted in combinations(past, size)
+        ]
+        ranks = [(choice.current, choice.freezes_left, size) for choice, size in choices]
+        best = max(ranks)
+        case = (sorted(on_time), sorted(late), sorted(pending), today)
+        assert (state.current, state.freezes_left) == best[:2], case
+        assert state.longest == max(choice.longest for choice, _ in choices), case
+        # Hoà cả chuỗi lẫn lượt thì ngày đóng băng lấy theo cách tính nhiều ngày nhất
+        assert state.frozen in [
+            choice.frozen for (choice, _), rank in zip(choices, ranks, strict=True) if rank == best
+        ], case
 
 
-def test_longest_is_the_larger_of_both_versions(session, student):
+def test_longest_is_taken_from_every_choice(session, student):
     for day in ("01/01", "02/01", "03/01"):
         make_streak_day(session, student, _day(day), late=True)
     for day in ("20/01", "21/01", "23/01", "25/01"):
         make_streak_day(session, student, _day(day))
 
-    # Mọi ngày: 04, 05 đóng băng, chuỗi về 0, sau đó 2 -> 0 -> 1 -> 0 -> 1, kỷ lục 3.
-    # Chỉ ngày không muộn: 20, 21, 23, 25 dùng đúng hai lượt nên chuỗi và kỷ lục là 4.
+    # Tính cả ngày muộn: 04, 05 đóng băng, chuỗi về 0, sau đó 2 -> 0 -> 1 -> 0 -> 1, kỷ lục 3.
+    # Bỏ ngày muộn: 20, 21, 23, 25 dùng đúng hai lượt nên chuỗi và kỷ lục là 4.
     response = streak.get_streak(session, student.user_id, _day("25/01"), NOT_WAITING)
     assert (response.current, response.longest) == (4, 4)
 
-    # Sang tháng sau chuỗi đứt ở cả hai bản; kỷ lục vẫn là của bản dài hơn
+    # Sang tháng sau chuỗi đứt với mọi lựa chọn; kỷ lục vẫn là 4
     response = streak.get_streak(session, student.user_id, _day("20/02"), NOT_WAITING)
     assert (response.current, response.longest) == (0, 4)
 

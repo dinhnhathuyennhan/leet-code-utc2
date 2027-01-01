@@ -12,15 +12,19 @@ import { useLocale } from "@/lib/i18n";
 import type { DailyProblem, Streak } from "@/lib/types/practice";
 import { cn } from "@/lib/utils";
 
-/** Khung lửa và bài hôm nay, dùng chung cho trang Lộ trình và trang Tổng quan. */
-export function TodayPanel() {
+/**
+ * Khung lửa và bài hôm nay, dùng chung cho trang Lộ trình và trang Tổng quan.
+ * `showRoadmapLink`: tắt ở trang Lộ trình vì nút sẽ trỏ về chính trang đó.
+ */
+export function TodayPanel({ showRoadmapLink = true }: { showRoadmapLink?: boolean }) {
   const { t } = useLocale();
   const query = useToday();
 
   if (query.isPending) {
     return (
       <div aria-busy="true" aria-label={t("practice.today.loading")}>
-        <Skeleton className="h-64 w-full rounded-2xl motion-reduce:animate-none" />
+        {/* Cao gần bằng khung thật (một cột / hai cột) để nội dung bên dưới không nhảy. */}
+        <Skeleton className="h-[698px] lg:h-[402px] w-full rounded-2xl motion-reduce:animate-none" />
       </div>
     );
   }
@@ -38,13 +42,28 @@ export function TodayPanel() {
 
   const { streak, problem } = query.data;
   // Thứ tự trong DOM (và trên điện thoại): lửa, bài hôm nay, rồi lịch.
-  return (
+  const panel = (
     <div className="grid grid-cols-1 overflow-hidden rounded-2xl border bg-card shadow-sm lg:grid-cols-2 lg:grid-rows-[auto_1fr]">
       <StreakSummary streak={streak} />
-      <TodayProblem problem={problem} />
+      <TodayProblem problem={problem} showRoadmapLink={showRoadmapLink} />
       <div className="min-w-0 border-t p-4 sm:p-5 lg:col-start-1 lg:row-start-2 lg:border-t-0 lg:pt-0">
         <StreakCalendar calendar={streak.calendar} />
       </div>
+    </div>
+  );
+
+  // Tải lại lỗi mà còn dữ liệu cũ thì vẫn hiện khung, chỉ thêm dòng báo.
+  return (
+    <div className="space-y-2">
+      {query.isError && (
+        <div role="status" className="flex flex-wrap items-center justify-between gap-2 text-sm text-muted-foreground">
+          <p>{t("practice.today.staleError")}</p>
+          <Button variant="outline" size="sm" onClick={() => void query.refetch()}>
+            <RotateCcw className="size-4" aria-hidden /> {t("action.retry")}
+          </Button>
+        </div>
+      )}
+      {panel}
     </div>
   );
 }
@@ -112,7 +131,7 @@ function StreakSummary({ streak }: { streak: Streak }) {
   );
 }
 
-function TodayProblem({ problem }: { problem: DailyProblem | null }) {
+function TodayProblem({ problem, showRoadmapLink }: { problem: DailyProblem | null; showRoadmapLink: boolean }) {
   const { t } = useLocale();
 
   return (
@@ -137,7 +156,7 @@ function TodayProblem({ problem }: { problem: DailyProblem | null }) {
               <p className="inline-flex items-center gap-1.5 font-semibold text-emerald-700 dark:text-emerald-300">
                 <CircleCheck className="size-5 shrink-0" aria-hidden /> {t("practice.today.done")}
               </p>
-              <OutlineLink href="/student/practice">{t("practice.today.toRoadmap")}</OutlineLink>
+              {showRoadmapLink && <OutlineLink href="/student/practice">{t("practice.today.toRoadmap")}</OutlineLink>}
             </>
           ) : (
             <>

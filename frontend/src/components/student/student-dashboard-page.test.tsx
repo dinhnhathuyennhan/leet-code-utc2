@@ -15,6 +15,7 @@ import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 
 import { StudentDashboardPage } from "./student-dashboard-page";
+import { mockTodayDone } from "@/test/fixtures/practice";
 import { server } from "@/test/mocks/server";
 import { renderWithProviders } from "@/test/utils/render";
 
@@ -134,6 +135,13 @@ describe("StudentDashboardPage", () => {
 
     expect(await screen.findByRole("link", { name: "Làm bài" })).toHaveAttribute("href", "/student/practice/problems/102");
     expect(screen.getByText("3 ngày")).toBeInTheDocument();
+  });
+
+  it("keeps the roadmap link when today's problem is done", async () => {
+    server.use(http.get("http://localhost:8000/practice/today", () => HttpResponse.json(mockTodayDone)));
+    renderWithProviders(<StudentDashboardPage />);
+
+    expect(await screen.findByRole("link", { name: "Tới lộ trình" })).toHaveAttribute("href", "/student/practice");
   });
 
   it("keeps the rest of the page usable when today's problem fails to load", async () => {

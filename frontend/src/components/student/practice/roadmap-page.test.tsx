@@ -7,7 +7,7 @@ import { http, HttpResponse } from "msw";
 import PracticeRoadmapPage from "@/app/(dashboard)/student/practice/page";
 import { LocaleProvider, resetLocaleStore, setStoredLocale } from "@/lib/i18n";
 import type { Roadmap } from "@/lib/types/practice";
-import { mockRoadmap, mockRoadmapStages } from "@/test/fixtures/practice";
+import { mockRoadmap, mockRoadmapStages, mockTodayDone } from "@/test/fixtures/practice";
 import { server } from "@/test/mocks/server";
 import { renderWithProviders } from "@/test/utils/render";
 
@@ -106,6 +106,14 @@ describe("PracticeRoadmapPage", () => {
     expect(screen.getByRole("link", { name: "Lịch sử luyện tập" })).toHaveAttribute("href", "/student/practice/history");
     // Chưa có chặng vẫn có bài hôm nay.
     expect(await screen.findByRole("link", { name: "Làm bài" })).toHaveAttribute("href", "/student/practice/problems/102");
+  });
+
+  it("bài hôm nay đã xong: không có nút trỏ về chính trang này", async () => {
+    server.use(http.get(`${API}/practice/today`, () => HttpResponse.json(mockTodayDone)));
+    renderWithProviders(<PracticeRoadmapPage />);
+
+    expect(await screen.findByText("Bạn đã xong bài hôm nay")).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Tới lộ trình" })).not.toBeInTheDocument();
   });
 
   it("đang tải thì báo bận; lỗi thì thử lại được", async () => {

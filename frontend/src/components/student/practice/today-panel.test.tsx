@@ -1,7 +1,8 @@
 /** Khung lửa và bài hôm nay: gọi API thật qua axios + MSW. */
-import { beforeEach, describe, expect, it } from "vitest";
-import { screen, within } from "@testing-library/react";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { act, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { QueryClient } from "@tanstack/react-query";
 import { http, HttpResponse } from "msw";
 
 import { TodayPanel } from "./today-panel";
@@ -94,6 +95,7 @@ describe("TodayPanel: lửa", () => {
     await renderPanel({ ...mockTodayLit, streak: { ...mockTodayLit.streak, waiting: "failed" } });
 
     expect(screen.getByText("Đã thắp lửa hôm nay")).toBeInTheDocument();
+    expect(screen.getByText("Hẹn bạn ngày mai nhé!")).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Tới lịch sử để chấm lại" })).toBeInTheDocument();
   });
 });
@@ -115,6 +117,30 @@ describe("TodayPanel: lịch 30 ngày", () => {
     // Không dựa vào màu: mỗi trạng thái một hình riêng.
     const shapes = [28, 27, 26, 25].map((index) => days[index].querySelector("svg")?.getAttribute("class")?.match(/lucide-[a-z-]+/)?.[0]);
     expect(new Set(shapes).size).toBe(4);
+  });
+
+  it("chỉ ô hôm nay có viền ngoài; chú giải ẩn với trình đọc màn hình", async () => {
+    await renderPanel();
+
+    const days = cells();
+    expect(days[29]).toHaveClass("ring-2");
+    expect(days[28]).not.toHaveClass("ring-2");
+    expect(screen.getAllByRole("list")).toHaveLength(1);
+  });
+
+  it("định dạng ngày theo UTC để máy ở múi giờ âm không lùi một ngày", async () => {
+    // Tự thay rồi trả lại: `vi.spyOn` trên hàm dựng này không khôi phục sạch.
+    const Original = Intl.DateTimeFormat;
+    const format = vi.fn(function (locale?: string, options?: Intl.DateTimeFormatOptions) {
+      return new Original(locale, options);
+    });
+    Intl.DateTimeFormat = format as unknown as typeof Intl.DateTimeFormat;
+    try {
+      await renderPanel();
+      expect(format).toHaveBeenCalledWith("vi-VN", expect.objectContaining({ timeZone: "UTC" }));
+    } finally {
+      Intl.DateTimeFormat = Original;
+    }
   });
 
   it("hôm nay đang chờ chấm thì đọc đúng trạng thái đó", async () => {
@@ -147,6 +173,14 @@ describe("TodayPanel: bài hôm nay", () => {
     expect(screen.queryByRole("link", { name: "Làm bài" })).not.toBeInTheDocument();
   });
 
+  it("tắt nút tới lộ trình khi đang ở chính trang đó", async () => {
+    server.use(http.get(`${API}/practice/today`, () => HttpResponse.json(mockTodayDone)));
+    renderWithProviders(<TodayPanel showRoadmapLink={false} />);
+
+    expect(await screen.findByText("Bạn đã xong bài hôm nay")).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Tới lộ trình" })).not.toBeInTheDocument();
+  });
+
   it("không có bài: báo chưa có bài, lửa vẫn hiện", async () => {
     await renderPanel(mockTodayNoProblem);
 
@@ -166,6 +200,36 @@ describe("TodayPanel: tải và ngôn ngữ", () => {
     await userEvent.click(screen.getByRole("button", { name: "Thử lại" }));
 
     expect(await screen.findByRole("link", { name: "Làm bài" })).toBeInTheDocument();
+  });
+
+  it("tải lại lỗi mà còn dữ liệu cũ: giữ khung, báo có thể đã cũ, thử lại được", async () => {
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    renderWithProviders(<TodayPanel />, { queryClient });
+    await screen.findByRole("link", { name: "Làm bài" });
+    expect(screen.queryByRole("status")).not.toBeInTheDocument();
+
+    server.use(http.get(`${API}/practice/today`, () => HttpResponse.json({}, { status: 500 }), { once: true }));
+    await act(() => queryClient.refetchQueries());
+
+    expect(await screen.findByRole("status")).toHaveTextContent("Chưa cập nhật được, thông tin có thể đã cũ.");
+    expect(screen.getByRole("link", { name: "Làm bài" })).toBeInTheDocument();
+    expect(screen.getByText("3 ngày")).toBeInTheDocument();
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole("button", { name: "Thử lại" }));
+    await vi.waitFor(() => expect(screen.queryByRole("status")).not.toBeInTheDocument());
+  });
+
+  it.each([
+    ["đang chấm", mockTodayGrading, "Your submission is being graded"],
+    ["máy chấm lỗi", mockTodayFailed, "The judge failed, not you"],
+    ["đã xong", mockTodayDone, "You finished today's problem"],
+    ["không có bài", mockTodayNoProblem, "No problem for today"],
+  ])("tiếng Anh: %s", async (_name, today, text) => {
+    setStoredLocale("en");
+    await renderPanel(today);
+
+    expect(screen.getByText(text, { exact: false })).toBeInTheDocument();
   });
 
   it("tiếng Anh, số ít", async () => {

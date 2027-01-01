@@ -2,7 +2,29 @@
 
 ## Module: Khu luyện tập (Practice)
 
-Chi tiết API và luật tiến độ: [api-design-practice.md](api-design-practice.md).
+Chi tiết API, luật tiến độ và luật lửa: [api-design-practice.md](api-design-practice.md).
+
+### Use-case: Xem bài hôm nay và lửa
+
+| | |
+|---|---|
+| **Description** | Sinh viên xem bài được giao trong ngày, chuỗi lửa, kỷ lục, lượt đóng băng còn lại và lịch 30 ngày |
+| **Trigger** | Sinh viên mở trang có khung bài hôm nay |
+| **Pre-condition** | Đã đăng nhập bằng tài khoản Sinh viên |
+| **Post-condition** | Tiến độ còn thiếu được bù; Sinh viên có tối đa một bài cho ngày hôm nay |
+| **Basic flow** | 1. Hệ thống bù bài đã giải, ngày có lửa và chặng<br>2. Nếu hôm nay chưa giao bài, hệ thống chọn một bài: ở chặng đang học, rồi các chặng đã mở, rồi ngân hàng đề, cuối cùng là bài ôn lại<br>&nbsp;&nbsp;&nbsp;2a. Nếu không còn bài nào để giao, hệ thống chỉ hiển thị lửa<br>3. Hệ thống tính chuỗi, tự dùng lượt đóng băng cho ngày bị lỡ, và trả về cùng bài hôm nay<br>&nbsp;&nbsp;&nbsp;3a. Nếu hôm nay hoặc hôm qua còn bài đang chờ kết quả, hệ thống báo đang chờ và không tính ngày đó là lỡ |
+| **Exception flow** | **E1. Bài hôm nay bị tắt, mất testcase hoặc bị xoá khi chưa làm xong**: hệ thống giao bài khác<br>**E2. Hai lần mở đầu tiên cùng lúc** (ví dụ hai tab): cả hai nhận cùng một bài |
+
+### Use-case: Giữ lửa
+
+| | |
+|---|---|
+| **Description** | Sinh viên làm đúng một bài mới hoặc bài ôn được giao để thắp lửa trong ngày |
+| **Trigger** | Một bài nộp luyện tập hoặc trên lớp được chấm đúng toàn bộ testcase |
+| **Pre-condition** | Bài chưa từng được giải, hoặc là bài ôn giao hôm đó hay hôm trước, nộp ở khu luyện tập |
+| **Post-condition** | Ngày nộp (giờ Việt Nam) có lửa |
+| **Basic flow** | 1. Hệ thống lưu kết quả chấm<br>2. Hệ thống ghi ngày có lửa theo giờ nộp<br>3. Lần xem bài hôm nay tiếp theo, chuỗi được tính lại |
+| **Exception flow** | **E1. Ghi nhận lỗi**: kết quả chấm vẫn được lưu; ngày lửa được bù ở lần mở sau<br>**E2. Kết quả về trễ** (ví dụ chấm lại bài cũ): ngày được cộng theo giờ nộp, không làm chuỗi hiện tại ngắn đi |
 
 ### Use-case: Xem lộ trình luyện tập
 
@@ -11,7 +33,7 @@ Chi tiết API và luật tiến độ: [api-design-practice.md](api-design-prac
 | **Description** | Sinh viên xem các chặng luyện tập, chặng nào đã qua, đang mở hoặc còn khoá, và số bài đã giải |
 | **Trigger** | Sinh viên mở khu luyện tập |
 | **Pre-condition** | Đã đăng nhập bằng tài khoản Sinh viên |
-| **Post-condition** | Tiến độ còn thiếu được bù: bài đã giải nhưng chưa ghi nhận, chặng đủ điều kiện mở hoặc qua |
+| **Post-condition** | Tiến độ còn thiếu được bù: bài đã giải và ngày có lửa chưa ghi nhận, chặng đủ điều kiện mở hoặc qua |
 | **Basic flow** | 1. Hệ thống bù tiến độ từ các bài nộp đúng của Sinh viên, gồm cả bài trên lớp là bản sao của bài ngân hàng<br>2. Hệ thống xét lại từng chặng đang công bố theo thứ tự: chặng đầu luôn mở, chặng sau mở khi đã qua chặng liền trước<br>3. Hệ thống trả về các chặng kèm trạng thái, tiến độ và chặng hiện tại<br>&nbsp;&nbsp;&nbsp;3a. Nếu chưa có chặng nào được công bố, danh sách rỗng |
 | **Exception flow** | **E1. Mất kết nối/lỗi hệ thống**: hệ thống hiển thị thông báo lỗi, use-case kết thúc |
 
@@ -31,11 +53,11 @@ Chi tiết API và luật tiến độ: [api-design-practice.md](api-design-prac
 | | |
 |---|---|
 | **Description** | Sinh viên chạy thử, nộp bài và nhận kết quả chấm. Kết quả không ảnh hưởng điểm môn học |
-| **Trigger** | Sinh viên chọn một bài trong chặng |
-| **Pre-condition** | Bài thuộc ngân hàng đề, và nằm trong chặng đã mở với Sinh viên hoặc Sinh viên đã từng nộp bài này |
+| **Trigger** | Sinh viên chọn bài hôm nay hoặc một bài trong chặng |
+| **Pre-condition** | Bài thuộc ngân hàng đề, và nằm trong chặng đã mở với Sinh viên, hoặc Sinh viên đã từng nộp bài này, hoặc là bài hôm nay (giao hôm nay hay hôm qua, còn bật luyện tập) |
 | **Post-condition** | Có một bài nộp luyện tập. Nếu đúng toàn bộ testcase thì bài được tính là đã giải, và chặng có thể được qua |
-| **Basic flow** | 1. Hệ thống hiển thị đề và testcase mẫu; độ phức tạp chỉ hiện sau khi đã giải<br>2. Sinh viên viết code, có thể chạy thử với testcase mẫu nhiều lần (không tạo bài nộp)<br>3. Sinh viên nộp bài<br>4. Hệ thống kiểm tra điều kiện nộp<br>&nbsp;&nbsp;&nbsp;4a. Nếu bài đang tắt luyện tập hoặc chưa có testcase, hệ thống từ chối, use-case kết thúc<br>&nbsp;&nbsp;&nbsp;4b. Nếu Sinh viên có bài luyện tập khác vừa nộp đang chấm, hệ thống yêu cầu đợi kết quả, use-case tiếp tục ở bước 2<br>5. Hệ thống tạo bài nộp và đưa vào hàng đợi chấm của khu luyện tập<br>6. Hệ thống chấm và lưu kết quả<br>&nbsp;&nbsp;&nbsp;6a. Nếu chưa đúng hết testcase, Sinh viên xem kết quả, use-case tiếp tục ở bước 2<br>7. Hệ thống ghi nhận bài đã giải và xét lại các chặng |
-| **Exception flow** | **E1. Máy chấm lỗi**: hệ thống tự thử lại; quá thời hạn chờ thì bài nộp chuyển sang "lỗi hệ thống", Sinh viên dùng "Chấm lại bài lỗi hệ thống"<br>**E2. Ghi nhận tiến độ lỗi ở bước 7**: kết quả chấm vẫn được lưu; tiến độ được bù ở lần mở lộ trình, chặng hoặc đề bài tiếp theo<br>**E3. Hai yêu cầu nộp cùng lúc** (ví dụ hai tab): chỉ một yêu cầu thành công, yêu cầu kia nhận thông báo ở bước 4b |
+| **Basic flow** | 1. Hệ thống hiển thị đề và testcase mẫu; độ phức tạp chỉ hiện sau khi đã giải<br>2. Sinh viên viết code, có thể chạy thử với testcase mẫu nhiều lần (không tạo bài nộp)<br>3. Sinh viên nộp bài<br>4. Hệ thống kiểm tra điều kiện nộp<br>&nbsp;&nbsp;&nbsp;4a. Nếu bài đang tắt luyện tập hoặc chưa có testcase, hệ thống từ chối, use-case kết thúc<br>&nbsp;&nbsp;&nbsp;4b. Nếu Sinh viên có bài luyện tập khác vừa nộp đang chấm, hệ thống yêu cầu đợi kết quả, use-case tiếp tục ở bước 2<br>5. Hệ thống tạo bài nộp và đưa vào hàng đợi chấm của khu luyện tập<br>6. Hệ thống chấm và lưu kết quả<br>&nbsp;&nbsp;&nbsp;6a. Nếu chưa đúng hết testcase, Sinh viên xem kết quả, use-case tiếp tục ở bước 2<br>7. Hệ thống ghi nhận bài đã giải, ngày có lửa và xét lại các chặng |
+| **Exception flow** | **E1. Máy chấm lỗi**: hệ thống tự thử lại; quá thời hạn chờ thì bài nộp chuyển sang "lỗi hệ thống", Sinh viên dùng "Chấm lại bài lỗi hệ thống"<br>**E2. Ghi nhận tiến độ lỗi ở bước 7**: kết quả chấm vẫn được lưu; tiến độ được bù ở lần mở bài hôm nay, lộ trình, chặng hoặc đề bài tiếp theo<br>**E3. Hai yêu cầu nộp cùng lúc** (ví dụ hai tab): chỉ một yêu cầu thành công, yêu cầu kia nhận thông báo ở bước 4b |
 
 ### Use-case: Được tính bài đã giải trên lớp
 
@@ -45,7 +67,7 @@ Chi tiết API và luật tiến độ: [api-design-practice.md](api-design-prac
 | **Trigger** | Bài nộp trên lớp được chấm đúng toàn bộ testcase |
 | **Pre-condition** | Bài trên lớp còn liên kết với bài ngân hàng, tức là chưa bên nào đổi chữ ký hàm và Giáo viên chưa đổi nội dung testcase của bản sao |
 | **Post-condition** | Bài ngân hàng tương ứng được tính là đã giải. Điểm trên lớp giữ nguyên |
-| **Basic flow** | 1. Hệ thống lưu kết quả chấm của bài trên lớp như bình thường<br>2. Hệ thống ghi nhận đã giải cho bài ngân hàng nguồn, theo giờ nộp sớm nhất<br>3. Hệ thống xét lại các chặng của Sinh viên |
+| **Basic flow** | 1. Hệ thống lưu kết quả chấm của bài trên lớp như bình thường<br>2. Hệ thống ghi nhận đã giải cho bài ngân hàng nguồn, theo giờ nộp sớm nhất<br>3. Nếu là bài chưa từng giải, ngày nộp có lửa<br>4. Hệ thống xét lại các chặng của Sinh viên |
 | **Exception flow** | **E1. Bản sao đã mất liên kết**: chỉ bản sao được ghi nhận, lộ trình không thay đổi |
 
 ### Use-case: Xem lịch sử và chấm lại bài lỗi hệ thống

@@ -1,21 +1,23 @@
 # Đề xuất: khu luyện tập theo lộ trình, giữ lửa và bài hôm nay
 
-Trạng thái (31/12/2026): **đang làm giai đoạn 1**. Bản này đã sửa theo một vòng review độc lập (mục 14).
+Trạng thái (01/01/2027): **backend của giai đoạn 1 và 2 đã có code**. Bản này đã sửa theo một vòng review độc lập (mục 14).
 
 | Phần | Trạng thái |
 |---|---|
 | Giai đoạn 1: backend, DB, docs | Đã có code |
 | Giai đoạn 1: giao diện | Đang làm |
 | Nội dung các chặng | Đang làm |
-| Giai đoạn 2: lửa, bài hôm nay | Chưa làm |
+| Giai đoạn 2: backend, DB, docs | Đã có code |
+| Giai đoạn 2: giao diện | Đang làm |
 
-Đây là bản thiết kế lúc đề xuất. Hành vi thật của giai đoạn 1 nằm ở [api-design-practice.md](../api-design-practice.md) và [use-cases-practice.md](../use-cases-practice.md). Những chỗ code khác hoặc rõ hơn bản này:
+Đây là bản thiết kế lúc đề xuất. Hành vi thật của backend nằm ở [api-design-practice.md](../api-design-practice.md) và [use-cases-practice.md](../use-cases-practice.md). Những chỗ code khác hoặc rõ hơn bản này:
 
-- Quyền vào bài (mục 3.5) chưa có điều kiện "bài hôm nay", vì thuộc giai đoạn 2.
+- Bài hôm nay đã tắt luyện tập thì không mở được qua quyền "bài hôm nay" (mục 3.5).
+- Đang chờ chấm (mục 4) gồm cả `internal_error`; ngày đó không tăng chuỗi và không trừ lượt.
+- Bài hôm nay còn được đổi khi hoá ra đã giải từ hôm trước (mục 5).
 - Admin đổi chữ ký bài ngân hàng cũng cắt liên kết với mọi bản sao (mục 3.4 chỉ nêu giảng viên đổi bản sao).
 - Bài đang được chấm lại không chặn sinh viên nộp bài mới (mục 7 nêu tối đa một bài đang chấm); chiều ngược lại vẫn chặn.
 - `recompute_stages` (mục 3.3) duyệt một lượt theo thứ tự thay vì lặp, kết quả như nhau.
-- `problem_solve.counts_for_streak` đã có trong DB nhưng chưa được dùng.
 
 ## 1. Mục đích
 
@@ -123,6 +125,8 @@ Chuỗi **không lưu thành con số** mà tính lại từ danh sách ngày c�
 
 Ngày đã có lửa thì không bị lấy lại. Nếu chấm lại làm thời điểm giải lùi về ngày sớm hơn thì **cộng thêm** ngày đó.
 
+**Ngày cộng muộn không được làm chuỗi ngắn đi.** Một ngày cũ được thêm vào có thể làm các ngày trống sau nó ăn hết lượt đóng băng. Vì vậy ngày ghi khi đã cũ hơn hôm qua được đánh dấu `late`, và khi tính chuỗi, mỗi ngày `late` được tính hoặc bỏ sao cho chuỗi dài nhất (bằng nhau thì giữ nhiều lượt hơn, rồi tính nhiều ngày hơn).
+
 ## 5. Bài hôm nay
 
 Chọn khi sinh viên mở lần đầu trong ngày, giữ nguyên tới hết ngày. Mọi nguồn chỉ lấy bài ngân hàng bật `practice_enabled` và có testcase:
@@ -160,7 +164,7 @@ Một migration cho mỗi giai đoạn, nối vào head hiện tại.
 
 | Bảng | Nội dung | Khi xoá bài |
 |---|---|---|
-| `streak_day` | PK (`student_id`, `day`), `kind` (`solved`/`review`) | Không liên quan |
+| `streak_day` | PK (`student_id`, `day`), `kind` (`solved`/`review`), `late` | Không liên quan |
 | `daily_problem` | PK (`student_id`, `day`), `problem_id`, `source` | CASCADE, rồi chọn lại |
 
 CASCADE ở `problem_solve` là bắt buộc: thiếu nó thì xoá cưỡng bức khoá học luôn thất bại với thông báo sai "vừa có bài nộp mới". `streak_day` không gắn với bài nên xoá khoá học không làm mất lửa.

@@ -104,6 +104,8 @@ describe("PracticeRoadmapPage", () => {
     expect(screen.queryByText(/Chúc mừng/)).not.toBeInTheDocument();
     expect(screen.queryByRole("list", { name: "Bản đồ lộ trình" })).not.toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Lịch sử luyện tập" })).toHaveAttribute("href", "/student/practice/history");
+    // Chưa có chặng vẫn có bài hôm nay.
+    expect(await screen.findByRole("link", { name: "Làm bài" })).toHaveAttribute("href", "/student/practice/problems/102");
   });
 
   it("đang tải thì báo bận; lỗi thì thử lại được", async () => {

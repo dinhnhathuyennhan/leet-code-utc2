@@ -8,7 +8,7 @@
 
 **Công nghệ:** FastAPI, SQLModel, Alembic, PostgreSQL 17 (test chạy SQLite), Next.js 16, TanStack Query, Vitest.
 
-**Thiết kế:** [practice-roadmap.md](practice-roadmap.md). Agent phải đọc cả hai file.
+**Thiết kế:** [practice-roadmap.md](practice-roadmap.md). Người làm phải đọc cả hai file.
 
 ## Ràng buộc chung
 
@@ -36,9 +36,9 @@
 - **Đường găng: T1 → T2 → T3 và T5.** T2 được ưu tiên review và gộp trước. T4 không cần chờ T2. T9 và T10 chạy cùng lúc sau khi T8 gộp.
 - Review làm đổi schema của T1 thì người điều phối báo ngay cho luồng D.
 - Mỗi task chạy trong worktree riêng. Task đạt review thì người điều phối gộp vào nhánh chung; luồng khác lấy bản mới trước khi bắt đầu task kế.
-- Mỗi task xong có một agent **khác** review ngay. Tối đa 3 vòng sửa, quá thì dừng để hỏi.
-- Tối đa 6 agent làm cùng lúc, reviewer không tính. Agent chỉ chạy test liên quan; chỉ người điều phối chạy toàn bộ test, sau mỗi lần gộp.
-- **Không bao giờ để test chạm DB thật.** Mọi lệnh pytest của agent đặt sẵn biến giả: `DB_SERVER=127.0.0.1 DB_PORT=1 DB_USER=x DB_PASSWORD=x DB_NAME=x`. Biến đặt sẵn không bị `.env` ghi đè.
+- Mỗi task xong có một người **khác** review ngay. Tối đa 3 vòng sửa, quá thì dừng để hỏi.
+- Tối đa 6 task làm cùng lúc, không tính review. Mỗi task chỉ chạy test liên quan; chỉ người điều phối chạy toàn bộ test, sau mỗi lần gộp.
+- **Không bao giờ để test chạm DB thật.** Mọi lệnh pytest đặt sẵn biến giả: `DB_SERVER=127.0.0.1 DB_PORT=1 DB_USER=x DB_PASSWORD=x DB_NAME=x`. Biến đặt sẵn không bị `.env` ghi đè.
 - Worktree không có các file bị gitignore. Prompt giao việc phải ghi đường dẫn tuyệt đối tới file quy tắc dự án, và nhắc rằng graphify chạy ở thư mục gốc nên chỉ phản ánh code cũ.
 - Backend: dùng `backend/.venv/Scripts/python.exe` của thư mục gốc, chạy trong `backend/` của worktree. Frontend: mỗi worktree tự chạy `npm ci --legacy-peer-deps`, không nối tới `node_modules` gốc.
 - Không push, không mở PR, không merge vào `develop` nếu người dùng chưa đồng ý.
@@ -377,7 +377,7 @@ def enqueue(submission_id: int, delay_seconds: float = 0, *, practice: bool = Fa
 - [ ] **Bước 1:** Viết `docs/api-design-practice.md`, `docs/use-cases-practice.md`; cập nhật `api-design-problem.md`, `api-design-submission.md`, `api-design-ai-review.md`, `testing-strategy.md`, `diagrams/erd.puml`, README và `deploy-ec2-cd.md` (hai biến môi trường mới, và quy tắc `GRADING_WORKERS + PRACTICE_GRADING_WORKERS` không vượt `COUNT` của Judge0).
 - [ ] **Bước 2:** Viết `tests/integration/api/test_practice_flow.py`: Admin tạo và công bố 2 chặng → sinh viên giải 5/6 bài (Judge0 giả lập) → chặng 2 mở → bảng điểm của lớp không đổi.
 - [ ] **Bước 3:** Chạy toàn bộ test backend và frontend. Khi có Docker: `alembic upgrade head` trên DB có dữ liệu, test PostgreSQL, và đi hết luồng trên trình duyệt với Judge0 thật. Thêm kịch bản JMeter nộp bài luyện tập và bài trên lớp cùng lúc, so thời gian chờ của bài trên lớp với khi không có luyện tập.
-- [ ] **Bước 4:** Agent mới review cả nhánh, sửa hết lỗi, rồi hỏi người dùng trước khi push và mở PR.
+- [ ] **Bước 4:** Người chưa tham gia review cả nhánh, sửa hết lỗi, rồi hỏi người dùng trước khi push và mở PR.
 
 ## Cần người dùng
 
@@ -389,4 +389,4 @@ def enqueue(submission_id: int, delay_seconds: float = 0, *, practice: bool = Fa
 
 ## Đã review
 
-Một agent độc lập đối chiếu kế hoạch với code và nêu 18 mục, đều đã xử lý ở trên. Quan trọng nhất: ghi tiến độ dùng đúng DB của test (tránh ghi nhầm DB thật), chốt ai commit và ai đưa bài vào hàng đợi, cách chuẩn bị worktree, và tách file dùng chung của T9 và T10.
+Một người review độc lập đối chiếu kế hoạch với code và nêu 18 mục, đều đã xử lý ở trên. Quan trọng nhất: ghi tiến độ dùng đúng DB của test (tránh ghi nhầm DB thật), chốt ai commit và ai đưa bài vào hàng đợi, cách chuẩn bị worktree, và tách file dùng chung của T9 và T10.

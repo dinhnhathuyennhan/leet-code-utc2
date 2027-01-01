@@ -271,7 +271,7 @@ Rủi ro chính: ảnh hưởng điểm môn học, lộ testcase ẩn, mất ti
 | Migration và nạp dữ liệu cũ | `unit/migrations/test_practice_backfill.py`, `integration/postgres/test_practice_migration_postgres.py` |
 | Khoá dòng và chạy đồng thời | `integration/postgres/test_practice_*_postgres.py`, `test_admin_roadmap_postgres.py` |
 
-Còn thiếu: chạy trên Judge0 thật, E2E trên trình duyệt, và đo tải khi bài luyện tập và bài trên lớp nộp cùng lúc.
+Đã chạy trên Judge0 thật với đủ 5 ngôn ngữ và đã đo tải một lần trên máy dev (30 sinh viên nộp bài lớp cùng lúc): thêm 30 người luyện tập thì thời gian chờ trung vị của bài lớp tăng từ 13 lên 19 giây, p95 từ 23 lên 33 giây. Còn thiếu: E2E tự động trên trình duyệt và đo tải trên máy chủ thật.
 
 ---
 

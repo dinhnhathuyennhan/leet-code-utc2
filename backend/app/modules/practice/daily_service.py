@@ -9,7 +9,7 @@ tab cùng mở lần đầu trong ngày ra cùng một bài.
 from datetime import date, datetime, timedelta
 from uuid import UUID
 
-from sqlalchemy import and_, case, or_
+from sqlalchemy import and_, case
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 from sqlalchemy.orm import aliased
@@ -214,6 +214,7 @@ def _save_daily(
 def _choose(session: Session, student_id: UUID, today: date, now: datetime) -> _Choice | None:
     """Bài đầu tiên tìm được theo thứ tự nguồn: chặng, phần còn lại, ngân hàng, ôn lại."""
     grading, failed = _waiting_problem_ids(session, student_id, today)
+    outside_exam = _not_in_unfinished_exam(student_id, now)
     solved = select(ProblemSolve.problem_id).where(ProblemSolve.student_id == student_id)
     # Bài vừa chuyển sang accepted sau lần bù tiến độ thì chưa có trong problem_solve. Dùng alias vì
     # truy vấn ngoài cũng đọc Problem
@@ -232,13 +233,35 @@ def _choose(session: Session, student_id: UUID, today: date, now: datetime) -> _
         col(Problem.problem_id).not_in(solved),
         col(Problem.problem_id).not_in(solved_earlier),
         col(Problem.problem_id).not_in(grading | failed),
+        outside_exam,
     )
     return (
         _choose_from_stages(session, student_id, fresh)
         or _choose_from_bank(session, student_id, now, fresh)
         # Không loại bài bị lỗi máy chấm: bài ôn tính xong theo giờ nộp nên không bị lẫn ngày, và
         # sinh viên chỉ có một bài để ôn không bị mất bài của hôm nay vì lỗi hệ thống
-        or _choose_review(session, student_id, today, grading)
+        or _choose_review(session, student_id, today, grading, outside_exam)
+    )
+
+
+def _not_in_unfinished_exam(student_id: UUID, now: datetime):
+    """Bài không có bản sao trong bài kiểm tra chưa đóng (kể cả chưa mở) của lớp sinh viên học.
+
+    Áp dụng cho mọi nguồn lúc chọn, để không giao trước đề thi. Bài đã giao trong ngày rồi mới
+    vào đề thì giữ nguyên: đổi bài giữa ngày sẽ cho sinh viên biết bài đó vừa vào đề.
+    """
+    copy = aliased(Problem)
+    return ~(
+        select(copy.problem_id)
+        .join(Exam, col(Exam.exam_id) == copy.exam_id)
+        .join(Enrollment, col(Enrollment.course_id) == col(Exam.course_id))
+        .where(
+            copy.source_problem_id == col(Problem.problem_id),
+            Exam.close_at >= now,
+            Enrollment.student_id == student_id,
+        )
+        .correlate(Problem)
+        .exists()
     )
 
 
@@ -313,11 +336,7 @@ def _choose_from_stages(session: Session, student_id: UUID, fresh: tuple) -> _Ch
 def _choose_from_bank(
     session: Session, student_id: UUID, now: datetime, fresh: tuple
 ) -> _Choice | None:
-    """Nguồn 3: bài không nằm trong chặng nào, bắt đầu từ level vừa sức.
-
-    Bỏ bài đang là bài tập của lớp, hoặc nằm trong bài kiểm tra chưa đóng (kể cả chưa mở) của
-    lớp sinh viên đang học, để không giao trước đề thi.
-    """
+    """Nguồn 3: bài không nằm trong chặng nào, bắt đầu từ level vừa sức."""
     solved_by_level = dict(session.exec(
         select(Problem.level, func.count())
         .join(ProblemSolve, col(ProblemSolve.problem_id) == col(Problem.problem_id))
@@ -336,12 +355,8 @@ def _choose_from_bank(
     copy = aliased(Problem)
     open_class_copy = (
         select(copy.problem_id)
-        .outerjoin(Lesson, col(Lesson.lesson_id) == copy.lesson_id)
-        .outerjoin(Exam, col(Exam.exam_id) == copy.exam_id)
-        .join(Enrollment, or_(
-            col(Enrollment.course_id) == col(Lesson.course_id),
-            col(Enrollment.course_id) == col(Exam.course_id),
-        ))
+        .join(Lesson, col(Lesson.lesson_id) == copy.lesson_id)
+        .join(Enrollment, col(Enrollment.course_id) == col(Lesson.course_id))
         .where(
             copy.source_problem_id == col(Problem.problem_id),
             copy.end_datetime >= now,
@@ -371,7 +386,7 @@ def _choose_from_bank(
 
 
 def _choose_review(
-    session: Session, student_id: UUID, today: date, grading: set[int]
+    session: Session, student_id: UUID, today: date, grading: set[int], outside_exam
 ) -> _Choice | None:
     """Nguồn 4: bài ngân hàng đã giải, ưu tiên giải lâu rồi và lâu chưa được giao ôn."""
     last_review = (
@@ -390,6 +405,7 @@ def _choose_review(
             ProblemSolve.student_id == student_id,
             *eligible_problem_filters(),
             col(Problem.problem_id).not_in(grading),
+            outside_exam,
         )
         .order_by(
             case((col(ProblemSolve.first_solved_at) < recent_from, 0), else_=1),

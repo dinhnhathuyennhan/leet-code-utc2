@@ -101,10 +101,12 @@ Bù tiến độ, giao bài ở lần gọi đầu tiên trong ngày (các lần
 |---|---|
 | `stage` | Bài `practice`, rồi `apply` chưa giải của chặng xa nhất đã mở mà chưa qua |
 | `extra` | Bài chưa giải còn lại ở các chặng đã mở: `challenge` trước, rồi `practice`/`apply` còn sót |
-| `bank` | Bài chưa giải không thuộc chặng nào (cả nháp). Bắt đầu từ level cao nhất đã giải ít nhất 3 bài (chưa có thì `easy`), hết thì lên level khó hơn, rồi xuống level dễ hơn. Bỏ bài có bản sao chưa hết hạn ở lớp sinh viên đang học Cũng bỏ bài có bản sao trong bài kiểm tra chưa đóng (kể cả chưa mở) của lớp đó, để không giao trước đề thi |
+| `bank` | Bài chưa giải không thuộc chặng nào (cả nháp). Bắt đầu từ level cao nhất đã giải ít nhất 3 bài (chưa có thì `easy`), hết thì lên level khó hơn, rồi xuống level dễ hơn. Bỏ bài có bản sao chưa hết hạn ở lớp sinh viên đang học |
 | `review` | Bài đã giải, để ôn lại: ưu tiên bài giải từ 30 ngày trước trở lên, rồi bài lâu chưa được giao ôn, rồi bài giải lâu nhất |
 
 Nguồn `stage`, `extra`, `bank` bỏ qua bài còn bài nộp đang chấm từ hôm trước (hoặc lỗi hệ thống nộp hôm qua); `review` chỉ bỏ bài đang chấm từ hôm trước.
+
+Mọi nguồn đều bỏ bài có bản sao trong bài kiểm tra chưa đóng (kể cả chưa mở) của lớp sinh viên đang học, để không giao trước đề thi. Bài đã giao trong ngày rồi mới được thêm vào đề thì giữ tới hết ngày.
 
 **Đổi bài trong ngày** khi:
 
@@ -147,6 +149,8 @@ Sinh viên vào được một bài ngân hàng khi có một trong ba điều k
 - bài là **bài hôm nay** của họ, được giao hôm nay hoặc hôm qua, và còn bật luyện tập.
 
 Áp dụng cho ba endpoint dưới đây.
+
+**Đang thi thì khoá bài gốc.** Khi sinh viên có lượt thi chưa nộp mà đề chứa bản sao của bài này, xem đề, chạy thử, nộp, xem chi tiết bài nộp cũ và chấm lại đều trả 409 `PROBLEM_IN_EXAM`. Nộp bài thi xong thì vào lại được. Nhờ vậy không ai dùng khu luyện tập để biết trước kết quả testcase ẩn của đề.
 
 ### GET /practice/problems/{problem_id} — Đề bài
 

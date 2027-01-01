@@ -301,6 +301,31 @@ class TestBankSource:
 
         assert today().problem_id == (other if skipped else copied).problem_id
 
+    @pytest.mark.parametrize("source", ["stage", "review"])
+    def test_every_source_skips_problems_of_unfinished_exams(self, session, student, today, source):
+        if source == "stage":
+            _, [copied, other] = _stage(session, 1, "practice", "apply", student=student)
+        else:
+            copied, other = _bank(session, "Copied"), _bank(session, "Other")
+            make_solve(session, student, copied, NOON - timedelta(days=50))
+            make_solve(session, student, other, NOON - timedelta(days=40))
+        _exam_copy(
+            session, copied, NOON - timedelta(hours=1), NOON + timedelta(hours=1), student=student
+        )
+
+        chosen = today()
+        assert (chosen.problem_id, chosen.source) == (other.problem_id, source)
+
+    def test_problem_already_assigned_is_kept_when_added_to_an_exam(self, session, student, today):
+        copied = _bank(session, "Copied")
+        _bank(session, "Other")
+        assert today().problem_id == copied.problem_id
+
+        _exam_copy(
+            session, copied, NOON + timedelta(days=1), NOON + timedelta(days=2), student=student
+        )
+        assert today().problem_id == copied.problem_id
+
     def test_exam_problem_is_never_chosen(self, session, student, today):
         solved = _exam_copy(
             session, None, NOON - timedelta(days=90), NOON - timedelta(days=89), student=student

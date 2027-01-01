@@ -117,6 +117,26 @@ class TestStageSource:
 
         assert order == ["practice tie b", "practice tie a", "practice late", "apply first"]
 
+    def test_item_order_is_explicit_in_sql(self, session, today):
+        """SQLite thường tự trả đúng thứ tự item_id, nên phải kiểm câu lệnh."""
+        _stage(session, 1, "practice")
+        statements = []
+
+        def record(state):
+            if state.is_select:
+                statements.append(str(state.statement))
+
+        event.listen(session, "do_orm_execute", record)
+        try:
+            today()
+        finally:
+            event.remove(session, "do_orm_execute", record)
+
+        [items] = [
+            sql for sql in statements if sql.startswith("SELECT roadmap_item.stage_id") and "ORDER BY" in sql
+        ]
+        assert items.endswith("ORDER BY roadmap_item.position, roadmap_item.item_id")
+
     def test_furthest_unpassed_open_stage(self, session, student, today):
         _stage(session, 1, "practice", student=student)
         _, [second] = _stage(session, 2, "practice", student=student)
@@ -326,6 +346,10 @@ class TestReviewSource:
             (copy, "accepted", THIS_MORNING),
         ]:
             make_submission(session, target, student, status=status, submitted_datetime=at)
+        make_submission(
+            session, problem, student, status="accepted",
+            submitted_datetime=midnight + timedelta(days=1),
+        )
         assert (today().source, today().done) == ("review", False)
 
         make_submission(
@@ -362,6 +386,32 @@ class TestWaitingFromEarlierDay:
         make_submission(session, copy, student, status="pending", submitted_datetime=LAST_NIGHT)
 
         assert today().problem_id == second.problem_id
+
+    @pytest.mark.parametrize("source", ["stage", "extra", "bank"])
+    @pytest.mark.parametrize("on_copy", [False, True], ids=["practice", "class copy"])
+    @pytest.mark.parametrize(("submitted_at", "skipped"), [(LAST_NIGHT, True), (THIS_MORNING, False)])
+    def test_accepted_between_sync_and_choosing(
+        self, session, student, today, monkeypatch, source, on_copy, submitted_at, skipped
+    ):
+        """Bài vừa chấm đúng sau lần bù tiến độ thì chưa có trong ``problem_solve``."""
+        if source == "bank":
+            first, second = _bank(session, "1"), _bank(session, "2")
+        else:
+            section = "practice" if source == "stage" else "challenge"
+            _, [first, second] = _stage(session, 1, section, section, student=student)
+        target = first
+        if on_copy:
+            target = _class_copy(session, first, end=LAST_NIGHT, student=student)
+        make_submission(
+            session, target, student, status="accepted", submitted_datetime=submitted_at
+        )
+        monkeypatch.setattr(progress, "sync_progress", lambda *args: None)
+
+        daily = today()
+
+        assert (daily.problem_id, daily.source) == (
+            (second if skipped else first).problem_id, source
+        )
 
     def test_other_students_submission_does_not_count(self, session, today):
         first = _bank(session)
@@ -449,6 +499,15 @@ class TestKeepOrReplace:
 
         assert (daily.problem_id, daily.done) == (problem.problem_id, True)
 
+    def test_solved_from_next_midnight_is_not_done_today(self, session, student, today):
+        problem = _bank(session)
+        make_daily_problem(session, student, problem, TODAY)
+        make_solve(session, student, problem, datetime(2026, 3, 16, tzinfo=VN_TZ))
+
+        daily = today(datetime(2026, 3, 15, 23, 59, 59, tzinfo=VN_TZ))
+
+        assert (daily.problem_id, daily.done) == (problem.problem_id, False)
+
     def test_each_student_has_own_problem(self, session, student, today):
         first, second = _bank(session, "1"), _bank(session, "2")
         other = make_user(session, "6451000002", Role.STUDENT)
@@ -476,7 +535,8 @@ class TestKeepOrReplace:
             ("wrong_answer", THIS_MORNING, False),
             ("pending", THIS_MORNING, True),
             ("processing", THIS_MORNING, True),
-            ("internal_error", THIS_MORNING, True),
+            # Chấm lại đúng vẫn có lửa nên không cần giữ; bài ôn thì khác, xem test bên dưới
+            ("internal_error", THIS_MORNING, False),
             ("accepted", THIS_MORNING, True),
             ("pending", LAST_NIGHT, False),
         ],
@@ -496,6 +556,15 @@ class TestKeepOrReplace:
 
         assert daily.problem_id == (first if kept else second).problem_id
         assert daily.done is (status == "accepted")
+
+    def test_disabled_while_class_copy_is_grading(self, session, student, today):
+        first, _second = _bank(session, "1"), _bank(session, "2")
+        make_daily_problem(session, student, first, TODAY)
+        copy = _class_copy(session, first, end=NOON, student=student)
+        make_submission(session, copy, student, status="pending", submitted_datetime=THIS_MORNING)
+        self._break(session, first, "disabled")
+
+        assert today().problem_id == first.problem_id
 
     @pytest.mark.parametrize(
         ("on_copy", "kept"), [(False, True), (True, False)], ids=["practice", "class copy"]
@@ -574,6 +643,60 @@ class TestFlow:
             ("sync_progress", student_id),
             ("get_streak", student_id, TODAY, waiting),
         ]
+
+    @pytest.mark.parametrize(
+        ("source", "assigned", "redone", "expected"),
+        [
+            # (hàm, số dòng daily_problem đã ghi lúc gọi)
+            ("review", False, True, [("sync_progress", 0), ("sync_progress", 1), ("get_streak", 1)]),
+            ("review", False, False, [("sync_progress", 0), ("get_streak", 1)]),
+            ("review", True, True, [("sync_progress", 1), ("get_streak", 1)]),
+            ("bank", False, False, [("sync_progress", 0), ("get_streak", 1)]),
+        ],
+        ids=["new and done", "new not done", "already assigned", "not review"],
+    )
+    def test_sync_again_when_new_review_is_already_done(
+        self, session, student, today, monkeypatch, source, assigned, redone, expected
+    ):
+        """Làm lại bài cũ trước khi mở trang: bài ôn vừa giao đã xong thì lửa phải có ngay."""
+        problem = _bank(session)
+        if source == "review":
+            make_solve(session, student, problem)
+        if assigned:
+            make_daily_problem(session, student, problem, TODAY, source)
+        if redone:
+            make_submission(
+                session, problem, student, status="accepted", submitted_datetime=THIS_MORNING
+            )
+        calls = []
+        for module, name in ((progress, "sync_progress"), (streak, "get_streak")):
+            def spy(*args, name=name, real=getattr(module, name)):
+                calls.append((name, len(_rows(session))))
+                return real(*args)
+
+            monkeypatch.setattr(module, name, spy)
+
+        daily = today()
+
+        assert (daily.source, daily.done) == (source, redone)
+        assert calls == expected
+
+    def test_reads_again_after_lock(self, session, student, today, monkeypatch):
+        """Request khác vừa giao bài trong lúc chờ khoá: giữ bài đó, không chọn lại."""
+        _first, second = _bank(session, "1"), _bank(session, "2")
+        make_daily_problem(session, student, second, TODAY)
+        real = daily_service._read_daily
+        reads = []
+
+        def read(*args):
+            reads.append(args)
+            return None if len(reads) == 1 else real(*args)
+
+        monkeypatch.setattr(daily_service, "_read_daily", read)
+
+        assert today().problem_id == second.problem_id
+        assert len(reads) == 2
+        assert _rows(session) == [(TODAY, second.problem_id, "bank")]
 
     def test_problem_vanishing_while_choosing(self, session, today, monkeypatch):
         """Admin tắt bài giữa lúc chọn và lúc khoá: chọn lại bài khác."""

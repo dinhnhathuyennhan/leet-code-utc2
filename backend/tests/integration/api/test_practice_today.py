@@ -67,11 +67,11 @@ def student(session):
 
 @pytest.fixture
 def at(monkeypatch):
-    """Đặt giờ hiện tại của cả trang bài hôm nay lẫn quyền mở bài."""
+    """Đặt giờ hiện tại của cả trang bài hôm nay lẫn quyền mở bài; trả giờ UTC như hàm thật."""
 
     def set_now(now):
         for module in (daily_service, submission_service):
-            monkeypatch.setattr(module, "now_utc", lambda: now)
+            monkeypatch.setattr(module, "now_utc", lambda: now.astimezone(UTC))
 
     # 00:30 giờ VN: theo UTC vẫn là ngày hôm trước
     set_now(datetime(2026, 3, 15, 0, 30, tzinfo=VN_TZ))

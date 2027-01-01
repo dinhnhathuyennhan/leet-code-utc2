@@ -51,9 +51,13 @@ def get_today(session: Session, current_user: User) -> TodayResponse:
     # Đọc bài đang chờ trước khi bù: bài vừa chấm xong ở giữa hai bước vẫn được thấy ít nhất một lần
     waiting = streak.waiting_days(session, student_id, now)
     progress.sync_progress(session, student_id)
-    problem = _read_daily(session, student_id, today) or _assign_daily(
-        session, student_id, today, now
-    )
+    problem = _read_daily(session, student_id, today)
+    if problem is None:
+        problem = _assign_daily(session, student_id, today, now)
+        if problem is not None and problem.source == "review" and problem.done:
+            # Sáng nay đã làm đúng lại bài này trước khi nó được giao ôn: lần bù ở trên chưa biết
+            # đây là bài ôn nên chưa ghi lửa
+            progress.sync_progress(session, student_id)
     return TodayResponse(
         date=today,
         problem=problem,
@@ -111,9 +115,10 @@ def _read_daily(session: Session, student_id: UUID, today: date) -> DailyProblem
         if solved_at is not None and solved_at < vn_day_start(today):
             return None
         done = solved_at is not None and solved_at < vn_day_start(today + _ONE_DAY)
-    # Bài bị tắt hoặc mất testcase vẫn giữ khi đang chờ kết quả, kể cả lỗi máy chấm: mất dòng bài
-    # ôn lại thì bài nộp đó không còn cho lửa
-    if not done and not row.eligible and not submitted_today((*ACTIVE_STATUSES, "internal_error")):
+    # Bài bị tắt hoặc mất testcase vẫn giữ khi đang chấm. Bài ôn giữ cả khi máy chấm lỗi: mất dòng
+    # này thì chấm lại đúng cũng không còn lửa; bài thường vẫn cho lửa dù đã đổi sang bài khác
+    waiting = (*ACTIVE_STATUSES, "internal_error") if row.source == "review" else ACTIVE_STATUSES
+    if not done and not row.eligible and not submitted_today(waiting):
         return None
     return DailyProblemResponse(
         problem_id=row.problem_id, title=row.title, level=row.level, source=row.source, done=done
@@ -170,7 +175,10 @@ def _assign_daily(
 def _lock_eligible_problem(session: Session, problem_id: int) -> bool:
     """Giữ bài khỏi bị xoá hoặc sửa tới hết transaction; ``False`` nếu Admin vừa xoá hay tắt.
 
-    Kiểm điều kiện bằng câu lệnh riêng sau khi có khoá, để thấy cả testcase vừa bị xoá.
+    ``FOR KEY SHARE`` chỉ loại trừ với ``FOR UPDATE``, nên cách này chỉ đúng khi mọi đường sửa và
+    xoá bài ngân hàng đều khoá bài bằng ``FOR UPDATE`` trước (``_get_bank_problem_for_update``
+    trong ``problems/service.py``). Kiểm điều kiện bằng câu lệnh riêng sau khi có khoá, để thấy
+    cả testcase vừa bị xoá.
     """
     session.exec(
         select(Problem.problem_id)
@@ -205,9 +213,22 @@ def _choose(session: Session, student_id: UUID, today: date, now: datetime) -> _
     """Bài đầu tiên tìm được theo thứ tự nguồn: chặng, phần còn lại, ngân hàng, ôn lại."""
     grading, failed = _waiting_problem_ids(session, student_id, today)
     solved = select(ProblemSolve.problem_id).where(ProblemSolve.student_id == student_id)
+    # Bài vừa chuyển sang accepted sau lần bù tiến độ thì chưa có trong problem_solve. Dùng alias vì
+    # truy vấn ngoài cũng đọc Problem
+    answered = aliased(Problem)
+    solved_earlier = (
+        select(func.coalesce(answered.source_problem_id, answered.problem_id))
+        .join(Submission, col(Submission.problem_id) == answered.problem_id)
+        .where(
+            Submission.student_id == student_id,
+            Submission.status == "accepted",
+            Submission.submitted_datetime < vn_day_start(today),
+        )
+    )
     fresh = (
         *eligible_problem_filters(),
         col(Problem.problem_id).not_in(solved),
+        col(Problem.problem_id).not_in(solved_earlier),
         col(Problem.problem_id).not_in(grading | failed),
     )
     return (

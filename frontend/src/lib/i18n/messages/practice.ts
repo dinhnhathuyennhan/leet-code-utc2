@@ -169,6 +169,7 @@ export const practiceMessages = {
   "practice.today.staleError": { vi: "Chưa cập nhật được, thông tin có thể đã cũ.", en: "Couldn't refresh, this may be out of date." },
   "practice.today.loadError": { vi: "Không tải được lửa và bài hôm nay.", en: "Couldn't load your streak and today's problem." },
   "practice.streakLit.title": { vi: "Bạn vừa thắp lửa!", en: "You lit your streak!" },
+  "practice.streakLit.milestone": { vi: "Cột mốc {count} ngày, quá đỉnh!", en: "{count}-day milestone, amazing!" },
   "practice.streakLit.days.one": { vi: "Chuỗi của bạn: {count} ngày.", en: "Your streak is now {count} day." },
   "practice.streakLit.days.other": { vi: "Chuỗi của bạn: {count} ngày.", en: "Your streak is now {count} days." },
 };

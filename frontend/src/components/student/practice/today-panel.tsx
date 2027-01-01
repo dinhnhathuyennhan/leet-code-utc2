@@ -6,6 +6,7 @@ import { CircleCheck, Flame, RotateCcw, Snowflake } from "lucide-react";
 
 import { LevelBadge, OutlineLink, PrimaryLink } from "@/components/student/practice/practice-ui";
 import { StreakCalendar } from "@/components/student/practice/streak-calendar";
+import { BurningFlame } from "@/components/student/practice/streak-flame";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useToday } from "@/lib/hooks/use-practice";
@@ -94,7 +95,9 @@ function StreakSummary({ streak }: { streak: Streak }) {
             lit ? "bg-gradient-to-t from-orange-500 to-amber-300 text-white" : "border-2 border-dashed bg-muted text-muted-foreground",
           )}
         >
-          <Flame className={cn("size-9", lit && "fill-current")} />
+          {lit
+            ? <BurningFlame className="size-11" outerClassName="text-white" innerClassName="text-amber-400" />
+            : <Flame className="size-9" />}
         </span>
         <div className="min-w-0">
           <h2 id="streak-title" className="text-sm font-semibold text-muted-foreground">{t("practice.streak.title")}</h2>

@@ -1,0 +1,114 @@
+/*
+ * Hiệu ứng lửa. Mặc định là bản tĩnh ở trạng thái cuối; mọi chuyển động nằm trong khối
+ * prefers-reduced-motion bên dưới, nên máy tắt chuyển động thấy ngay kết quả.
+ */
+.inner {
+  position: absolute;
+  bottom: 9%;
+  left: 27%;
+  width: 46%;
+  height: 46%;
+}
+
+.sparks,
+.previous {
+  display: none;
+}
+
+.roll {
+  display: inline-grid;
+  overflow: hidden;
+  /* Chừa chỗ cho chân chữ (g, y), nếu không overflow cắt mất. */
+  padding-bottom: 0.15em;
+}
+
+.roll > * {
+  grid-area: 1 / 1;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  /* Lửa cháy: hai lớp lệch nhịp nhau nên trông không lặp lại. */
+  .outer,
+  .inner {
+    transform-origin: 50% 90%;
+  }
+
+  .outer {
+    animation: flicker 1.7s ease-in-out infinite;
+  }
+
+  .inner {
+    animation: flicker 1.1s ease-in-out -0.4s infinite reverse;
+  }
+
+  /* Khung chúc mừng: chờ tới khi khung vào tầm nhìn (data-play) mới chạy. */
+  .celebrate .ignite {
+    transform: scale(0);
+  }
+
+  .celebrate[data-play="true"] .ignite {
+    animation: ignite 0.9s cubic-bezier(0.2, 0.8, 0.3, 1) both;
+  }
+
+  .celebrate .previous {
+    display: block;
+  }
+
+  .celebrate .next {
+    transform: translateY(120%);
+  }
+
+  .celebrate[data-play="true"] .previous {
+    animation: roll-out 0.5s ease-in 0.6s both;
+  }
+
+  .celebrate[data-play="true"] .next {
+    animation: roll-in 0.6s cubic-bezier(0.2, 1.4, 0.4, 1) 0.8s both;
+  }
+
+  .celebrate[data-play="true"] .sparks {
+    display: block;
+  }
+
+  .spark {
+    position: absolute;
+    top: var(--top);
+    left: var(--left);
+    width: var(--size);
+    height: var(--size);
+    border-radius: 9999px;
+    background: var(--color);
+    opacity: 0;
+    animation: spark 1.3s ease-out var(--delay) both;
+  }
+}
+
+@keyframes flicker {
+  0%, 100% { transform: scale(1, 1) rotate(0deg); }
+  20% { transform: scale(0.95, 1.07) rotate(-2.5deg); }
+  40% { transform: scale(1.04, 0.95) rotate(1.5deg); }
+  60% { transform: scale(0.97, 1.09) rotate(2.5deg); }
+  80% { transform: scale(1.03, 0.97) rotate(-1.5deg); }
+}
+
+@keyframes ignite {
+  0% { transform: scale(0) rotate(-25deg); }
+  45% { transform: scale(1.45) rotate(8deg); }
+  70% { transform: scale(0.92) rotate(-3deg); }
+  100% { transform: scale(1) rotate(0deg); }
+}
+
+@keyframes roll-out {
+  to { transform: translateY(-120%); opacity: 0; }
+}
+
+@keyframes roll-in {
+  from { transform: translateY(120%); opacity: 0; }
+  to { transform: translateY(0); opacity: 1; }
+}
+
+@keyframes spark {
+  0% { transform: translate(-50%, -50%) scale(1); opacity: 0; }
+  15%, 60% { opacity: 1; }
+  100% { transform: translate(calc(-50% + var(--x)), calc(-50% + var(--y))) scale(0.2); opacity: 0; }
+}

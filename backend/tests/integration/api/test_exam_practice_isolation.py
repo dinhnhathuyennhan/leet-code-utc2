@@ -70,6 +70,16 @@ class World:
         self.session.commit()
         return problem
 
+    def start_attempt(self) -> ExamAttempt:
+        now = now_utc()
+        attempt = ExamAttempt(
+            exam_id=self.exam.exam_id, student_id=self.student.user_id, attempt_no=1,
+            started_at=now, deadline_at=now + timedelta(minutes=30),
+        )
+        self.session.add(attempt)
+        self.session.commit()
+        return attempt
+
 
 @pytest.fixture
 def world(session) -> World:
@@ -189,16 +199,10 @@ class TestExamSolveCountsAsProgress:
         make_stage_item(session, stage, world.bank, "practice")
         session.commit()
         copy = world.copy(world.bank)
-        now = now_utc()
-        attempt = ExamAttempt(
-            exam_id=world.exam.exam_id, student_id=world.student.user_id, attempt_no=1,
-            started_at=now, deadline_at=now + timedelta(minutes=30),
-        )
-        session.add(attempt)
-        session.flush()
+        attempt = world.start_attempt()
         session.add(ExamDraft(
             attempt_id=attempt.attempt_id, problem_id=copy.problem_id, language="python",
-            code=CODE + "# done", updated_at=now,
+            code=CODE + "# done", updated_at=now_utc(),
         ))
         session.commit()
 
@@ -212,3 +216,102 @@ class TestExamSolveCountsAsProgress:
 
         solve = session.exec(select(ProblemSolve)).one()
         assert (solve.problem_id, solve.counts_for_streak) == (world.bank.problem_id, True)
+
+
+class TestSourceProblemDuringAttempt:
+    """Đang thi thì không dùng được bài gốc ở khu luyện tập để thử testcase ẩn."""
+
+    @pytest.fixture
+    def practiced(self, session, world) -> Submission:
+        """Sinh viên đã từng nộp bài gốc, nên bình thường vẫn vào lại được."""
+        submission = make_submission(session, world.bank, world.student, status="internal_error")
+        session.commit()
+        return submission
+
+    def _responses(self, client, world, practiced):
+        act_as(world.student)
+        problem = f"/practice/problems/{world.bank.problem_id}"
+        submission = f"/practice/submissions/{practiced.submission_id}"
+        body = {"language": "python", "code": CODE}
+        return [
+            client.get(problem),
+            client.post(f"{problem}/run", json=body),
+            client.post(f"{problem}/submissions", json=body),
+            client.get(submission),
+            client.post(f"{submission}/regrade"),
+        ]
+
+    def test_everything_is_locked(self, client, world, practiced, queued):
+        world.copy(world.bank)
+        world.start_attempt()
+
+        for response in self._responses(client, world, practiced):
+            assert response.status_code == 409
+            assert response.json()["error_code"] == "PROBLEM_IN_EXAM"
+        assert queued == []
+
+    @pytest.mark.parametrize("case", ["not_started", "submitted", "other_problem", "other_student"])
+    def test_open_otherwise(self, client, session, world, practiced, queued, case):
+        if case == "other_problem":
+            world.exam_only()
+        else:
+            world.copy(world.bank)
+        if case != "not_started":
+            attempt = world.start_attempt()
+            if case == "submitted":
+                attempt.status = "submitted"
+            elif case == "other_student":
+                attempt.student_id = make_user(session, "6751071002", Role.STUDENT).user_id
+            session.add(attempt)
+            session.commit()
+        act_as(world.student)
+
+        assert client.get(f"/practice/problems/{world.bank.problem_id}").status_code == 200
+        assert client.get(f"/practice/submissions/{practiced.submission_id}").status_code == 200
+
+
+class TestExamProblemOutsideBankApis:
+    def test_pending_exam_submission_does_not_block_practice(self, client, session, world, queued):
+        make_submission(session, world.bank, world.student, status="wrong_answer")
+        make_submission(
+            session, world.exam_only(), world.student, status="pending", submitted_datetime=now_utc()
+        )
+        session.commit()
+        act_as(world.student)
+
+        response = client.post(
+            f"/practice/problems/{world.bank.problem_id}/submissions",
+            json={"language": "python", "code": CODE},
+        )
+        assert response.status_code == 202, response.text
+
+    def test_admin_cannot_change_it_through_the_bank(self, client, session, world):
+        problem_id = world.exam_only().problem_id
+        act_as(world.admin)
+        testcase = {"input": [[1, 2], 3], "expected_output": [0, 1], "is_sample": True}
+
+        assert client.patch(f"/problems/{problem_id}", json={"title": "Đổi"}).status_code == 404
+        assert client.delete(f"/problems/{problem_id}").status_code == 404
+        response = client.post(
+            f"/problems/{problem_id}/testcases",
+            json=testcase,
+        )
+        assert response.status_code == 404, response.text
+        session.expire_all()
+        assert session.get(Problem, problem_id).title == "Chỉ có trong đề"
+
+    def test_copy_locks_only_bank_problems(self, session, world):
+        copy, own = world.copy(world.bank), world.exam_only()
+        locked = problem_service._lock_bank_sources(session, [copy.problem_id, own.problem_id])
+        assert locked == [world.bank.problem_id]
+
+    def test_copy_into_exam_locks_before_reading(self, world, monkeypatch):
+        steps = []
+        for name in ("_lock_bank_sources", "assert_can_copy_problems", "load_copy_sources"):
+            real = getattr(problem_service, name)
+            monkeypatch.setattr(
+                problem_service, name,
+                lambda *args, _name=name, _real=real, **kw: (steps.append(_name), _real(*args, **kw))[1],
+            )
+        world.copy(world.bank)
+        assert steps == ["_lock_bank_sources", "assert_can_copy_problems", "load_copy_sources"]

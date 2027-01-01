@@ -69,7 +69,7 @@ describe("StreakLitBanner", () => {
     const animated = [...container.querySelectorAll("[class*=animate-]")];
     expect(animated.length).toBeGreaterThan(0);
     for (const element of animated) {
-      const classes = element.getAttribute("class")!.split(" ").filter((name) => /animate-|zoom-|fade-/.test(name));
+      const classes = element.getAttribute("class")!.split(" ").filter((name) => /animate-|zoom-|fade-|spin-/.test(name));
       expect(classes.every((name) => name.startsWith("motion-safe:"))).toBe(true);
     }
   });

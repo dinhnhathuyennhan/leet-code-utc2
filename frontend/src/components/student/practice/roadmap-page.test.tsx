@@ -69,7 +69,8 @@ describe("PracticeRoadmapPage", () => {
       http.get(`${API}/practice/today`, () => HttpResponse.json(today)),
       http.get(`${API}/practice/roadmap`, () => {
         roadmapCalls += 1;
-        return HttpResponse.json(mockRoadmap);
+        // Mỗi lần trả tiến độ khác để trang render lại, mới lộ lỗi gọi lặp
+        return HttpResponse.json({ ...mockRoadmap, stages: [PASSED, { ...CURRENT, required_solved: roadmapCalls }, LOCKED] });
       }),
     );
     const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });

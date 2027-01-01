@@ -7,7 +7,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlmodel import Session, select
 
 from app.core import config
-from app.core.exceptions import AppError, NotFoundError
+from app.core.exceptions import AppError, ForbiddenError, NotFoundError
 from app.core.utils.datetime_utils import now_utc
 from app.models import AIReviewUsage, Problem, Submission, User
 from app.modules.ai_review.prompts import (
@@ -212,6 +212,8 @@ def _own_submission(session: Session, submission_id: int, current_user: User) ->
     # Bài của người khác cũng trả 404 để không lộ sự tồn tại của bài nộp.
     if submission is None or submission.student_id != current_user.user_id:
         raise NotFoundError("Không tìm thấy bài nộp")
+    if submission.exam_attempt_id is not None:
+        raise ForbiddenError("Bài nộp của bài kiểm tra không dùng được AI review")
     return submission
 
 

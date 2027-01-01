@@ -43,6 +43,7 @@ entity "course\n(Lớp học phần)" as e_course {
   * start_date : timestamptz
   * end_date : timestamptz
   * total_number_student : int
+  * exam_weight_percent : int
 }
 
 entity "enrollment\n(Ghi danh)" as e_enrollment {
@@ -71,6 +72,7 @@ entity "problem\n(Bài tập)" as e_problem {
   --
   lesson_id : int <<FK>>
   source_problem_id : int <<FK>>
+  exam_id : int <<FK>>
   * title : varchar
   function_name : varchar
   * signature : json
@@ -130,6 +132,51 @@ entity "submission\n(Bài nộp)" as e_submission {
   result_marker : varchar(64)
   testcase_results : json
   grading_claimed_at : timestamptz
+  exam_attempt_id : int <<FK>>
+}
+
+entity "exam\n(Bài kiểm tra)" as e_exam {
+  * <b>exam_id</b> : int <<PK>>
+  --
+  * course_id : varchar(50) <<FK>>
+  * title : varchar
+  description : text
+  * duration_minutes : int
+  * open_at : timestamptz
+  * close_at : timestamptz
+  * max_attempts : int
+  * created_at : timestamptz
+}
+
+entity "exam_attempt\n(Lượt làm bài kiểm tra)" as e_exam_attempt {
+  * <b>attempt_id</b> : int <<PK>>
+  --
+  * exam_id : int <<FK>>
+  * student_id : uuid <<FK>>
+  * attempt_no : int
+  * started_at : timestamptz
+  * deadline_at : timestamptz
+  submitted_at : timestamptz
+  * status : varchar
+  end_reason : varchar
+  ..
+  (exam_id, student_id, attempt_no) <<UNIQUE>>
+}
+
+entity "exam_draft\n(Bản nháp trong lượt)" as e_exam_draft {
+  * <b>attempt_id</b> : int <<PK, FK>>
+  * <b>problem_id</b> : int <<PK, FK>>
+  --
+  * language : varchar
+  * code : text
+  * updated_at : timestamptz
+}
+
+entity "exam_allowance\n(Lượt cấp thêm)" as e_exam_allowance {
+  * <b>exam_id</b> : int <<PK, FK>>
+  * <b>student_id</b> : uuid <<PK, FK>>
+  --
+  * extra_attempts : int
 }
 
 entity "login_attempt\n(Đăng nhập sai)" as e_login_attempt {
@@ -213,20 +260,31 @@ e_user ||--o{ e_problem_solve : "đã giải"
 e_problem ||--o{ e_problem_solve : "được giải"
 e_user ||--o{ e_student_stage : "đã mở"
 e_roadmap_stage ||--o{ e_student_stage : "được mở"
+e_course ||--o{ e_exam : "có"
+e_exam ||--o{ e_problem : "gồm"
+e_exam ||--o{ e_exam_attempt : "có"
+e_user ||--o{ e_exam_attempt : "làm"
+e_exam_attempt ||--o{ e_exam_draft : "lưu nháp"
+e_problem ||--o{ e_exam_draft : "của bài"
+e_exam_attempt |o--o{ e_submission : "tạo khi chốt"
+e_exam ||--o{ e_exam_allowance : "cấp thêm"
+e_user ||--o{ e_exam_allowance : "được cấp"
 
 legend right
   * : cột NOT NULL
   role_id: 1 = Admin, 2 = Giáo viên, 3 = Sinh viên
   user.class_id chỉ có giá trị với Sinh viên
   user.locked_by: người đã khoá tài khoản (NULL khi đang hoạt động), ON DELETE SET NULL
-  problem.lesson_id: NULL với bài trong ngân hàng đề
-  problem.source_problem_id: bài ngân hàng mà bản sao trong lớp lấy từ đó, ON DELETE SET NULL
+  problem.source_problem_id: bài ngân hàng mà bản sao trong lớp hoặc bài kiểm tra lấy từ đó, ON DELETE SET NULL
   submission.total_testcases: số testcase lúc chấm; queued_at: lần gần nhất vào hàng đợi chấm
   roadmap_stage.status: draft | published; roadmap_item.section: practice | apply | challenge
   problem_solve.problem_id: bài nguồn nếu sinh viên giải ở bản sao còn liên kết
   student_stage.passed_via: completed | skipped (NULL khi chưa qua)
   submission.grading_claimed_at: lease của worker đang chấm (NULL khi không ai giữ)
   login_attempt: đếm đăng nhập sai theo email (không FK, email chưa có tài khoản cũng được đếm)
+  problem: bài bank khi lesson_id và exam_id đều NULL
+  exam_attempt.status: in_progress / submitted; end_reason: manual, timeout, fullscreen_exit, tab_hidden, page_leave, server_expired
+  submission.exam_attempt_id: chỉ có với bài nộp của bài kiểm tra
   ai_review_usage: mỗi SV tối đa AI_REVIEW_MAX_PER_PROBLEM lượt/problem (attempt_no 1..giới hạn)
 endlegend
 

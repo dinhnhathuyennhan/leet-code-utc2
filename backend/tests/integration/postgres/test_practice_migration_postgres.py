@@ -18,7 +18,7 @@ from sqlalchemy import Engine, create_engine, inspect, text
 from app.core.database import engine as shared_engine
 
 BACKEND_DIR = Path(__file__).resolve().parents[3]
-BEFORE, REVISION = "c6d7e8f9a0b1", "d7e8f9a0b1c2"
+BEFORE, REVISION = "a1e2b3c4d5f6", "d7e8f9a0b1c2"
 NEW_TABLES = {"roadmap_stage", "roadmap_item", "problem_solve", "student_stage"}
 
 

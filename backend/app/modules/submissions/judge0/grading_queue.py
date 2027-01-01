@@ -94,7 +94,7 @@ def start() -> None:
     try:
         with Session(engine) as session:
             unfinished = session.exec(
-                select(Submission.submission_id, Problem.lesson_id)
+                select(Submission.submission_id, Problem.lesson_id, Problem.exam_id)
                 .join(Problem, Submission.problem_id == Problem.problem_id)
                 .where(Submission.status.in_(("pending", "processing")))
             ).all()
@@ -108,8 +108,9 @@ def start() -> None:
     except Exception:
         logger.exception("Could not load pending submissions for grading queue recovery")
         return
-    for submission_id, lesson_id in unfinished:
-        if lesson_id is None:  # bài ngân hàng: bài nộp ở khu luyện tập
+    for submission_id, lesson_id, exam_id in unfinished:
+        # Bài ngân hàng: bài nộp ở khu luyện tập. Bài thi chấm cùng hàng đợi với bài trên lớp
+        if lesson_id is None and exam_id is None:
             enqueue(submission_id, practice=True)
         else:
             enqueue(submission_id)

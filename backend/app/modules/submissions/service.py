@@ -11,7 +11,7 @@ from app.modules.submissions.schemas import (
     SubmissionTestcaseResponse,
     SubmissionUpdateRequest,
 )
-from app.models import Course, Lesson, Problem, Submission, Testcase, User
+from app.models import Course, Exam, Lesson, Problem, Submission, Testcase, User
 
 
 _NEW_STATUSES = {"processing", "time_limit_exceeded", "runtime_error", "internal_error"}
@@ -20,13 +20,17 @@ _VISIBLE_STATUSES = {"pending", "wrong_answer", "compile_error"} | _NEW_STATUSES
 _JUDGE_KIND_FILTERS = {"pending", "wrong_answer", "compile_error", "accepted"}
 
 
-def _submission_query(*entities):
+def _submission_query(*entities, container: type[Lesson] | type[Exam] = Lesson):
+    """Bài nộp kèm bài, buổi học (hoặc bài kiểm tra), lớp và sinh viên."""
+    in_container = (
+        Problem.exam_id == Exam.exam_id if container is Exam else Problem.lesson_id == Lesson.lesson_id
+    )
     return (
         select(*entities)
         .select_from(Submission)
         .join(Problem, Submission.problem_id == Problem.problem_id)
-        .join(Lesson, Problem.lesson_id == Lesson.lesson_id)
-        .join(Course, Lesson.course_id == Course.course_id)
+        .join(container, in_container)
+        .join(Course, container.course_id == Course.course_id)
         .join(User, Submission.student_id == User.user_id)
     )
 
@@ -41,18 +45,21 @@ def _scope_to_viewer(statement, current_user: User):
 
 def get_visible_submission(
     session: Session, submission_id: int, current_user: User
-) -> tuple[Submission, Problem, Lesson, Course, User]:
-    """Một bài nộp (đủ cột) mà người gọi được phép thấy, hoặc NotFoundError."""
-    statement = _scope_to_viewer(
-        _submission_query(Submission, Problem, Lesson, Course, User).where(
-            Submission.submission_id == submission_id
-        ),
-        current_user,
-    )
-    row = session.exec(statement).first()
-    if row is None:
-        raise NotFoundError("Không tìm thấy bài nộp")
-    return tuple(row)
+) -> tuple[Submission, Problem, Lesson | Exam, Course, User]:
+    """Một bài nộp (đủ cột) mà người gọi được phép thấy, hoặc NotFoundError.
+
+    Phần tử thứ ba là nơi chứa bài: buổi học, hoặc bài kiểm tra với bài nộp của lượt thi.
+    """
+    for container in (Lesson, Exam):
+        row = session.exec(_scope_to_viewer(
+            _submission_query(Submission, Problem, container, Course, User, container=container).where(
+                Submission.submission_id == submission_id
+            ),
+            current_user,
+        )).first()
+        if row is not None:
+            return tuple(row)
+    raise NotFoundError("Không tìm thấy bài nộp")
 
 
 def _judge_kind(status: str) -> str:
@@ -205,7 +212,7 @@ def list_pending_submissions(
 def get_submission_detail(
     session: Session, submission_id: int, current_user: User
 ) -> SubmissionDetailResponse:
-    submission, problem, lesson, course, student = get_visible_submission(
+    submission, problem, container, course, student = get_visible_submission(
         session, submission_id, current_user
     )
     testcases = session.exec(
@@ -222,7 +229,10 @@ def get_submission_detail(
         class_id=student.class_id,
         course_code=course.course_id,
         course_name=course.course_name,
-        session_label=f"Buổi {lesson.lesson_number}: {lesson.lesson_name}",
+        session_label=(
+            f"Bài kiểm tra: {container.title}" if isinstance(container, Exam)
+            else f"Buổi {container.lesson_number}: {container.lesson_name}"
+        ),
         problem_code=problem.report,
         problem_title=problem.title,
         problem_description=problem.description,

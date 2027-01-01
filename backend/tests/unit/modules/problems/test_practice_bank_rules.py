@@ -47,6 +47,10 @@ OLD_UPDATE = datetime(2026, 1, 5, tzinfo=VN_TZ)
 RENAMED_SIGNATURE = {**SOLVE_SIGNATURE, "function_name": "add"}
 
 
+# Câu đọc cả dòng problem; câu kiểm tra quyền sao chép chỉ lấy vài cột đầu
+READ_PROBLEM = "SELECT problem.problem_id, problem.lesson_id, problem.exam_id, problem.title"
+
+
 @pytest.fixture
 def admin(session: Session):
     return make_user(session, "AD001", Role.ADMIN)
@@ -801,7 +805,7 @@ class TestCopyLocksBankProblems:
         def on_sql(conn, cursor, statement, parameters, context, executemany):
             if is_key_share_lock(statement, context):
                 seen.append("lock")
-            elif statement.startswith("SELECT problem.problem_id, problem.lesson_id, problem.title"):
+            elif statement.startswith(READ_PROBLEM):
                 seen.append("read problem")
             elif statement.startswith("SELECT testcase.testcase_id"):
                 seen.append("read testcase")

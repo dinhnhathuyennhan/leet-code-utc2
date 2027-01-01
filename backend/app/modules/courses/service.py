@@ -29,11 +29,15 @@ from app.modules.courses.access import (
     get_viewable_course,
 )
 from app.modules.courses import grade_service
-from app.modules.courses.view import build_course_response
+from app.modules.courses.view import build_course_response, graded_exams
 from app.models import (
     AIReviewUsage,
     Course,
     Enrollment,
+    Exam,
+    ExamAllowance,
+    ExamAttempt,
+    ExamDraft,
     Lesson,
     Problem,
     Submission,
@@ -75,7 +79,15 @@ def export_course_grades(session: Session, course_id: str, current_user: User) -
     best = grade_service.best_grade_scores(
         session, [problem.problem_id for problem in problems], [student.user_id for _, student in enrollments]
     )
-    rows = grade_service.build_grade_rows(lessons, problems_by_lesson, enrollments, best)
+    exams, problems_by_exam = graded_exams(session, course_id)
+    exam_best = grade_service.best_exam_scores(
+        session, exams, problems_by_exam, [student.user_id for _, student in enrollments]
+    )
+    course = session.get(Course, course_id)
+    rows = grade_service.build_grade_rows(
+        lessons, problems_by_lesson, enrollments, best,
+        exams=exams, exam_best=exam_best, exam_weight_percent=course.exam_weight_percent or 0,
+    )
 
     workbook = Workbook()
     sheet = workbook.active
@@ -84,6 +96,9 @@ def export_course_grades(session: Session, course_id: str, current_user: User) -
     for lesson in lessons:
         columns.extend([f"Buổi {lesson.lesson_number}: {problem.report or problem.title}" for problem in problems_by_lesson[lesson.lesson_id]])
         columns.append(f"Buổi {lesson.lesson_number}: TỔNG")
+    columns.extend(f"Kiểm tra: {exam.title}" for exam in exams)
+    if exams:
+        columns.append("KIỂM TRA: TỔNG")
     columns.append("ĐIỂM TỔNG")
     sheet.append([_excel_text(value) for value in columns])
 
@@ -95,6 +110,11 @@ def export_course_grades(session: Session, course_id: str, current_user: User) -
             for score in row["session_scores"][key]:
                 values.append(round(float(score["value"] or 0.0), 1))
             values.append(row["session_totals"][key])
+        for exam in exams:
+            score = row["exam_scores"][str(exam.exam_id)]
+            values.append(round(float(score or 0.0), 1))
+        if exams:
+            values.append(row["exam_total"])
         values.append(row["overall_score"])
         sheet.append(values)
 
@@ -226,6 +246,9 @@ def delete_course(
       hay role khác dùng `force` đều bị `ForbiddenError`, kiểm tra trước mọi truy vấn.
     - Nếu có bài nộp mới chen vào sau lúc kiểm tra (đường không force), FK chặn
       xoá -> rollback và báo `CourseHasSubmissionsError` để thử lại.
+    - Bài kiểm tra của lớp (bài, lượt thi, bản nháp, lượt cấp thêm) xoá theo cùng quy tắc:
+      bài nộp của bài kiểm tra cũng tính là bài nộp của lớp, và lượt làm chưa có bài nộp
+      (đang làm, nộp trống) cũng chặn xoá như bài nộp.
     - Đề nguồn trong ngân hàng (problem.lesson_id = NULL) và tài khoản sinh
       viên không bị ảnh hưởng.
     """
@@ -246,7 +269,25 @@ def delete_course(
         if lesson_ids
         else []
     )
+    # Khoá các bài kiểm tra: không sinh viên nào bắt đầu lượt mới giữa bước kiểm tra và bước xoá
+    exam_ids = list(session.exec(
+        select(Exam.exam_id).where(Exam.course_id == course_id)
+        .order_by(Exam.exam_id).with_for_update()
+    ).all())
+    attempt_count = 0
+    if exam_ids:
+        problem_ids += list(session.exec(
+            select(Problem.problem_id).where(Problem.exam_id.in_(exam_ids))
+        ).all())
+        attempt_count = session.exec(
+            select(func.count()).select_from(ExamAttempt).where(ExamAttempt.exam_id.in_(exam_ids))
+        ).one()
     submission_count = _count_submissions(session, problem_ids)
+    # Lượt đang làm hoặc nộp trống chưa có bài nộp nào nhưng vẫn là lịch sử thi của sinh viên
+    if attempt_count and not submission_count and not force:
+        raise CourseHasSubmissionsError(
+            f"Không thể xoá lớp học đã có sinh viên làm bài kiểm tra ({attempt_count} lượt)"
+        )
     if submission_count and not force:
         raise CourseHasSubmissionsError(
             f"Không thể xoá lớp học đã có bài nộp của sinh viên ({submission_count} bài nộp)"
@@ -257,10 +298,17 @@ def delete_course(
             # Lượt AI review trỏ tới Submission/Problem nên phải xoá trước
             session.exec(delete(AIReviewUsage).where(AIReviewUsage.problem_id.in_(problem_ids)))
             session.exec(delete(Submission).where(Submission.problem_id.in_(problem_ids)))
+        if exam_ids:
+            attempt_ids = select(ExamAttempt.attempt_id).where(ExamAttempt.exam_id.in_(exam_ids))
+            session.exec(delete(ExamDraft).where(ExamDraft.attempt_id.in_(attempt_ids)))
+            session.exec(delete(ExamAttempt).where(ExamAttempt.exam_id.in_(exam_ids)))
+            session.exec(delete(ExamAllowance).where(ExamAllowance.exam_id.in_(exam_ids)))
+            session.flush()
         for model, column, ids in (
             (Testcase, Testcase.problem_id, problem_ids),
             (Problem, Problem.problem_id, problem_ids),
             (Lesson, Lesson.lesson_id, lesson_ids),
+            (Exam, Exam.exam_id, exam_ids),
         ):
             if ids:
                 for row in session.exec(select(model).where(column.in_(ids))).all():

@@ -1,0 +1,88 @@
+@startuml sequence-exam-attempt
+' Một lượt làm bài kiểm tra: bắt đầu, giám sát toàn màn hình/tab, nộp bài, chấm nền.
+' Khớp code: app/modules/exams/service.py, components/student/exam/*, lib/hooks/use-exam-*.ts
+skinparam shadowing false
+skinparam monochrome true
+skinparam defaultFontName Arial
+skinparam sequenceMessageAlign center
+autonumber
+
+title Sơ đồ tuần tự - Làm bài kiểm tra
+
+actor "Sinh viên" as U
+participant "Trình duyệt\n(Fullscreen API)" as BR
+participant "Frontend\n(Next.js)" as FE
+participant "Exam Router\n(FastAPI)" as R
+participant "ExamService" as S
+database "PostgreSQL" as DB
+participant "GradingQueue\n+ Judge0" as Q
+participant "ExamSweeper\n(luồng nền)" as SW
+
+U -> FE : Bấm "Bắt đầu làm bài", đồng ý luật thi
+FE -> BR : requestFullscreen() (trong click handler)
+alt Không hỗ trợ / bị từ chối
+  BR --> FE : lỗi
+  FE --> U : Báo lỗi, không bắt đầu
+else Vào toàn màn hình
+  BR --> FE : OK
+  FE -> R : POST /student/courses/{cid}/exams/{eid}/attempts
+  R -> S : start_attempt()
+  S -> DB : Chốt lượt in_progress cũ (page_leave) nếu có;\nkiểm tra khung giờ, số lượt
+  S -> DB : Khoá exam (FOR SHARE), enrollment (FOR UPDATE),\nkiểm tra lại
+  S -> DB : INSERT exam_attempt\n(deadline_at = min(now + duration, close_at))
+  S --> FE : 201 {attempt, server_now, problems (không hint, test mẫu)}
+  FE -> FE : clockOffset = server_now - Date.now()\nbắt đầu đồng hồ, giám sát
+end
+
+loop Trong lúc làm bài
+  U -> FE : Viết code / Chạy thử
+  FE -> R : POST /exam-attempts/{aid}/run (test mẫu)
+  R --> FE : RunResponse
+  FE -> R : PUT /exam-attempts/{aid}/drafts (khoảng 15s/lần)
+  R -> DB : UPSERT exam_draft
+end
+
+alt SV bấm "Nộp bài" (manual) / đồng hồ về 0 (timeout)
+  FE -> R : POST /exam-attempts/{aid}/submit {reason, items}
+else Thoát toàn màn hình
+  BR -> FE : fullscreenchange
+  FE --> U : Hộp thoại "Bạn có chắc muốn thoát?" đếm ngược 10s
+  alt Quay lại làm bài
+    FE -> BR : requestFullscreen()
+  else Bấm nộp hoặc hết 10s
+    FE -> R : POST .../submit {reason: fullscreen_exit, items}
+  end
+else Chuyển tab / thu nhỏ
+  BR -> FE : visibilitychange (hidden)
+  FE -> R : POST .../submit {reason: tab_hidden} (fetch keepalive)
+else Chuyển sang cửa sổ khác (trang thi vẫn hiển thị)
+  BR -> FE : blur
+  FE --> U : Cảnh báo đếm ngược 5s
+  alt Hết 5s chưa quay lại
+    FE -> R : POST .../submit {reason: window_blur, items}
+  end
+else Đóng / tải lại trang
+  BR -> FE : pagehide
+  FE -> R : POST .../submit {reason: page_leave} (fetch keepalive)
+end
+
+R -> S : submit_attempt()
+S -> DB : SELECT exam_attempt FOR UPDATE\nlưu items (nếu chưa quá deadline + 30s)
+S -> DB : UPDATE exam_attempt SET status = submitted\nWHERE status = 'in_progress'
+note right : Chỉ một bên chốt được (idempotent)
+S -> DB : INSERT submission (exam_attempt_id, pending)\ncho mỗi bài có code
+S -> Q : enqueue(submission_id)
+S --> FE : 200 AttemptResultResponse
+FE -> BR : exitFullscreen()
+FE --> U : Quay về trang bài kiểm tra
+
+group Trình duyệt sập / mất mạng
+  SW -> DB : Quét lượt in_progress quá deadline + 30s (khoảng 30s/lần)
+  SW -> S : finalize_attempt(reason = server_expired)\nnộp bản nháp cuối
+end
+
+loop Đang chấm
+  FE -> R : GET /exam-attempts/{aid}/result
+  R --> FE : điểm từng bài, số test đúng, điểm lượt
+end
+@enduml

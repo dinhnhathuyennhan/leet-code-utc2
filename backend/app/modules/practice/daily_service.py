@@ -58,8 +58,7 @@ def get_today(session: Session, current_user: User) -> TodayResponse:
             # Sinh viên có thể đã nộp lại bài này hôm nay, trước khi nó được giao ôn. Hai bước ở
             # trên chưa biết đây là bài ôn nên chưa coi là đang chờ, cũng chưa ghi lửa
             waiting = streak.waiting_days(session, student_id, now)
-            if problem.done:
-                progress.sync_progress(session, student_id)
+            progress.sync_progress(session, student_id)
     return TodayResponse(
         date=today,
         problem=problem,

@@ -8,7 +8,7 @@
 
 **Công nghệ:** như giai đoạn 1, không thêm thư viện.
 
-**Thiết kế:** [practice-roadmap.md](practice-roadmap.md), mục 3.5, 4, 5, 6, 7, 9, 10, 13. Agent phải đọc cả hai file.
+**Thiết kế:** [practice-roadmap.md](practice-roadmap.md), mục 3.5, 4, 5, 6, 7, 9, 10, 13. Người làm phải đọc cả hai file.
 
 ## Ràng buộc chung
 
@@ -56,7 +56,7 @@
 
 - Nhánh backend `feature/practice-streak` tách từ `feature/practice-roadmap`. Nhánh giao diện `feature/practice-streak-ui` tách từ `feature/practice-roadmap-ui`, gộp nhánh backend vào khi T2–T4 xong.
 - T6 và T7 chờ T5. T2, T3, T4 chờ T1. Còn lại không chờ nhau: T1 để hàm của `streak.py` trả giá trị rỗng hợp lệ nên T3 chạy được API; test của T3 cần trạng thái lửa thì thay thế hàm đó, T8 kiểm lại bằng hàm thật.
-- Mỗi task một worktree. Xong thì một agent **khác** review ngay, không chờ task khác. Tối đa 3 vòng sửa.
+- Mỗi task một worktree. Xong thì một người **khác** review ngay, không chờ task khác. Tối đa 3 vòng sửa.
 - Mọi lệnh pytest đặt sẵn `DB_SERVER=127.0.0.1 DB_PORT=1 DB_USER=x DB_PASSWORD=x DB_NAME=x`.
 - Không push, không mở PR, không merge vào `develop` khi người dùng chưa đồng ý.
 
@@ -231,7 +231,7 @@ def is_daily_problem(session, problem_id: int, student_id: UUID, today: date) ->
 - [ ] Chạy toàn bộ test backend, PostgreSQL và giao diện; build giao diện.
 - [ ] Đi thử trên trình duyệt với backend thật: thắp lửa, đóng băng, mất lửa (chèn sẵn ngày trong database thử), bài ôn, tab mở qua ngày.
 - [ ] Docs: `api-design-practice.md`, `use-cases-practice.md`, `deploy-ec2-cd.md` (migration mới, lửa mọi người bắt đầu từ 0), `problem-data-reset-guide.md`, `diagrams/erd.puml`, `roadmap.md`, và trạng thái giai đoạn 2 cùng luật ngày cộng muộn trong `proposals/practice-roadmap.md`.
-- [ ] Một agent mới review cả hai nhánh.
+- [ ] Một người chưa tham gia review cả hai nhánh.
 
 **Không làm ở giai đoạn này:** đo tải JMeter. Giai đoạn 2 không đổi hàng đợi chấm; lượt đo của giai đoạn 1 vẫn còn nợ và cần Judge0 chạy thật.
 

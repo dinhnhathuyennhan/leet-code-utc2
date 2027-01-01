@@ -54,10 +54,12 @@ def get_today(session: Session, current_user: User) -> TodayResponse:
     problem = _read_daily(session, student_id, today)
     if problem is None:
         problem = _assign_daily(session, student_id, today, now)
-        if problem is not None and problem.source == "review" and problem.done:
-            # Sáng nay đã làm đúng lại bài này trước khi nó được giao ôn: lần bù ở trên chưa biết
-            # đây là bài ôn nên chưa ghi lửa
-            progress.sync_progress(session, student_id)
+        if problem is not None and problem.source == "review":
+            # Sinh viên có thể đã nộp lại bài này hôm nay, trước khi nó được giao ôn. Hai bước ở
+            # trên chưa biết đây là bài ôn nên chưa coi là đang chờ, cũng chưa ghi lửa
+            waiting = streak.waiting_days(session, student_id, now)
+            if problem.done:
+                progress.sync_progress(session, student_id)
     return TodayResponse(
         date=today,
         problem=problem,

@@ -236,7 +236,7 @@ class ExamAttempt(SQLModel, table=True):
     deadline_at: datetime = Field(sa_type=UTCDateTime)
     submitted_at: datetime | None = Field(default=None, sa_type=UTCDateTime)
     status: str = Field(default="in_progress", max_length=20)  # in_progress / submitted
-    # manual / timeout / fullscreen_exit / tab_hidden / page_leave / server_expired
+    # manual / timeout / fullscreen_exit / tab_hidden / window_blur / page_leave / server_expired
     end_reason: str | None = Field(default=None, max_length=30)
 
 

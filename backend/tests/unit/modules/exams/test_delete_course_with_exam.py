@@ -36,16 +36,21 @@ def _exam_with_attempt(session, with_submission):
     return teacher, course
 
 
-def test_delete_course_removes_exam_data(session):
-    teacher, course = _exam_with_attempt(session, with_submission=False)
-    delete_course(course.course_id, session, teacher)
+@pytest.mark.parametrize("with_submission", [False, True])
+def test_force_delete_removes_exam_data(session, with_submission):
+    _, course = _exam_with_attempt(session, with_submission=with_submission)
+    admin = make_user(session, "admin-del", Role.ADMIN)
+    delete_course(course.course_id, session, admin, force=True)
     assert session.get(Course, "DEL-EXAM") is None
     assert session.exec(select(Exam)).all() == []
     assert session.exec(select(Problem)).all() == []
     assert session.exec(select(ExamAttempt)).all() == []
 
 
-def test_exam_submission_blocks_normal_delete(session):
-    teacher, course = _exam_with_attempt(session, with_submission=True)
+@pytest.mark.parametrize("with_submission", [False, True])
+def test_exam_attempt_blocks_normal_delete(session, with_submission):
+    """Lượt đang làm chưa có bài nộp nào cũng chặn xoá, không mất lượt thi của sinh viên."""
+    teacher, course = _exam_with_attempt(session, with_submission=with_submission)
     with pytest.raises(CourseHasSubmissionsError):
         delete_course(course.course_id, session, teacher)
+    assert session.exec(select(ExamAttempt)).all()

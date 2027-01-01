@@ -14,7 +14,7 @@ MAX_ATTEMPTS = 20
 MAX_DRAFT_ITEMS = 50
 
 # Lý do kết thúc lượt mà client được gửi; "server_expired" chỉ server ghi
-ClientEndReason = Literal["manual", "timeout", "fullscreen_exit", "tab_hidden", "page_leave"]
+ClientEndReason = Literal["manual", "timeout", "fullscreen_exit", "tab_hidden", "window_blur", "page_leave"]
 
 
 def _clean_title(value: str | None) -> str | None:

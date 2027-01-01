@@ -79,8 +79,8 @@ jobs:
       - run: alembic upgrade head
       - name: Prepare PostgreSQL pytest report directory
         run: mkdir -p reports
-      - name: PostgreSQL grade and datetime tests
-        run: pytest tests/integration/postgres/test_grade_postgres.py --junitxml=reports/postgres-pytest.xml
+      - name: PostgreSQL grade, datetime and exam concurrency tests
+        run: pytest tests/integration/postgres --junitxml=reports/postgres-pytest.xml
       - name: Upload PostgreSQL integration report
         if: always()
         uses: actions/upload-artifact@v4

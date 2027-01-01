@@ -79,6 +79,11 @@ SERVER_EXPIRED = "server_expired"
 TEACHER_FORBIDDEN = "Bạn không có quyền quản lý bài kiểm tra của lớp này"
 
 
+class AttemptEndedError(ConflictError):
+    """Lượt đã nộp hoặc đã hết giờ. Mã riêng để client phân biệt với các 409 khác của "Chạy thử"."""
+    error_code = "EXAM_ATTEMPT_ENDED"
+
+
 # ==================== helpers chung ====================
 
 def exam_status(exam: Exam) -> str:
@@ -92,6 +97,22 @@ def exam_status(exam: Exam) -> str:
 
 def _get_exam_in_course(session: Session, course_id: str, exam_id: int) -> Exam:
     exam = session.get(Exam, exam_id)
+    if exam is None or exam.course_id != course_id:
+        raise NotFoundError("Không tìm thấy bài kiểm tra")
+    return exam
+
+
+def _lock_exam(session: Session, course_id: str, exam_id: int, *, shared: bool = False) -> Exam:
+    """Khoá dòng ``exam`` tới hết transaction, trả dữ liệu mới nhất.
+
+    Đổi/xoá đề lấy khoá ghi, bắt đầu lượt lấy khoá đọc (``shared``): hai việc này loại trừ
+    nhau, còn nhiều sinh viên vẫn bắt đầu cùng lúc được.
+    """
+    exam = session.exec(
+        select(Exam).where(Exam.exam_id == exam_id)
+        .with_for_update(read=shared)
+        .execution_options(populate_existing=True)
+    ).first()
     if exam is None or exam.course_id != course_id:
         raise NotFoundError("Không tìm thấy bài kiểm tra")
     return exam
@@ -227,7 +248,7 @@ def _delete_exam_problem_rows(session: Session, problem: Problem) -> None:
 
 def delete_exam(session: Session, course_id: str, exam_id: int, current_user: User) -> None:
     get_manageable_course(course_id, session, current_user, TEACHER_FORBIDDEN)
-    exam = _get_exam_in_course(session, course_id, exam_id)
+    exam = _lock_exam(session, course_id, exam_id)
     _assert_no_attempts(session, exam, "Bài kiểm tra đã có sinh viên làm bài, không thể xoá")
     for problem in _exam_problems(session, exam_id):
         _delete_exam_problem_rows(session, problem)
@@ -243,7 +264,7 @@ def add_bank_problems(
 ) -> ExamResponse:
     """Sao chép bài (ngân hàng hoặc bài trong lớp của mình) vào bài kiểm tra."""
     get_manageable_course(course_id, session, current_user, TEACHER_FORBIDDEN)
-    exam = _get_exam_in_course(session, course_id, exam_id)
+    exam = _lock_exam(session, course_id, exam_id)
     _assert_no_attempts(session, exam, "Bài kiểm tra đã có sinh viên làm bài, không thể đổi đề")
     problem_ids = list(dict.fromkeys(problem_ids))
     problem_service.assert_can_copy_problems(session, problem_ids, current_user)
@@ -262,7 +283,7 @@ def create_exam_problem(
 ):
     """Tạo bài mới ngay trong bài kiểm tra (không để lại bản trong ngân hàng)."""
     get_manageable_course(course_id, session, current_user, TEACHER_FORBIDDEN)
-    exam = _get_exam_in_course(session, course_id, exam_id)
+    exam = _lock_exam(session, course_id, exam_id)
     _assert_no_attempts(session, exam, "Bài kiểm tra đã có sinh viên làm bài, không thể đổi đề")
     problem = problem_service._insert_bank_problem(session, data, exam=exam)
     session.commit()
@@ -288,7 +309,7 @@ def delete_exam_problem(
     session: Session, course_id: str, exam_id: int, problem_id: int, current_user: User
 ) -> None:
     get_manageable_course(course_id, session, current_user, TEACHER_FORBIDDEN)
-    exam = _get_exam_in_course(session, course_id, exam_id)
+    exam = _lock_exam(session, course_id, exam_id)
     _assert_no_attempts(session, exam, "Bài kiểm tra đã có sinh viên làm bài, không thể đổi đề")
     problem = session.get(Problem, problem_id)
     if problem is None or problem.exam_id != exam_id:
@@ -469,52 +490,77 @@ def _problem_for_student(session: Session, problems: list[Problem]) -> list[Exam
     ]
 
 
-def start_attempt(
-    session: Session, course_id: str, exam_id: int, current_user: User
-) -> AttemptStartResponse:
-    _require_student_in_course(session, course_id, current_user)
-    exam = _get_exam_in_course(session, course_id, exam_id)
+def _check_can_start(session: Session, exam: Exam) -> list[Problem]:
+    """Đang trong khung giờ mở đề và đề đã có bài; trả các bài của đề."""
     now = now_utc()
     if now < as_utc(exam.open_at):
         raise ConflictError("Bài kiểm tra chưa mở")
     if now >= as_utc(exam.close_at):
         raise ConflictError("Bài kiểm tra đã đóng")
-    problems = _exam_problems(session, exam_id)
+    problems = _exam_problems(session, exam.exam_id)
     if not problems:
         raise ConflictError("Bài kiểm tra chưa có bài nào")
+    return problems
 
-    # Lượt dở (trang cũ bị đóng hoặc trình duyệt sập trước khi kịp nộp): chốt bằng bản nháp
+
+def start_attempt(
+    session: Session, course_id: str, exam_id: int, current_user: User
+) -> AttemptStartResponse:
+    _require_student_in_course(session, course_id, current_user)
+    student_id = current_user.user_id
+
+    def in_progress_ids() -> list[int]:
+        return list(session.exec(
+            select(ExamAttempt.attempt_id).where(
+                ExamAttempt.exam_id == exam_id,
+                ExamAttempt.student_id == student_id,
+                ExamAttempt.status == IN_PROGRESS,
+            )
+        ).all())
+
+    _check_can_start(session, _get_exam_in_course(session, course_id, exam_id))
+
+    # Lượt dở (trang cũ bị đóng hoặc trình duyệt sập trước khi kịp nộp): chốt bằng bản nháp.
+    # Làm trước khi khoá vì finalize_attempt commit, tức là nhả mọi khoá đang giữ.
     closed_previous = False
-    for attempt in session.exec(
-        select(ExamAttempt).where(
-            ExamAttempt.exam_id == exam_id,
-            ExamAttempt.student_id == current_user.user_id,
-            ExamAttempt.status == IN_PROGRESS,
-        )
-    ).all():
-        finalize_attempt(session, attempt.attempt_id, "page_leave")
+    for attempt_id in in_progress_ids():
+        finalize_attempt(session, attempt_id, "page_leave")
         closed_previous = True
+
+    # Khoá rồi kiểm tra lại: đề không đổi được nữa, và mỗi sinh viên chỉ có một request
+    # bắt đầu lượt chạy tại một thời điểm.
+    exam = _lock_exam(session, course_id, exam_id, shared=True)
+    enrollment = session.exec(
+        select(Enrollment)
+        .where(Enrollment.course_id == course_id, Enrollment.student_id == student_id)
+        .with_for_update()
+    ).first()
+    if enrollment is None:
+        raise ForbiddenError("Bạn không có quyền làm bài trong lớp học này")
+    problems = _check_can_start(session, exam)
+    if in_progress_ids():
+        raise ConflictError("Lượt làm bài đã được bắt đầu ở nơi khác")
 
     used = session.exec(
         select(func.count()).select_from(ExamAttempt).where(
-            ExamAttempt.exam_id == exam_id, ExamAttempt.student_id == current_user.user_id
+            ExamAttempt.exam_id == exam_id, ExamAttempt.student_id == student_id
         )
     ).one()
-    allowed = exam.max_attempts + _extra_attempts(session, exam_id, current_user.user_id)
+    allowed = exam.max_attempts + _extra_attempts(session, exam_id, student_id)
     if used >= allowed:
         raise ConflictError(f"Bạn đã dùng hết {allowed} lượt làm bài kiểm tra này")
 
     started_at = now_utc()
     deadline = min(started_at + timedelta(minutes=exam.duration_minutes), as_utc(exam.close_at))
     attempt = ExamAttempt(
-        exam_id=exam_id, student_id=current_user.user_id, attempt_no=used + 1,
+        exam_id=exam_id, student_id=student_id, attempt_no=used + 1,
         started_at=started_at, deadline_at=deadline, status=IN_PROGRESS,
     )
     session.add(attempt)
     try:
         session.commit()
     except IntegrityError:
-        # Bấm bắt đầu hai lần cùng lúc: request kia đã tạo lượt này
+        # Chốt chặn cuối (uq_exam_attempt_no) nếu khoá ở trên không có tác dụng, vd SQLite
         session.rollback()
         raise ConflictError("Lượt làm bài đã được bắt đầu ở nơi khác") from None
     session.refresh(attempt)
@@ -541,17 +587,31 @@ def _active_attempt(session: Session, attempt_id: int, current_user: User) -> Ex
     """Lượt của chính sinh viên, đang làm và chưa hết giờ (quá hạn thì chốt luôn)."""
     attempt = _own_attempt(session, attempt_id, current_user)
     if attempt.status != IN_PROGRESS:
-        raise ConflictError("Lượt làm bài đã kết thúc")
+        raise AttemptEndedError("Lượt làm bài đã kết thúc")
     if _past_grace(attempt):
         finalize_attempt(session, attempt.attempt_id, SERVER_EXPIRED)
-        raise ConflictError("Đã hết giờ làm bài")
+        raise AttemptEndedError("Đã hết giờ làm bài")
     return attempt
+
+
+def _lock_in_progress(session: Session, attempt: ExamAttempt) -> bool:
+    """Khoá dòng lượt trước khi ghi nháp; ``False`` nếu lượt vừa được chốt ở request khác.
+
+    Lưu nháp và nộp bài có thể tới cùng lúc: không khoá thì cả hai cùng insert bản nháp đầu
+    tiên của một bài và một bên lỗi trùng khoá.
+    """
+    locked = session.exec(
+        select(ExamAttempt).where(ExamAttempt.attempt_id == attempt.attempt_id)
+        .with_for_update()
+        .execution_options(populate_existing=True)
+    ).first()
+    return locked is not None and locked.status == IN_PROGRESS
 
 
 def _save_drafts(
     session: Session, attempt: ExamAttempt, items: list[DraftItem], *, strict: bool = True
 ) -> None:
-    """Upsert bản nháp. Không commit.
+    """Upsert bản nháp. Không commit. Hàm gọi phải giữ khoá dòng lượt (``_lock_in_progress``).
 
     ``strict=False`` (khi nộp bài) bỏ qua mục không hợp lệ thay vì báo lỗi: một mục sai không
     được làm hỏng việc chốt lượt, nhất là khi nộp tự động lúc chuyển tab/rời trang.
@@ -583,6 +643,9 @@ def _save_drafts(
 
 def save_drafts(session: Session, attempt_id: int, items: list[DraftItem], current_user: User) -> None:
     attempt = _active_attempt(session, attempt_id, current_user)
+    if not _lock_in_progress(session, attempt):
+        session.rollback()
+        raise AttemptEndedError("Lượt làm bài đã kết thúc")
     _save_drafts(session, attempt, items)
     session.commit()
 
@@ -605,7 +668,7 @@ def submit_attempt(
     """Sinh viên kết thúc lượt. Gọi lại khi lượt đã nộp thì trả kết quả hiện tại (idempotent)."""
     attempt = _own_attempt(session, attempt_id, current_user)
     if attempt.status == IN_PROGRESS:
-        if data.items and not _past_grace(attempt):
+        if data.items and not _past_grace(attempt) and _lock_in_progress(session, attempt):
             _save_drafts(session, attempt, _valid_submit_items(data.items), strict=False)
             session.flush()
         reason = SERVER_EXPIRED if _past_grace(attempt) else data.reason

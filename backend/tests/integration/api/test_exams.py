@@ -16,7 +16,7 @@ from app.core.database import get_session
 from app.core.dependencies import Role, get_current_user
 from app.core.utils.datetime_utils import now_utc
 from app.main import app
-from app.models import ExamAttempt, ExamDraft, Problem, Submission
+from app.models import ExamAttempt, ExamDraft, Problem, Submission, Testcase
 from app.modules.exams import service as exam_service
 from tests.support.fixtures.builders import (
     make_course,
@@ -384,3 +384,124 @@ class TestScoresAndRestrictions:
         act_as(world["student"])
         response = client.get(f"/ai/review/{sub.submission_id}/usage")
         assert response.status_code == 403
+
+
+def _submitted_exam(client, session, world, *, status="internal_error"):
+    """Một lượt đã nộp có một bài nộp ở trạng thái ``status``."""
+    exam = create_exam(client, world)
+    started = start(client, world, exam).json()
+    attempt_id = started["attempt"]["attempt_id"]
+    response = client.post(f"/exam-attempts/{attempt_id}/submit", json={
+        "reason": "manual",
+        "items": [{
+            "problem_id": started["problems"][0]["id"], "language": "python",
+            "code": STARTER + "# bài làm\n",
+        }],
+    })
+    assert response.status_code == 200, response.text
+    submission = session.exec(
+        select(Submission).where(Submission.exam_attempt_id == attempt_id)
+    ).one()
+    submission.status = status
+    session.add(submission)
+    session.commit()
+    return exam, attempt_id, submission
+
+
+class TestReviewFixes:
+    """Các lỗi được báo khi review PR #89."""
+
+    @pytest.fixture
+    def judged(self, monkeypatch):
+        from app.modules.submissions.judge0 import service as judge_service
+
+        monkeypatch.setattr(
+            judge_service, "_judge_testcases",
+            lambda problem, data, testcases, *args, **kwargs: [(None, "accepted", None)] * len(testcases),
+        )
+
+    def _preview(self, client, exam):
+        return client.post(
+            f"/problems/{exam['problems'][0]['id']}/run-preview",
+            json={"language": "python", "code": STARTER},
+        )
+
+    def test_other_teacher_cannot_preview_exam_problem(self, client, world, judged):
+        exam = create_exam(client, world)
+        act_as(world["other_teacher"])
+        assert self._preview(client, exam).status_code == 403
+
+    def test_owner_can_preview_exam_problem(self, client, world, judged):
+        exam = create_exam(client, world)
+        act_as(world["teacher"])
+        assert self._preview(client, exam).status_code == 200
+
+    def test_ended_attempt_has_its_own_error_code(self, client, world, queued):
+        exam = create_exam(client, world)
+        started = start(client, world, exam).json()
+        attempt_id = started["attempt"]["attempt_id"]
+        client.post(f"/exam-attempts/{attempt_id}/submit", json={"reason": "manual"})
+        item = {"problem_id": started["problems"][0]["id"], "language": "python", "code": STARTER}
+        for response in (
+            client.post(f"/exam-attempts/{attempt_id}/run", json=item),
+            client.put(f"/exam-attempts/{attempt_id}/drafts", json={"items": [item]}),
+        ):
+            assert response.status_code == 409
+            assert response.json()["error_code"] == "EXAM_ATTEMPT_ENDED"
+
+    def test_run_without_samples_is_a_plain_conflict(self, client, session, world):
+        """409 không liên quan tới việc hết lượt phải giữ mã CONFLICT."""
+        exam = create_exam(client, world)
+        started = start(client, world, exam).json()
+        problem_id = started["problems"][0]["id"]
+        for testcase in session.exec(select(Testcase).where(Testcase.problem_id == problem_id)).all():
+            testcase.is_sample = False
+            session.add(testcase)
+        session.commit()
+        response = client.post(
+            f"/exam-attempts/{started['attempt']['attempt_id']}/run",
+            json={"problem_id": problem_id, "language": "python", "code": STARTER},
+        )
+        assert response.status_code == 409
+        assert response.json()["error_code"] == "CONFLICT"
+
+    def test_delete_course_blocked_by_attempt_without_submission(self, client, session, world):
+        exam = create_exam(client, world)
+        start(client, world, exam)
+        act_as(world["teacher"])
+        response = client.delete(f"/courses/{world['course'].course_id}")
+        assert response.status_code == 409
+        assert response.json()["error_code"] == "COURSE_HAS_SUBMISSIONS"
+        assert session.exec(select(ExamAttempt)).all()
+
+    def test_owner_regrades_exam_submission(self, client, session, world, queued):
+        _, _, submission = _submitted_exam(client, session, world)
+        queued.clear()
+        act_as(world["other_teacher"])
+        assert client.post(f"/submissions/{submission.submission_id}/regrade").status_code == 404
+        act_as(world["teacher"])
+        assert client.post(f"/submissions/{submission.submission_id}/regrade").status_code == 202
+        session.refresh(submission)
+        assert submission.status == "pending"
+        assert queued == [submission.submission_id]
+
+    def test_owner_overrides_exam_submission_score(self, client, session, world, queued):
+        exam, attempt_id, submission = _submitted_exam(client, session, world)
+        url = f"/submissions/{submission.submission_id}"
+        act_as(world["other_teacher"])
+        assert client.patch(url, json={"manual_score": 8}).status_code == 404
+        act_as(world["teacher"])
+        response = client.patch(url, json={"manual_score": 8, "feedback": "Judge0 lỗi"})
+        assert response.status_code == 200, response.text
+        assert response.json()["session_label"] == "Bài kiểm tra: Giữa kỳ"
+        detail = client.get(
+            f"/courses/{world['course'].course_id}/exams/{exam['exam_id']}/attempts/{attempt_id}"
+        ).json()
+        assert detail["attempt"]["score"] == 4.0  # (8 + 0) / 2 bài
+
+    def test_window_blur_reason_is_accepted(self, client, world, queued):
+        exam = create_exam(client, world)
+        attempt_id = start(client, world, exam).json()["attempt"]["attempt_id"]
+        response = client.post(f"/exam-attempts/{attempt_id}/submit", json={"reason": "window_blur"})
+        assert response.status_code == 200
+        assert response.json()["attempt"]["end_reason"] == "window_blur"

@@ -247,7 +247,8 @@ def delete_course(
     - Nếu có bài nộp mới chen vào sau lúc kiểm tra (đường không force), FK chặn
       xoá -> rollback và báo `CourseHasSubmissionsError` để thử lại.
     - Bài kiểm tra của lớp (bài, lượt thi, bản nháp, lượt cấp thêm) xoá theo cùng quy tắc:
-      bài nộp của bài kiểm tra cũng tính là bài nộp của lớp.
+      bài nộp của bài kiểm tra cũng tính là bài nộp của lớp, và lượt làm chưa có bài nộp
+      (đang làm, nộp trống) cũng chặn xoá như bài nộp.
     - Đề nguồn trong ngân hàng (problem.lesson_id = NULL) và tài khoản sinh
       viên không bị ảnh hưởng.
     """
@@ -268,12 +269,25 @@ def delete_course(
         if lesson_ids
         else []
     )
-    exam_ids = list(session.exec(select(Exam.exam_id).where(Exam.course_id == course_id)).all())
+    # Khoá các bài kiểm tra: không sinh viên nào bắt đầu lượt mới giữa bước kiểm tra và bước xoá
+    exam_ids = list(session.exec(
+        select(Exam.exam_id).where(Exam.course_id == course_id)
+        .order_by(Exam.exam_id).with_for_update()
+    ).all())
+    attempt_count = 0
     if exam_ids:
         problem_ids += list(session.exec(
             select(Problem.problem_id).where(Problem.exam_id.in_(exam_ids))
         ).all())
+        attempt_count = session.exec(
+            select(func.count()).select_from(ExamAttempt).where(ExamAttempt.exam_id.in_(exam_ids))
+        ).one()
     submission_count = _count_submissions(session, problem_ids)
+    # Lượt đang làm hoặc nộp trống chưa có bài nộp nào nhưng vẫn là lịch sử thi của sinh viên
+    if attempt_count and not submission_count and not force:
+        raise CourseHasSubmissionsError(
+            f"Không thể xoá lớp học đã có sinh viên làm bài kiểm tra ({attempt_count} lượt)"
+        )
     if submission_count and not force:
         raise CourseHasSubmissionsError(
             f"Không thể xoá lớp học đã có bài nộp của sinh viên ({submission_count} bài nộp)"

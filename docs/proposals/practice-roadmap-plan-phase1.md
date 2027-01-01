@@ -1,6 +1,6 @@
 # Kế hoạch triển khai giai đoạn 1: lộ trình luyện tập
 
-> **Cho agent:** các task chạy song song theo mục "Cách chạy". Theo dõi tiến độ bằng checkbox.
+> Các task chạy song song theo mục "Cách chạy". Theo dõi tiến độ bằng checkbox.
 
 **Mục tiêu:** sinh viên tự luyện bằng bài ngân hàng theo lộ trình nhiều chặng; Admin quản lý lộ trình.
 

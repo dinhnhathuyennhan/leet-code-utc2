@@ -1,6 +1,6 @@
 from datetime import datetime
 
-from sqlalchemy import insert
+from sqlalchemy import case, false, insert
 from sqlalchemy.exc import IntegrityError
 from sqlmodel import Session, delete, func, select, or_, update
 
@@ -351,6 +351,8 @@ def delete_bank_problem(session: Session, problem_id: int) -> None:
     if _is_in_stage(session, problem_id):
         raise ConflictError("Bài đang nằm trong một chặng của lộ trình, hãy gỡ khỏi chặng trước khi xoá")
     try:
+        # Trước khi xoá: CASCADE làm mất problem_solve, sync ghi lại sẽ tính lửa cho bài giải cũ
+        _unlink_copies(session, problem_id)
         for testcase in session.exec(select(Testcase).where(Testcase.problem_id == problem_id)).all():
             session.delete(testcase)
         tag_service.delete_problem_tags(session, problem_id)
@@ -803,18 +805,26 @@ LEGACY_CONVERSION_MESSAGE = "Bài tập cũ cần gửi kèm testcases JSON khi 
 
 
 def _unlink_copies(session: Session, bank_problem_id: int) -> None:
-    """Cắt mọi bản sao trên lớp khỏi bài ngân hàng vừa đổi chữ ký. Không commit.
+    """Cắt mọi bản sao trên lớp khỏi bài ngân hàng sắp bị xoá hoặc vừa đổi chữ ký. Không commit.
 
-    Chữ ký chỉ đổi được khi chưa ai nộp trực tiếp, nên mọi ``problem_solve`` của bài ngân hàng
-    đều đến từ bản sao: chuyển sang id bản sao. Không xoá rồi chờ ``sync_progress`` ghi lại, vì
-    dòng ghi lại luôn có ``counts_for_streak = true``, làm bài giải cũ được tính lửa.
+    Cả hai trường hợp chỉ xảy ra khi chưa ai nộp trực tiếp, nên mọi ``problem_solve`` của bài
+    ngân hàng đều đến từ bản sao: chuyển sang id bản sao. Không xoá rồi chờ ``sync_progress``
+    ghi lại, vì dòng ghi lại luôn có ``counts_for_streak = true``, làm bài giải cũ được tính lửa.
+
+    Bài gốc chỉ là một lần giải, nên chỉ bản sao có giờ nộp bằng ``first_solved_at`` của nó giữ
+    nguyên cờ, bản sao còn lại là ``false``: giải hai bản sao ở hai ngày không thêm ngày lửa.
     """
+    # So sánh ngay trong SQL: hai cột cùng kiểu UTCDateTime nên đúng cả trên SQLite lẫn PostgreSQL
+    first_solved_at = func.min(Submission.submitted_datetime)
     solved_copies = (
         select(
             Submission.student_id,
             Submission.problem_id,
-            func.min(Submission.submitted_datetime),
-            ProblemSolve.counts_for_streak,
+            first_solved_at,
+            case(
+                (first_solved_at == ProblemSolve.first_solved_at, ProblemSolve.counts_for_streak),
+                else_=false(),
+            ),
         )
         .join(Problem, Problem.problem_id == Submission.problem_id)
         .join(ProblemSolve, ProblemSolve.student_id == Submission.student_id)
@@ -823,7 +833,10 @@ def _unlink_copies(session: Session, bank_problem_id: int) -> None:
             ProblemSolve.problem_id == bank_problem_id,
             Submission.status == "accepted",
         )
-        .group_by(Submission.student_id, Submission.problem_id, ProblemSolve.counts_for_streak)
+        .group_by(
+            Submission.student_id, Submission.problem_id,
+            ProblemSolve.first_solved_at, ProblemSolve.counts_for_streak,
+        )
     )
     session.exec(insert(ProblemSolve).from_select(
         ["student_id", "problem_id", "first_solved_at", "counts_for_streak"], solved_copies

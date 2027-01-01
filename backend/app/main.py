@@ -10,6 +10,8 @@ from dotenv import load_dotenv
 load_dotenv()
 from app.modules.submissions.judge0.grading_queue import start as start_grading  # noqa: E402
 from app.modules.submissions.judge0.grading_queue import stop as stop_grading  # noqa: E402
+from app.modules.exams.sweeper import start as start_exam_sweeper  # noqa: E402
+from app.modules.exams.sweeper import stop as stop_exam_sweeper  # noqa: E402
 app_logger = logging.getLogger("app")
 app_logger.setLevel(os.getenv("APP_LOG_LEVEL", "INFO").upper())
 app_logger.propagate = False
@@ -43,6 +45,8 @@ async def lifespan(app: FastAPI):
             "Application startup: grading queue recovery finished in %.2fs",
             time.monotonic() - grading_started_at,
         )
+        # Chốt lượt thi hết giờ mà client không gửi nộp (trình duyệt sập, mất mạng)
+        start_exam_sweeper()
         app_logger.info(
             "Application startup tasks complete in %.2fs",
             time.monotonic() - startup_started_at,
@@ -53,6 +57,7 @@ async def lifespan(app: FastAPI):
         raise
     finally:
         app_logger.info("Application shutdown: stopping grading queue")
+        stop_exam_sweeper()
         stop_grading()
 
 

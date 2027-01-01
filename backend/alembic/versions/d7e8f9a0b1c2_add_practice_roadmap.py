@@ -7,12 +7,12 @@ Nền dữ liệu của khu luyện tập (docs/proposals/practice-roadmap.md, m
 - bảng ``roadmap_stage``, ``roadmap_item``, ``problem_solve``, ``student_stage``.
 
 Dữ liệu cũ:
-- nối bản sao trong lớp với bài ngân hàng có cùng nội dung, chỉ khi khớp đúng một bài;
+- nối bản sao trong lớp và trong bài kiểm tra với bài ngân hàng có cùng nội dung, chỉ khi khớp đúng một bài;
 - nạp ``problem_solve`` từ bài nộp ``accepted`` với ``counts_for_streak = false``, để bài đã
   giải trước đây được tính tiến độ nhưng không cho lửa.
 
 Revision ID: d7e8f9a0b1c2
-Revises: c6d7e8f9a0b1
+Revises: a1e2b3c4d5f6
 Create Date: 2026-12-31 10:00:00.000000
 
 """
@@ -27,7 +27,7 @@ import sqlalchemy as sa
 
 # revision identifiers, used by Alembic.
 revision: str = 'd7e8f9a0b1c2'
-down_revision: Union[str, Sequence[str], None] = 'c6d7e8f9a0b1'
+down_revision: Union[str, Sequence[str], None] = 'a1e2b3c4d5f6'
 branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None
 
@@ -38,6 +38,7 @@ _problem = sa.table(
     'problem',
     sa.column('problem_id', sa.Integer),
     sa.column('lesson_id', sa.Integer),
+    sa.column('exam_id', sa.Integer),
     sa.column('title', sa.String),
     sa.column('description', sa.String),
     sa.column('constraints', sa.String),
@@ -101,13 +102,13 @@ def match_copies(
 
 
 def link_copies(connection) -> None:
-    """Ghi ``source_problem_id`` cho các bản sao cũ trong lớp."""
+    """Ghi ``source_problem_id`` cho các bản sao cũ trong lớp và bài kiểm tra."""
     rows = connection.execute(
         sa.select(*(column for column in _problem.c if column.name != 'source_problem_id'))
     ).mappings().all()
     matches = match_copies(
-        [row for row in rows if row["lesson_id"] is None],
-        [row for row in rows if row["lesson_id"] is not None],
+        [row for row in rows if row["lesson_id"] is None and row["exam_id"] is None],
+        [row for row in rows if row["lesson_id"] is not None or row["exam_id"] is not None],
     )
     if matches:
         connection.execute(

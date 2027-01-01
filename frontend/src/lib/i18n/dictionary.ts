@@ -7,6 +7,7 @@
  */
 import { adminMessages } from "./messages/admin";
 import { adminRoadmapMessages } from "./messages/admin-roadmap";
+import { examMessages } from "./messages/exam";
 import { practiceMessages } from "./messages/practice";
 import { teacherMessages } from "./messages/teacher";
 import { uiMessages } from "./messages/ui";
@@ -337,6 +338,7 @@ export const DICTIONARY = {
   ...adminMessages,
   ...practiceMessages,
   ...adminRoadmapMessages,
+  ...examMessages,
 };
 
 /** Key hợp lệ của dictionary. */

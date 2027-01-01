@@ -571,6 +571,62 @@ class TestDeleteBankProblem:
         assert fk_session.get(Problem, copy.problem_id).source_problem_id is None
         assert fk_session.exec(select(ProblemSolve)).all() == []
 
+    @pytest.fixture
+    def two_copies(self, fk_session):
+        """Bài ngân hàng có hai bản sao; sinh viên giải chúng ở hai ngày khác nhau."""
+        teacher = make_user(fk_session, "GV001", Role.TEACHER)
+        student = make_user(fk_session, "6451000001", Role.STUDENT)
+        course = make_course(fk_session, teacher, "CS101")
+        bank = _problem(fk_session)
+        copies = []
+        for number, day in ((1, 10), (2, 20)):
+            lesson = make_lesson(fk_session, course, lesson_name=f"L{number}", lesson_number=number)
+            copy = _problem(fk_session, lesson, source_problem_id=bank.problem_id)
+            make_submission(
+                fk_session, copy, student, status="accepted",
+                submitted_datetime=datetime(2026, 1, day, 23, 59, 59, 123456, tzinfo=VN_TZ),
+            )
+            copies.append(copy)
+        fk_session.commit()
+        progress.sync_progress(fk_session, student.user_id)
+        return student, bank, copies
+
+    @pytest.mark.parametrize("counts", [True, False])
+    def test_solved_copies_keep_streak_flag(self, fk_session, two_copies, counts):
+        """Chỉ bản sao giải sớm nhất giữ cờ; xoá bài không được thêm ngày lửa."""
+        student, bank, (first, second) = two_copies
+        fk_session.get(ProblemSolve, (student.user_id, bank.problem_id)).counts_for_streak = counts
+        fk_session.commit()
+
+        problem_service.delete_bank_problem(fk_session, bank.problem_id)
+        progress.sync_progress(fk_session, student.user_id)
+
+        flags = {
+            solve.problem_id: solve.counts_for_streak
+            for solve in fk_session.exec(select(ProblemSolve)).all()
+        }
+        assert flags == {first.problem_id: counts, second.problem_id: False}
+
+    def test_failed_delete_keeps_copies_linked(self, fk_session, two_copies, monkeypatch):
+        """Khoá ngoại chặn xoá ở bước cuối: việc cắt bản sao cũng phải được rollback."""
+        student, bank, copies = two_copies
+        stage = make_stage(fk_session, 1)
+        fk_session.commit()
+        bank_id = bank.problem_id
+        original = problem_service._is_in_stage
+
+        def check_then_add(session, checked_id, **kwargs):
+            result = original(session, checked_id, **kwargs)
+            make_stage_item(session, stage, bank, "practice")
+            return result
+
+        monkeypatch.setattr(problem_service, "_is_in_stage", check_then_add)
+        with pytest.raises(ConflictError, match="vừa được"):
+            problem_service.delete_bank_problem(fk_session, bank_id)
+
+        assert [copy.source_problem_id for copy in copies] == [bank_id, bank_id]
+        assert progress.solved_problem_ids(fk_session, student.user_id) == {bank_id}
+
     def test_problem_with_submission_is_kept(self, fk_session):
         student = make_user(fk_session, "6451000001", Role.STUDENT)
         problem = _problem(fk_session)
@@ -720,9 +776,11 @@ class TestBankSignatureChange:
         assert moved.problem_id == linked.problem_id
         assert (as_utc(moved.first_solved_at), moved.counts_for_streak) == (solved_at, counts)
 
+    @pytest.mark.parametrize("counts", [True, False])
     def test_two_solved_copies_keep_their_own_time(
-        self, session, course, linked, bank, student, solved
+        self, session, course, linked, bank, student, solved, counts
     ):
+        """Mỗi bản sao giữ giờ nộp riêng; cờ tính lửa chỉ theo bản sao giải sớm nhất."""
         second = _problem(
             session, make_lesson(session, course, lesson_name="L2", lesson_number=2),
             source_problem_id=bank.problem_id,
@@ -732,16 +790,39 @@ class TestBankSignatureChange:
             make_submission(session, second, student, status="accepted", submitted_datetime=at)
         session.commit()
         progress.sync_progress(session, student.user_id)
+        session.get(ProblemSolve, (student.user_id, bank.problem_id)).counts_for_streak = counts
+        session.commit()
 
         self._patch_bank(session, bank, signature=RENAMED_SIGNATURE)
+        progress.sync_progress(session, student.user_id)
 
         moved = {
-            solve.problem_id: as_utc(solve.first_solved_at)
+            solve.problem_id: (as_utc(solve.first_solved_at), solve.counts_for_streak)
             for solve in session.exec(select(ProblemSolve)).all()
         }
         assert moved == {
-            linked.problem_id: datetime(2026, 1, 10, tzinfo=VN_TZ), second.problem_id: later,
+            linked.problem_id: (datetime(2026, 1, 10, tzinfo=VN_TZ), counts),
+            second.problem_id: (later, False),
         }
+
+    def test_copies_solved_at_the_same_time_both_keep_flag(
+        self, session, course, linked, bank, student, solved
+    ):
+        """Cùng giờ nộp sớm nhất là cùng một ngày lửa, giữ cả hai cũng không thêm ngày."""
+        second = _problem(
+            session, make_lesson(session, course, lesson_name="L2", lesson_number=2),
+            source_problem_id=bank.problem_id,
+        )
+        make_submission(session, second, student, status="accepted")
+        session.commit()
+
+        self._patch_bank(session, bank, signature=RENAMED_SIGNATURE)
+
+        flags = {
+            solve.problem_id: solve.counts_for_streak
+            for solve in session.exec(select(ProblemSolve)).all()
+        }
+        assert flags == {linked.problem_id: True, second.problem_id: True}
 
     def test_passed_stage_is_kept(self, session, bank, student, solved):
         stage = make_stage(session, 1)

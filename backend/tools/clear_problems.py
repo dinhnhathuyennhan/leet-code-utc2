@@ -13,7 +13,8 @@ Bảng ``ai_review_usage``, ``submission``, ``testcase`` có khoá ngoại tới
 tự trong một transaction, rồi đếm lại
 ``lesson.total_number_assignment`` của các buổi học bị ảnh hưởng. Buổi học, lớp, tài khoản
 và tag giữ nguyên. Chặng của lộ trình cũng giữ nguyên nhưng mất các bài bị xoá: chặng đang công
-bố có thể không còn đủ bài.
+bố có thể không còn đủ bài. Bài hôm nay (``daily_problem``) của đề bị xoá cũng xoá theo, còn
+ngày có lửa (``streak_day``) được giữ nguyên: sinh viên không mất lửa vì đề bị dọn.
 
 Usage (trong ``backend/``, đọc kết nối DB từ ``.env`` ở gốc repo như backend)::
 
@@ -30,6 +31,7 @@ from sqlmodel import Session
 
 from app.models import (
     AIReviewUsage,
+    DailyProblem,
     Lesson,
     Problem,
     ProblemSolve,
@@ -51,6 +53,7 @@ class ClearCounts:
     problem_tags: int
     roadmap_items: int
     problem_solves: int
+    daily_problems: int
     lessons: int
 
 
@@ -98,6 +101,7 @@ def count_targets(session: Session, include_all: bool = False) -> ClearCounts:
         problem_tags=_count(session, ProblemTag, ProblemTag.problem_id, problem_ids),
         roadmap_items=_count_practice(session, RoadmapItem, problem_ids),
         problem_solves=_count_practice(session, ProblemSolve, problem_ids),
+        daily_problems=_count_practice(session, DailyProblem, problem_ids),
         lessons=lessons,
     )
 
@@ -112,7 +116,7 @@ def clear_problems(session: Session, include_all: bool = False, apply: bool = Fa
     ).scalars())
     try:
         # Thứ tự theo khoá ngoại: các bảng trỏ tới problem trước, problem sau cùng
-        for model in (RoadmapItem, ProblemSolve):
+        for model in (RoadmapItem, ProblemSolve, DailyProblem):
             if _has_table(session, model):
                 session.execute(delete(model).where(model.problem_id.in_(problem_ids)))
         session.execute(delete(AIReviewUsage).where(AIReviewUsage.problem_id.in_(problem_ids)))
@@ -152,6 +156,7 @@ def _print_counts(counts: ClearCounts, include_all: bool, applied: bool) -> None
     print(f"  - gắn tag:       {counts.problem_tags}")
     print(f"  - bài trong chặng: {counts.roadmap_items}")
     print(f"  - lượt đã giải:   {counts.problem_solves}")
+    print(f"  - bài hôm nay:    {counts.daily_problems}")
     if not applied:
         print("Đây là chạy thử, DB không thay đổi. Backup DB rồi chạy lại với --yes để xoá thật.")
 

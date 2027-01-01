@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowLeft, CalendarDays, Download, Search, Users } from "lucide-react";
@@ -10,6 +10,7 @@ import { useBreadcrumbLabels } from "@/components/shared/breadcrumb-context";
 import { EmptyState, ErrorState } from "@/components/shared/page-state";
 import { CourseDetailTabs, type CourseTab } from "@/components/teacher/course-detail-tabs";
 import { CourseGradesTable } from "@/components/teacher/course-grades-table";
+import { ExamList } from "@/components/teacher/exam-list";
 import { CourseHeaderCard } from "@/components/teacher/course-header-card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -23,11 +24,13 @@ import { adminKeys, useAdminCourse } from "@/lib/hooks/use-admin";
 import { AdminLoading, ADMIN_PRIMARY } from "./admin-ui";
 import { useLocale } from "@/lib/i18n";
 
-/** Admin chỉ xem lớp học phần: buổi học, sinh viên, bảng điểm. Việc vận hành lớp do giảng viên chủ lớp làm; Admin chỉ còn quyền xoá lớp. */
+/** Admin chỉ xem lớp học phần: buổi học, bài kiểm tra, sinh viên, bảng điểm. Việc vận hành lớp do giảng viên chủ lớp làm; Admin chỉ còn quyền xoá lớp. */
 export function AdminCourseDetail({ id }: { id: string }) {
   const { t } = useLocale();
   const query = useAdminCourse(id);
-  const [tab, setTab] = useState<CourseTab>("sessions");
+  // `?tab=exams`: quay lại từ trang chi tiết bài kiểm tra thì mở đúng tab
+  const searchParams = useSearchParams();
+  const [tab, setTab] = useState<CourseTab>(searchParams.get("tab") === "exams" ? "exams" : "sessions");
   const router = useRouter();
   const client = useQueryClient();
   useBreadcrumbLabels(query.data?.course_id ?? id, null);
@@ -53,8 +56,9 @@ export function AdminCourseDetail({ id }: { id: string }) {
             {!!session.problems.length && <div className="mt-4 flex flex-wrap gap-2">{session.problems.map((problem) => <Link className="rounded-lg bg-muted px-3 py-2 text-xs hover:bg-indigo-50 dark:hover:bg-indigo-500/20" key={problem.id} href={`/admin/courses/${encodeURIComponent(id)}/sessions/${session.id}/problems/${problem.id}`}>{problem.report || `#${problem.id}`} · {problem.title}</Link>)}</div>}
           </article>)}
       </div>}
+      exams={<ExamList courseId={id} enabled={tab === "exams"} readOnly basePath={`/admin/courses/${encodeURIComponent(id)}/exams`} />}
       students={<AdminCourseRoster id={id} />}
-      grades={<CourseGradesTable readOnly courseId={id} rows={detail.grades ?? []} sessions={detail.sessions.map((session) => ({
+      grades={<CourseGradesTable readOnly courseId={id} rows={detail.grades ?? []} exams={detail.exams ?? []} sessions={detail.sessions.map((session) => ({
         id: session.id, order: session.order, title: session.title, status: session.status,
         problems: session.problems.map((problem) => ({ id: problem.id, code: problem.report ?? `#${problem.id}`, title: problem.title })),
       }))} />}

@@ -1,0 +1,114 @@
+"use client";
+
+import { useQuery } from "@tanstack/react-query";
+
+import {
+  getAttemptResult,
+  getExam,
+  getExamAttempts,
+  getExamProblem,
+  getStudentExam,
+  getTeacherAttemptDetail,
+  listExams,
+  listStudentExams,
+} from "@/lib/api/endpoints/exams";
+
+export const examKeys = {
+  all: ["exams"] as const,
+  list: (courseId: string) => [...examKeys.all, "list", courseId] as const,
+  detail: (courseId: string, examId: number) => [...examKeys.all, "detail", courseId, examId] as const,
+  attempts: (courseId: string, examId: number) => [...examKeys.all, "attempts", courseId, examId] as const,
+  problem: (courseId: string, examId: number, problemId: number) =>
+    [...examKeys.all, "problem", courseId, examId, problemId] as const,
+  attemptDetail: (attemptId: number) => [...examKeys.all, "attempt-detail", attemptId] as const,
+  studentList: (courseId: string) => [...examKeys.all, "student-list", courseId] as const,
+  studentDetail: (courseId: string, examId: number) =>
+    [...examKeys.all, "student-detail", courseId, examId] as const,
+  result: (attemptId: number) => [...examKeys.all, "result", attemptId] as const,
+};
+
+/** Poll mỗi 2s khi còn bài đang chấm. */
+const GRADING_POLL_MS = 2_000;
+/** GV theo dõi lớp đang thi: cập nhật mỗi 15s khi còn sinh viên đang làm. */
+const IN_PROGRESS_POLL_MS = 15_000;
+
+export function useExams(courseId: string | undefined, enabled = true) {
+  return useQuery({
+    queryKey: examKeys.list(courseId ?? ""),
+    queryFn: () => listExams(courseId as string),
+    enabled: enabled && Boolean(courseId),
+  });
+}
+
+export function useExam(courseId: string, examId: number) {
+  return useQuery({
+    queryKey: examKeys.detail(courseId, examId),
+    queryFn: () => getExam(courseId, examId),
+    enabled: Boolean(courseId) && Number.isFinite(examId),
+  });
+}
+
+export function useExamAttempts(courseId: string, examId: number) {
+  return useQuery({
+    queryKey: examKeys.attempts(courseId, examId),
+    queryFn: () => getExamAttempts(courseId, examId),
+    staleTime: 0, // sửa điểm ở trang bài nộp rồi quay lại phải thấy điểm mới
+    enabled: Boolean(courseId) && Number.isFinite(examId),
+    refetchInterval: (query) => {
+      const attempts = query.state.data?.students.flatMap((row) => row.attempts) ?? [];
+      if (attempts.some((a) => a.grading)) return GRADING_POLL_MS;
+      return attempts.some((a) => a.status === "in_progress") ? IN_PROGRESS_POLL_MS : false;
+    },
+  });
+}
+
+export function useExamProblem(courseId: string, examId: number, problemId: number | null) {
+  return useQuery({
+    queryKey: examKeys.problem(courseId, examId, problemId ?? 0),
+    queryFn: () => getExamProblem(courseId, examId, problemId as number),
+    enabled: problemId !== null,
+  });
+}
+
+export function useTeacherAttemptDetail(courseId: string, examId: number, attemptId: number | null) {
+  return useQuery({
+    queryKey: examKeys.attemptDetail(attemptId ?? 0),
+    queryFn: () => getTeacherAttemptDetail(courseId, examId, attemptId as number),
+    staleTime: 0, // sửa điểm ở trang bài nộp rồi quay lại phải thấy điểm mới
+    enabled: attemptId !== null,
+    refetchInterval: (query) => (query.state.data?.attempt.grading ? GRADING_POLL_MS : false),
+  });
+}
+
+export function useStudentExams(courseId: string | undefined, enabled = true) {
+  return useQuery({
+    queryKey: examKeys.studentList(courseId ?? ""),
+    queryFn: () => listStudentExams(courseId as string),
+    enabled: enabled && Boolean(courseId),
+  });
+}
+
+/**
+ * Chi tiết bài kiểm tra cho sinh viên. Không refetch khi focus lại cửa sổ: trang này
+ * cũng là nơi làm bài, mọi lần tải lại đều do trang chủ động gọi.
+ * `poll = false` (đang bắt đầu lượt hoặc đang thi) ngừng poll trạng thái chấm của lượt trước.
+ */
+export function useStudentExam(courseId: string, examId: number, poll = true) {
+  return useQuery({
+    queryKey: examKeys.studentDetail(courseId, examId),
+    queryFn: () => getStudentExam(courseId, examId),
+    enabled: Boolean(courseId) && Number.isFinite(examId),
+    refetchOnWindowFocus: false,
+    refetchInterval: (query) =>
+      poll && query.state.data?.attempts.some((attempt) => attempt.grading) ? GRADING_POLL_MS : false,
+  });
+}
+
+export function useAttemptResult(attemptId: number | null) {
+  return useQuery({
+    queryKey: examKeys.result(attemptId ?? 0),
+    queryFn: () => getAttemptResult(attemptId as number),
+    enabled: attemptId !== null,
+    refetchInterval: (query) => (query.state.data?.attempt.grading ? GRADING_POLL_MS : false),
+  });
+}

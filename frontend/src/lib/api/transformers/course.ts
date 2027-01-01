@@ -1,4 +1,4 @@
-import type { CourseDetail, CourseLanguage, CourseStatus, CourseSummary } from "@/lib/types/course";
+import type { CourseDetail, CourseLanguage, CourseStatus, CourseSummary, GradeExamColumn } from "@/lib/types/course";
 
 /**
  * Shape trả về thẳng từ backend `GET /courses` và `GET /courses/{id}`.
@@ -15,6 +15,8 @@ export interface CourseResponseRaw {
   total_number_student: number;
   sessions?: unknown[];
   grades?: unknown[];
+  exam_weight_percent?: number;
+  exams?: GradeExamColumn[];
 }
 
 function parseSemester(term: string): number {
@@ -77,5 +79,7 @@ export function toCourseDetail(raw: CourseResponseRaw): CourseDetail {
     updated_at: "",
     sessions: (raw.sessions ?? []) as CourseDetail["sessions"],
     grades: raw.grades as CourseDetail["grades"],
+    exam_weight_percent: raw.exam_weight_percent ?? 0,
+    exams: raw.exams ?? [],
   };
 }

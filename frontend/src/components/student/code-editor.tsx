@@ -19,6 +19,10 @@ interface CodeEditorProps {
   disabled?: boolean;
   /** Ngôn ngữ chữ ký của đề biểu diễn được (vd kiểu `any` chỉ Python/JavaScript). */
   supportedLanguages?: readonly string[];
+  /** Chặn dán/kéo thả/chuột phải vào ô code (bài kiểm tra). */
+  blockPaste?: boolean;
+  /** Ẩn nút copy (bài kiểm tra). */
+  hideCopy?: boolean;
 }
 
 /**
@@ -38,6 +42,8 @@ export function CodeEditor({
   onLanguageChange,
   disabled = false,
   supportedLanguages,
+  blockPaste = false,
+  hideCopy = false,
 }: CodeEditorProps) {
   const [copied, setCopied] = useState(false);
   /** Người dùng đã tự sửa code — dùng để cảnh báo khi đổi ngôn ngữ. */
@@ -131,16 +137,18 @@ export function CodeEditor({
           >
             <RotateCcw className="size-3.5" /> {t("editor.reset")}
           </Button>
-          <Button
-            variant="ghost"
-            size="xs"
-            onClick={() => void copyCode()}
-            disabled={disabled}
-            className="text-slate-400 hover:bg-white/10 hover:text-slate-100"
-          >
-            {copied ? <Check className="size-3.5" /> : <Copy className="size-3.5" />}
-            {copied ? t("action.copied") : t("action.copy")}
-          </Button>
+          {!hideCopy && (
+            <Button
+              variant="ghost"
+              size="xs"
+              onClick={() => void copyCode()}
+              disabled={disabled}
+              className="text-slate-400 hover:bg-white/10 hover:text-slate-100"
+            >
+              {copied ? <Check className="size-3.5" /> : <Copy className="size-3.5" />}
+              {copied ? t("action.copied") : t("action.copy")}
+            </Button>
+          )}
         </div>
       </div>
 
@@ -169,6 +177,7 @@ export function CodeEditor({
           language={language}
           ariaLabel={t("editor.sourceLabel")}
           disabled={disabled}
+          blockPaste={blockPaste}
         />
       </div>
     </section>

@@ -1,6 +1,6 @@
 from datetime import datetime
 
-from sqlmodel import Session, func, select, or_
+from sqlmodel import Session, and_, func, select, or_
 
 from app.core.utils.datetime_utils import as_utc, now_utc, vn_day_end, vn_day_start
 from app.core.exceptions import ConflictError, ForbiddenError, InvalidFormatError, NotFoundError
@@ -26,7 +26,7 @@ from app.modules.problems.importer import ProblemImportInspection
 from app.modules.courses.access import (
     get_lesson_in_course, get_manageable_course, get_problem_in_lesson, get_viewable_course,
 )
-from app.models import Course, Lesson, Problem, ProblemTag, Submission, Testcase, User
+from app.models import Course, Exam, Lesson, Problem, ProblemTag, Submission, Testcase, User
 from app.modules.submissions.judge0.signature import parse_signature, validate_testcase
 from app.modules.submissions.judge0.signature.problem import (
     LEGACY_PROBLEM_MESSAGE,
@@ -48,25 +48,43 @@ def preview_signature(data: SignaturePreviewRequest) -> SignaturePreviewResponse
     )
 
 
+def is_bank_problem(problem: Problem) -> bool:
+    """Bài nguồn trong ngân hàng: không thuộc buổi học nào và không thuộc bài kiểm tra nào."""
+    return problem.lesson_id is None and problem.exam_id is None
+
+
+BANK_PROBLEM_FILTER = (Problem.lesson_id.is_(None), Problem.exam_id.is_(None))
+
+
 def assert_can_copy_problems(
     session: Session, problem_ids: list[int], current_user: User, target_lesson_id: int | None = None
 ) -> None:
     """Bank problems are shared; attached problems stay scoped to their course owner."""
     if not problem_ids:
         return
+    lesson_course = Lesson.__table__.alias("lesson_src")
+    exam_course = Exam.__table__.alias("exam_src")
     rows = session.exec(
-        select(Problem.problem_id, Problem.lesson_id, Course.created_by)
-        .outerjoin(Lesson, Lesson.lesson_id == Problem.lesson_id)
-        .outerjoin(Course, Course.course_id == Lesson.course_id)
+        select(
+            Problem.problem_id, Problem.lesson_id, Problem.exam_id,
+            lesson_course.c.course_id, exam_course.c.course_id,
+        )
+        .outerjoin(lesson_course, lesson_course.c.lesson_id == Problem.lesson_id)
+        .outerjoin(exam_course, exam_course.c.exam_id == Problem.exam_id)
         .where(Problem.problem_id.in_(problem_ids))
     ).all()
     if {row[0] for row in rows} != set(problem_ids):
         raise NotFoundError("Một hoặc nhiều bài tập không tồn tại")
-    for _pid, source_lesson_id, source_course_owner in rows:
-        if source_lesson_id is None:
+    course_ids = {row[3] or row[4] for row in rows if row[3] or row[4]}
+    owners = dict(session.exec(
+        select(Course.course_id, Course.created_by).where(Course.course_id.in_(course_ids))
+    ).all()) if course_ids else {}
+    for _pid, source_lesson_id, source_exam_id, lesson_course_id, exam_course_id in rows:
+        if source_lesson_id is None and source_exam_id is None:
             continue
         already_in_target = target_lesson_id is not None and source_lesson_id == target_lesson_id
-        if not already_in_target and source_course_owner != current_user.user_id:
+        source_owner = owners.get(lesson_course_id or exam_course_id)
+        if not already_in_target and source_owner != current_user.user_id:
             raise ForbiddenError("Bạn không có quyền sao chép bài tập này")
 
 
@@ -105,14 +123,22 @@ def create_lesson_problem(
     return _build_problem_detail_response(session, problem, course_id=course_id)
 
 
-def _insert_bank_problem(session: Session, data: ProblemCreateRequest, lesson: Lesson | None = None) -> Problem:
+def _insert_bank_problem(
+    session: Session, data: ProblemCreateRequest, lesson: Lesson | None = None,
+    exam: Exam | None = None,
+) -> Problem:
+    """Tạo bài mới: trong ngân hàng, trong buổi học (``lesson``) hoặc trong bài kiểm tra (``exam``)."""
     signature = parse_signature(data.signature)
     tags = tag_service.resolve_tags(session, data.tags)
-    start_datetime, end_datetime = (
-        lesson_problem_window(lesson) if lesson is not None else (data.start_datetime, data.end_datetime)
-    )
+    if lesson is not None:
+        start_datetime, end_datetime = lesson_problem_window(lesson)
+    elif exam is not None:
+        start_datetime, end_datetime = exam.open_at, exam.close_at
+    else:
+        start_datetime, end_datetime = data.start_datetime, data.end_datetime
     problem = Problem(
         lesson_id=lesson.lesson_id if lesson is not None else None,
+        exam_id=exam.exam_id if exam is not None else None,
         title=data.title,
         report=data.report,
         signature=data.signature,
@@ -197,7 +223,7 @@ def _existing_bank_content_duplicates(
     session: Session, items: list[ProblemCreateRequest]
 ) -> list[tuple[int, int, str]]:
     existing_problems = session.exec(
-        select(Problem).where(Problem.lesson_id.is_(None))
+        select(Problem).where(*BANK_PROBLEM_FILTER)
     ).all()
     existing_by_identity: dict[str, tuple[int, str]] = {}
     for problem in existing_problems:
@@ -264,7 +290,7 @@ def preview_bank_problem_import(
 
 def get_bank_problem(session: Session, problem_id: int, current_user: User) -> ProblemDetailResponse:
     problem = session.get(Problem, problem_id)
-    if problem is None:
+    if problem is None or problem.exam_id is not None:
         raise NotFoundError("Không tìm thấy bài tập nguồn")
     if problem.lesson_id is not None:
         lesson = session.get(Lesson, problem.lesson_id)
@@ -275,7 +301,7 @@ def get_bank_problem(session: Session, problem_id: int, current_user: User) -> P
 
 def update_bank_problem(session: Session, problem_id: int, data: ProblemUpdateRequest) -> ProblemDetailResponse:
     problem = session.get(Problem, problem_id)
-    if problem is None or problem.lesson_id is not None:
+    if problem is None or not is_bank_problem(problem):
         raise NotFoundError("Không tìm thấy bài tập nguồn")
     _apply_problem_update(session, problem, data, keep_schedule=False)
     session.add(problem)
@@ -285,7 +311,7 @@ def update_bank_problem(session: Session, problem_id: int, data: ProblemUpdateRe
 
 def delete_bank_problem(session: Session, problem_id: int) -> None:
     problem = session.get(Problem, problem_id)
-    if problem is None or problem.lesson_id is not None:
+    if problem is None or not is_bank_problem(problem):
         raise NotFoundError("Không tìm thấy bài tập nguồn")
     if _has_submissions(session, problem_id):
         raise ConflictError("Bài đã có bài nộp, không thể xoá")
@@ -315,8 +341,14 @@ def list_problems(
             Course, Course.course_id == Lesson.course_id
         ).where(Course.created_by == current_user.user_id)
         filters.append(
-            or_(Problem.lesson_id.is_(None), Problem.lesson_id.in_(own_course_lesson_ids))
+            or_(
+                and_(*BANK_PROBLEM_FILTER),
+                Problem.lesson_id.in_(own_course_lesson_ids),
+            )
         )
+    else:
+        # Bài trong bài kiểm tra chỉ xem qua trang bài kiểm tra
+        filters.append(Problem.exam_id.is_(None))
     if q and q.strip():
         keyword = f"%{q.strip()}%"
         # Tìm theo cả tên bài lẫn mã bài (report, trả ra dưới tên `code`)
@@ -337,7 +369,7 @@ def list_problems(
         )
     # Lọc ở DB (không lọc phía client) để phân trang/total khớp với danh sách hiển thị
     if bank_only:
-        filters.append(Problem.lesson_id.is_(None))
+        filters.extend(BANK_PROBLEM_FILTER)
     if has_testcases:
         filters.append(Problem.total_number_testcase > 0)
 
@@ -398,15 +430,7 @@ def copy_problems_to_lesson(
         return []
     assert_can_copy_problems(session, problem_ids, current_user, lesson.lesson_id)
 
-    sources = {p.problem_id: p for p in session.exec(
-        select(Problem).where(Problem.problem_id.in_(problem_ids))).all()}
-    testcases_by_source: dict[int, list[Testcase]] = {pid: [] for pid in problem_ids}
-    for tc in session.exec(select(Testcase).where(Testcase.problem_id.in_(problem_ids))).all():
-        testcases_by_source[tc.problem_id].append(tc)
-
-    empty_problems = [pid for pid in problem_ids if not testcases_by_source[pid]]
-    if empty_problems:
-        raise InvalidFormatError("Problem phải có ít nhất một testcase trước khi gắn vào Lesson")
+    sources, testcases_by_source = load_copy_sources(session, problem_ids)
 
     start_dt, end_dt = lesson_problem_window(lesson)
     result: list[Problem] = []
@@ -415,24 +439,51 @@ def copy_problems_to_lesson(
         if src.lesson_id == lesson.lesson_id:
             result.append(src)
             continue
-        clone = Problem(
-            lesson_id=lesson.lesson_id, title=src.title, function_name=src.function_name,
-            signature=src.signature, description=src.description,
-            time_limit_seconds=src.time_limit_seconds,
-            constraints=src.constraints, level=src.level, hint=src.hint,
-            complexity=src.complexity, start_datetime=start_dt, end_datetime=end_dt,
-            total_number_testcase=len(testcases_by_source[pid]), report=src.report,
-        )
-        session.add(clone)
-        session.flush()
-        tag_service.copy_problem_tags(session, pid, clone.problem_id)
-        for tc in testcases_by_source[pid]:
-            session.add(Testcase(
-                problem_id=clone.problem_id, input=tc.input, expected_output=tc.expected_output,
-                is_sample=tc.is_sample,
-            ))
-        result.append(clone)
+        result.append(clone_problem(
+            session, src, testcases_by_source[pid], start_dt, end_dt, lesson_id=lesson.lesson_id,
+        ))
     return result
+
+
+def load_copy_sources(
+    session: Session, problem_ids: list[int]
+) -> tuple[dict[int, Problem], dict[int, list[Testcase]]]:
+    """Bài nguồn và testcase của chúng; báo lỗi nếu có bài chưa có testcase."""
+    sources = {p.problem_id: p for p in session.exec(
+        select(Problem).where(Problem.problem_id.in_(problem_ids))).all()}
+    testcases_by_source: dict[int, list[Testcase]] = {pid: [] for pid in problem_ids}
+    for tc in session.exec(
+        select(Testcase).where(Testcase.problem_id.in_(problem_ids)).order_by(Testcase.testcase_id)
+    ).all():
+        testcases_by_source[tc.problem_id].append(tc)
+    if any(not testcases_by_source[pid] for pid in problem_ids):
+        raise InvalidFormatError("Problem phải có ít nhất một testcase trước khi gắn vào Lesson")
+    return sources, testcases_by_source
+
+
+def clone_problem(
+    session: Session, src: Problem, testcases: list[Testcase],
+    start_dt: datetime, end_dt: datetime, *,
+    lesson_id: int | None = None, exam_id: int | None = None,
+) -> Problem:
+    """Sao chép một bài (kèm tag, testcase) sang buổi học hoặc bài kiểm tra. Không commit."""
+    clone = Problem(
+        lesson_id=lesson_id, exam_id=exam_id, title=src.title, function_name=src.function_name,
+        signature=src.signature, description=src.description,
+        time_limit_seconds=src.time_limit_seconds,
+        constraints=src.constraints, level=src.level, hint=src.hint,
+        complexity=src.complexity, start_datetime=start_dt, end_datetime=end_dt,
+        total_number_testcase=len(testcases), report=src.report,
+    )
+    session.add(clone)
+    session.flush()
+    tag_service.copy_problem_tags(session, src.problem_id, clone.problem_id)
+    for tc in testcases:
+        session.add(Testcase(
+            problem_id=clone.problem_id, input=tc.input, expected_output=tc.expected_output,
+            is_sample=tc.is_sample,
+        ))
+    return clone
 
 
 def _build_problem_detail_response(
@@ -497,7 +548,7 @@ def _has_submissions(session: Session, problem_id: int) -> bool:
 def _get_admin_testcase_problem(session: Session, problem_id: int) -> Problem:
     """Đề nguồn trong ngân hàng (Admin). Bản sao đã gắn vào buổi học do giảng viên chủ lớp quản lý."""
     problem = session.get(Problem, problem_id)
-    if problem is None or problem.lesson_id is not None:
+    if problem is None or not is_bank_problem(problem):
         raise NotFoundError("Không tìm thấy bài tập nguồn")
     if _has_submissions(session, problem_id):
         raise ConflictError("Bài đã có bài nộp, không thể thay đổi testcase")

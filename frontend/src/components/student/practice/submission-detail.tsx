@@ -6,7 +6,9 @@ import { AiReviewSection } from "@/components/student/ai-review-panel";
 import { GradingResultPanel } from "@/components/student/grading-result-panel";
 import { BackLink, OutlineLink } from "@/components/student/practice/practice-ui";
 import { RegradeNotice, SlowGradingNotice, StagePassedAnnouncer, StagePassedBanner } from "@/components/student/practice/result-actions";
+import { StreakLitAnnouncer, StreakLitBanner } from "@/components/student/practice/streak-lit-banner";
 import { useStagePass } from "@/components/student/practice/use-stage-pass";
+import { useStreakLit } from "@/components/student/practice/use-streak-lit";
 import { EmptyState, ErrorState } from "@/components/shared/page-state";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ApiError } from "@/lib/api/error";
@@ -19,7 +21,9 @@ export function PracticeSubmissionView({ submissionId, backHref }: { submissionI
   const { t } = useLocale();
   const query = usePracticeSubmission(submissionId);
   const regrade = useRegradePracticeSubmission();
-  const { roadmap, track, passedStageId } = useStagePass({ grading: isGradingStatus(query.data?.status) });
+  const grading = isGradingStatus(query.data?.status);
+  const { roadmap, track: trackStage, passedStageId } = useStagePass({ grading });
+  const { track: trackStreak, litDays } = useStreakLit({ grading });
   const submission = query.data;
 
   const back = <BackLink href={backHref}>{t("practice.history")}</BackLink>;
@@ -68,10 +72,13 @@ export function PracticeSubmissionView({ submissionId, backHref }: { submissionI
 
       {isGradingStatus(submission.status) && <SlowGradingNotice />}
       {submission.status === "internal_error" && (
-        <RegradeNotice pending={regrade.isPending} onRegrade={() => track(() => regrade.mutateAsync(submission.id))} />
+        <RegradeNotice pending={regrade.isPending} onRegrade={() => trackStage(() => trackStreak(() => regrade.mutateAsync(submission.id)))} />
       )}
       {submission.status === "accepted" && roadmap && passedStageId !== undefined && (
         <StagePassedBanner roadmap={roadmap} stageId={passedStageId} />
+      )}
+      {submission.status === "accepted" && litDays !== undefined && (
+        <StreakLitBanner days={litDays} scroll={passedStageId === undefined} />
       )}
 
       <section className="overflow-hidden rounded-2xl border bg-slate-950 text-slate-100">
@@ -85,6 +92,7 @@ export function PracticeSubmissionView({ submissionId, backHref }: { submissionI
 
       <AiReviewSection key={submission.id} submission={submission} />
       <StagePassedAnnouncer roadmap={roadmap} stageId={submission.status === "accepted" ? passedStageId : undefined} />
+      <StreakLitAnnouncer days={submission.status === "accepted" ? litDays : undefined} />
     </div>
   );
 }

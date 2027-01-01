@@ -201,6 +201,25 @@ curl -s -H "X-Auth-Token: <JUDGE0_AUTH_TOKEN>" http://localhost:2358/about
 cd backend && python -m tools.live_judge_check
 ```
 
+### Chấm lời giải tham khảo của lộ trình
+
+`tools.roadmap_judge_check` chấm lời giải trong `content/roadmap/` trên Judge0 thật, bằng đúng hàm chấm bài nộp của backend. Chạy trước khi nạp bài mới vào hệ thống. Python lấy từ `solutions.json`, JavaScript/C/C++/Java từ `reference/NN.{js,c,cpp,java}` (NN là thứ tự trong `problems.json`).
+
+Công cụ không đọc `.env` và không dùng DB, nên phải đặt hai biến môi trường trong terminal:
+
+```powershell
+cd backend
+$env:JUDGE0_URL = "http://localhost:2358"; $env:JUDGE0_AUTH_TOKEN = "<AUTHN_TOKEN trong judge0.conf>"
+python -m tools.roadmap_judge_check                                  # mọi chặng đã có bài, cả 5 ngôn ngữ
+python -m tools.roadmap_judge_check --stage 2 --stage 3 --language c --language java --json ket-qua.json
+# Đo một lời giải chậm: đạt khi nó bị quá thời gian
+python -m tools.roadmap_judge_check --stage 2 --problem 4 --source cham.cpp --expect time_limit_exceeded
+```
+
+- Mỗi dòng gồm kết quả, số test đạt, thời gian CPU lớn nhất của một testcase trên giới hạn, và bộ nhớ lớn nhất của một lượt chạy. Dùng quá 50% giới hạn thời gian thì có cảnh báo, nhưng vẫn tính là đạt.
+- Mã thoát: 0 khi mọi ca như mong đợi, 1 khi có ca khác mong đợi (kể cả thiếu file lời giải), 2 khi sai tham số hoặc cấu hình.
+- Địa chỉ khác `localhost`/`127.0.0.1` bị từ chối, trừ khi thêm `--allow-remote`. `--jobs` (mặc định 2) không nên vượt số worker Judge0, nếu không số đo thời gian bị nhiễu.
+
 ### Kiểm tra luồng sinh viên và AI review (E2E Playwright)
 
 Cần backend, frontend và Judge0 đang chạy, cùng một tài khoản admin. Kịch bản tự tạo giảng

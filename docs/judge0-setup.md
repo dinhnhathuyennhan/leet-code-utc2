@@ -217,7 +217,8 @@ python -m tools.roadmap_judge_check --stage 2 --problem 4 --source cham.cpp --ex
 ```
 
 - Mỗi dòng gồm kết quả, số test đạt, thời gian CPU lớn nhất của một testcase trên giới hạn, và bộ nhớ lớn nhất của một lượt chạy. Dùng quá 50% giới hạn thời gian thì có cảnh báo, nhưng vẫn tính là đạt.
-- Mã thoát: 0 khi mọi ca như mong đợi, 1 khi có ca khác mong đợi (kể cả thiếu file lời giải), 2 khi sai tham số hoặc cấu hình.
+- Mã thoát: 0 khi mọi ca như mong đợi, 1 khi có ca khác mong đợi (kể cả thiếu file lời giải) hoặc có lời giải thừa không ứng với bài nào, 2 khi sai tham số hoặc cấu hình. Chặng chưa có `problems.json` bị bỏ qua và được liệt kê ở đầu kết quả.
+- Giới hạn lấy từ giá trị mặc định trong `backend/app/core/config.py`. Biến môi trường đang có trong terminal vẫn ghi đè được, vd `JUDGE_LANGUAGES`, `JUDGE0_MAX_CPU_TIME_SECONDS`, `JUDGE0_MAX_WALL_TIME_SECONDS`, `JUDGE_CASES_PER_RUN`, `JUDGE_RUN_MAX_BYTES`. Công cụ không biết cấu hình riêng của máy chủ đang chạy backend: máy chủ đặt khác thì phải đặt cùng giá trị trong terminal trước khi đo.
 - Địa chỉ khác `localhost`/`127.0.0.1` bị từ chối, trừ khi thêm `--allow-remote`. `--jobs` (mặc định 2) không nên vượt số worker Judge0, nếu không số đo thời gian bị nhiễu.
 
 ### Kiểm tra luồng sinh viên và AI review (E2E Playwright)

@@ -6,16 +6,17 @@ import subprocess
 import sys
 from pathlib import Path
 
+import httpx
 import pytest
 
 from app.core import config
 from app.modules.submissions.judge0 import service as judge_service
-from app.modules.submissions.judge0.judge0_client import Judge0Error, Judge0Result
+from app.modules.submissions.judge0.judge0_client import Judge0Client, Judge0Error, Judge0Result
 from tools import roadmap_judge_check as tool
 
 MARKER = re.compile(r"@@CHAM_CODE_RESULT_V2_[0-9a-f]+@@")
 ENV = {"JUDGE0_URL": "http://localhost:2358", "JUDGE0_AUTH_TOKEN": "test-token"}
-ACCEPTED, TLE, COMPILE_ERROR, NZEC = 3, 5, 6, 11
+PROCESSING, ACCEPTED, TLE, COMPILE_ERROR, NZEC, INTERNAL_ERROR = 2, 3, 5, 6, 11, 13
 
 
 def _problem(number: int, title: str) -> dict:
@@ -64,12 +65,12 @@ class FakeJudge:
     def __call__(self):
         return self
 
-    def _send(self, method, url, *args, **kwargs):
-        assert (method, url) == ("GET", "/languages")
-        return self
-
-    def json(self):
-        return [{"id": value} for value in self.language_ids]
+    @property
+    def _http(self):
+        languages = [{"id": value} for value in self.language_ids]
+        return httpx.Client(
+            base_url="http://localhost", transport=httpx.MockTransport(lambda _: httpx.Response(200, json=languages)),
+        )
 
     def create_batch(self, source, language, stdins, time_limit_seconds, limits=None):
         if self.error:
@@ -143,14 +144,20 @@ def test_malformed_url_is_rejected_even_with_flag(url):
         tool.require_judge_url({**ENV, "JUDGE0_URL": url}, allow_remote=True)
 
 
-def test_isolation_blocks_dotenv_and_points_db_nowhere(monkeypatch):
+def test_isolation_blocks_dotenv_and_points_db_nowhere(monkeypatch, tmp_path):
     import dotenv
 
+    name = "ROADMAP_CHECK_FROM_DOTENV"
+    monkeypatch.setenv(name, "")  # để monkeypatch dọn biến này kể cả khi test fail
+    monkeypatch.delenv(name)
+    env_file = tmp_path / ".env"
+    env_file.write_text(f"{name}=leaked\n", encoding="utf-8")
     monkeypatch.setattr(dotenv, "load_dotenv", dotenv.load_dotenv)
-    for name in ("DB_SERVER", "DB_PORT", "DB_USER", "DB_PASSWORD", "DB_NAME"):
-        monkeypatch.setenv(name, "real")
+    for db_name in ("DB_SERVER", "DB_PORT", "DB_USER", "DB_PASSWORD", "DB_NAME"):
+        monkeypatch.setenv(db_name, "real")
     tool._isolate_environment()
-    assert dotenv.load_dotenv("bất kỳ") is False
+    dotenv.load_dotenv(env_file)
+    assert name not in os.environ
     assert (os.environ["DB_SERVER"], os.environ["DB_PORT"]) == ("127.0.0.1", "1")
 
 
@@ -277,6 +284,87 @@ def test_judge_failure_in_one_case_does_not_stop_the_table(content, judge):
     assert "Máy chấm bận" in output
 
 
+def test_unexpected_exception_is_a_failure_of_that_case(content, judge):
+    judge.error = RuntimeError("hỏng bất ngờ")
+    code, output = _run(content, "--language", "c")
+    assert code == 1
+    assert output.count("RuntimeError: hỏng bất ngờ") == 2
+
+
+@pytest.mark.parametrize("status", [INTERNAL_ERROR, PROCESSING])
+def test_judge_internal_error_or_unfinished_run_is_a_failure(content, judge, status):
+    judge.status = status
+    code, output = _run(content, "--problem", "1", "--language", "c")
+    assert code == 1
+    assert "FAIL" in output
+    assert "internal_error" in output
+
+
+def test_run_rejects_remote_host_before_any_request(content, judge, monkeypatch):
+    monkeypatch.setattr(tool, "check_judge_ready", lambda languages: pytest.fail("đã gọi Judge0"))
+    with pytest.raises(tool.CheckError, match="--allow-remote"):
+        _run(content, env={**ENV, "JUDGE0_URL": "https://judge.example.com"})
+    assert judge.batches == []
+
+
+def _use_transport(monkeypatch, handler):
+    monkeypatch.setattr(
+        judge_service, "Judge0Client", lambda: Judge0Client(transport=httpx.MockTransport(handler)),
+    )
+
+
+@pytest.mark.parametrize(("status", "message"), [
+    (401, "từ chối token.*401.*JUDGE0_AUTH_TOKEN"), (403, "từ chối token.*403"), (500, "HTTP 500"),
+])
+def test_http_error_from_judge_is_named(content, monkeypatch, status, message):
+    _use_transport(monkeypatch, lambda request: httpx.Response(status))
+    with pytest.raises(tool.CheckError, match=message):
+        _run(content)
+
+
+def test_connection_error_and_non_judge_server_are_named(content, monkeypatch):
+    def refuse(request):
+        raise httpx.ConnectError("từ chối")
+
+    _use_transport(monkeypatch, refuse)
+    with pytest.raises(tool.CheckError, match="Không kết nối được"):
+        _run(content)
+    _use_transport(monkeypatch, lambda request: httpx.Response(200, text="<html>"))
+    with pytest.raises(tool.CheckError, match="danh sách ngôn ngữ"):
+        _run(content)
+
+
+def test_skipped_stages_are_listed_only_when_running_all(content, judge):
+    line = "Bỏ qua chặng chưa có problems.json: 02-arrays"
+    code, output = _run(content, "--language", "c")
+    assert code == 0
+    assert line in output
+    assert line not in _run(content, "--stage", "1", "--language", "c")[1]
+
+
+@pytest.mark.parametrize("name", ["03.c", "1.c", "01.py"])
+def test_extra_reference_file_is_a_failure(content, judge, tmp_path, name):
+    (content / "01-warm-up" / "reference" / name).write_text("x", encoding="utf-8")
+    report = tmp_path / "ket-qua.json"
+    code, output = _run(content, "--language", "c", "--json", str(report))
+    assert code == 1
+    assert "2/2 ca như mong đợi" in output
+    assert f"01-warm-up/reference/{name}" in output
+    payload = json.loads(report.read_text(encoding="utf-8"))
+    assert payload["ok"] is False
+    assert payload["extras"] == [f"01-warm-up/reference/{name}"]
+
+
+def test_extra_title_in_solutions_is_a_failure(content, judge, slow_file):
+    path = content / "01-warm-up" / "solutions.json"
+    solutions = json.loads(path.read_text(encoding="utf-8"))
+    path.write_text(json.dumps({**solutions, "Bài cũ": "x"}), encoding="utf-8")
+    code, output = _run(content, "--language", "python")
+    assert code == 1
+    assert "01-warm-up/solutions.json: 'Bài cũ'" in output
+    assert _run(content, "--problem", "1", "--source", str(slow_file))[0] == 0
+
+
 @pytest.mark.parametrize(("seconds", "warned"), [(0.5, False), (0.51, True)])
 def test_warns_above_half_of_the_time_limit(content, judge, seconds, warned):
     judge.seconds = seconds
@@ -332,6 +420,7 @@ def test_source_needs_exactly_one_problem(content, judge, slow_file):
 
 @pytest.mark.parametrize("argv", [
     ["--expect", "time_limit_exceeded"],
+    ["--source", __file__, "--expect", "internal_error"],
     ["--source", "khong-co.cpp"],
     ["--source", "bai.txt"],
     ["--jobs", "0"],

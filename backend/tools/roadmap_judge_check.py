@@ -11,7 +11,7 @@ tự trong ``problems.json``). Bài đi qua đúng hàm chấm bài nộp của 
 ghép driver, chia lượt chạy, giới hạn CPU/wall/bộ nhớ, chạy lại riêng và so kết quả đều là code
 thật. Không đọc ``.env`` (file đó có thể trỏ tới máy chấm khác) và không dùng DB.
 
-Mã thoát: 0 = mọi ca như mong đợi, 1 = có ca khác mong đợi, 2 = sai tham số hoặc cấu hình.
+Mã thoát: 0 = mọi ca như mong đợi, 1 = có ca khác mong đợi hoặc lời giải thừa, 2 = sai tham số hoặc cấu hình.
 """
 import argparse
 import json
@@ -48,6 +48,7 @@ from app.core import config  # noqa: E402
 from app.core.exceptions import AppError  # noqa: E402
 from app.models import Problem, Testcase  # noqa: E402
 from app.modules.problems.importer import parse_problem_import  # noqa: E402
+from app.modules.problems.schemas import ProblemCreateRequest  # noqa: E402
 from app.modules.submissions.judge0 import service as judge_service  # noqa: E402
 from app.modules.submissions.judge0.judge0_client import compute_limits  # noqa: E402
 from app.modules.submissions.judge0.schemas import CodeRequest  # noqa: E402
@@ -59,9 +60,8 @@ DEFAULT_CONTENT_DIR = _BACKEND_DIR.parent / "content" / "roadmap"
 LOCAL_HOSTS = ("localhost", "127.0.0.1")
 EXTENSIONS = {"javascript": ".js", "c": ".c", "cpp": ".cpp", "java": ".java"}
 SOURCE_LANGUAGES = {".py": "python", **{suffix: name for name, suffix in EXTENSIONS.items()}}
-VERDICTS = (
-    "accepted", "wrong_answer", "time_limit_exceeded", "runtime_error", "compile_error", "internal_error",
-)
+# Không có internal_error: máy chấm hỏng thì không bao giờ là kết quả mong đợi.
+EXPECTABLE = ("accepted", "wrong_answer", "time_limit_exceeded", "runtime_error", "compile_error")
 MISSING_SOURCE = "missing_source"
 SLOW_RATIO = 0.5
 MESSAGE_LENGTH = 400
@@ -145,9 +145,22 @@ def check_judge_ready(languages: Iterable[str]) -> None:
     """Gọi Judge0 một lần để báo sớm lỗi kết nối, sai token hoặc image thiếu ngôn ngữ."""
     client = judge_service.Judge0Client()
     try:
-        available = {item["id"] for item in client._send("GET", "/languages").json()}
+        # Không dùng ``client._send``: nó gộp mọi lỗi HTTP, kể cả 401, thành "đang bận".
+        response = client._http.get("/languages")
+    except httpx.TransportError as error:
+        raise CheckError(f"Không kết nối được tới Judge0 ({type(error).__name__}); kiểm tra JUDGE0_URL") from error
     finally:
         client.close()
+    if response.status_code in (401, 403):
+        raise CheckError(
+            f"Judge0 từ chối token (HTTP {response.status_code}): JUDGE0_AUTH_TOKEN phải khớp AUTHN_TOKEN trong judge0.conf"
+        )
+    if response.status_code != 200:
+        raise CheckError(f"Judge0 trả HTTP {response.status_code} cho /languages")
+    try:
+        available = {item["id"] for item in response.json()}
+    except (KeyError, TypeError, ValueError) as error:
+        raise CheckError("JUDGE0_URL không trả về danh sách ngôn ngữ của Judge0") from error
     missing = [
         f"{name} (id {config.LANGUAGES[name].judge0_id})"
         for name in languages
@@ -183,6 +196,35 @@ def select_stages(content_dir: Path, wanted: list[str] | None) -> list[Path]:
     return stages
 
 
+def unwritten_stages(content_dir: Path) -> list[str]:
+    return sorted(
+        path.name for path in content_dir.iterdir() if path.is_dir() and not (path / "problems.json").is_file()
+    )
+
+
+def find_extras(stage: Path) -> list[str]:
+    """File reference và lời giải không ứng với bài nào: thường do đổi tên, đổi thứ tự hoặc xoá bài."""
+    problems = _read_problems(stage)
+    titles = {item.title for item in problems}
+    names = {f"{number:02d}{suffix}" for number in range(1, len(problems) + 1) for suffix in EXTENSIONS.values()}
+    extras = [f"{stage.name}/solutions.json: '{title}'" for title in _read_solutions(stage) if title not in titles]
+    reference = stage / "reference"
+    if reference.is_dir():
+        extras += [
+            f"{stage.name}/reference/{path.name}" for path in sorted(reference.iterdir())
+            if path.name not in names and not path.name.startswith(".")
+        ]
+    return extras
+
+
+def _read_problems(stage: Path) -> list[ProblemCreateRequest]:
+    path = stage / "problems.json"
+    try:
+        return parse_problem_import(path.name, path.read_bytes())
+    except AppError as error:
+        raise CheckError(f"{path}: {error.message}") from error
+
+
 def _read_solutions(stage: Path) -> dict[str, str]:
     path = stage / "solutions.json"
     if not path.is_file():
@@ -208,13 +250,8 @@ def load_targets(
     """Ghép bài, testcase và lời giải. ``source`` thay cho lời giải tham khảo."""
     targets = []
     for stage in stages:
-        path = stage / "problems.json"
-        try:
-            items = parse_problem_import(path.name, path.read_bytes())
-        except AppError as error:
-            raise CheckError(f"{path}: {error.message}") from error
         solutions = _read_solutions(stage)
-        for number, item in enumerate(items, start=1):
+        for number, item in enumerate(_read_problems(stage), start=1):
             if not _problem_matches(problem, number, item.report):
                 continue
             signature = parse_signature(item.signature)
@@ -318,8 +355,8 @@ def grade(target: Target, expected: str = "accepted") -> Outcome:
     return summarize(target, judged, expected)
 
 
-def exit_code(outcomes: list[Outcome]) -> int:
-    return 0 if outcomes and all(outcome.ok for outcome in outcomes) else 1
+def exit_code(outcomes: list[Outcome], extras: Iterable[str] = ()) -> int:
+    return 0 if outcomes and all(outcome.ok for outcome in outcomes) and not list(extras) else 1
 
 
 # ===== In kết quả =====
@@ -344,9 +381,10 @@ def format_row(outcome: Outcome) -> str:
     return row
 
 
-def write_json(path: Path, outcomes: list[Outcome]) -> None:
+def write_json(path: Path, outcomes: list[Outcome], extras: list[str]) -> None:
     payload = {
-        "ok": exit_code(outcomes) == 0,
+        "ok": exit_code(outcomes, extras) == 0,
+        "extras": extras,
         "results": [{**asdict(o), "ok": o.ok, "slow": o.slow} for o in outcomes],
     }
     path.write_text(json.dumps(payload, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
@@ -367,7 +405,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument("--content-dir", type=Path, default=DEFAULT_CONTENT_DIR)
     parser.add_argument("--jobs", type=_positive_int, default=2, help="số ca chấm cùng lúc (mặc định 2)")
     parser.add_argument("--source", type=Path, help="chấm file này cho đúng một bài, ngôn ngữ theo đuôi file")
-    parser.add_argument("--expect", choices=VERDICTS, default="accepted", help="kết quả mong đợi của --source")
+    parser.add_argument("--expect", choices=EXPECTABLE, default="accepted", help="kết quả mong đợi của --source")
     parser.add_argument("--json", type=Path, metavar="FILE", help="ghi kết quả chi tiết ra file JSON")
     parser.add_argument("--allow-remote", action="store_true", help="cho phép JUDGE0_URL không phải máy này")
     args = parser.parse_args(argv)
@@ -389,25 +427,31 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
 
 def run(args: argparse.Namespace, env: Mapping[str, str], emit: Callable[[str], None] = print) -> int:
     url = require_judge_url(env, args.allow_remote)
-    targets = load_targets(
-        select_stages(args.content_dir, args.stage), args.language, args.problem, args.source,
-    )
+    stages = select_stages(args.content_dir, args.stage)
+    targets = load_targets(stages, args.language, args.problem, args.source)
+    # --source chỉ đo một file, không xét lời giải tham khảo.
+    extras = [] if args.source is not None else [extra for stage in stages for extra in find_extras(stage)]
     if args.source is not None and len(targets) != 1:
         raise CheckError("--source cần đúng một bài: thêm --stage và --problem")
     check_judge_ready(args.language)
 
     emit(f"Judge0: {url}  |  {len(targets)} ca, {args.jobs} ca cùng lúc")
+    skipped = [] if args.stage else unwritten_stages(args.content_dir)
+    if skipped:
+        emit(f"Bỏ qua chặng chưa có problems.json: {', '.join(skipped)}")
     emit(f"{'':4} {'Bài':32} {'Ngôn ngữ':10} {'Kết quả':20} {'Đạt':>7} {'CPU/giới hạn':>14} {'Bộ nhớ':>9}")
     outcomes = []
     with ThreadPoolExecutor(max_workers=args.jobs) as pool:
         for outcome in pool.map(lambda target: grade(target, args.expect), targets):
             outcomes.append(outcome)
             emit(format_row(outcome))
+    for extra in extras:
+        emit(f"FAIL lời giải thừa, không ứng với bài nào: {extra}")
     good = sum(outcome.ok for outcome in outcomes)
     emit(f"Tổng: {good}/{len(outcomes)} ca như mong đợi, {sum(o.slow for o in outcomes)} cảnh báo thời gian")
     if args.json is not None:
-        write_json(args.json, outcomes)
-    return exit_code(outcomes)
+        write_json(args.json, outcomes, extras)
+    return exit_code(outcomes, extras)
 
 
 def main(argv: list[str] | None = None) -> int:

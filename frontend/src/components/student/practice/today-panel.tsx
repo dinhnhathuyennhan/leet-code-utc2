@@ -52,10 +52,10 @@ export function TodayPanel({ showRoadmapLink = true }: { showRoadmapLink?: boole
     </div>
   );
 
-  // Tải lại lỗi mà còn dữ liệu cũ thì vẫn hiện khung, chỉ thêm dòng báo.
+  // Tải lại lỗi hoặc mất mạng (query tạm dừng) mà còn dữ liệu cũ thì vẫn hiện khung, chỉ thêm dòng báo.
   return (
     <div className="space-y-2">
-      {query.isError && (
+      {(query.isError || query.isPaused) && (
         <div role="status" className="flex flex-wrap items-center justify-between gap-2 text-sm text-muted-foreground">
           <p>{t("practice.today.staleError")}</p>
           <Button variant="outline" size="sm" onClick={() => void query.refetch()}>

@@ -2,7 +2,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { act, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { QueryClient } from "@tanstack/react-query";
+import { onlineManager, QueryClient } from "@tanstack/react-query";
 import { http, HttpResponse } from "msw";
 
 import { TodayPanel } from "./today-panel";
@@ -217,6 +217,24 @@ describe("TodayPanel: tải và ngôn ngữ", () => {
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
 
     await userEvent.click(screen.getByRole("button", { name: "Thử lại" }));
+    await vi.waitFor(() => expect(screen.queryByRole("status")).not.toBeInTheDocument());
+  });
+
+  it("trình duyệt mất mạng khi tải lại: báo có thể đã cũ, có mạng thì tự hết", async () => {
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    renderWithProviders(<TodayPanel />, { queryClient });
+    await screen.findByRole("link", { name: "Làm bài" });
+
+    try {
+      act(() => {
+        onlineManager.setOnline(false);
+        void queryClient.refetchQueries();
+      });
+      expect(await screen.findByRole("status")).toHaveTextContent("Chưa cập nhật được, thông tin có thể đã cũ.");
+      expect(screen.getByText("3 ngày")).toBeInTheDocument();
+    } finally {
+      act(() => onlineManager.setOnline(true));
+    }
     await vi.waitFor(() => expect(screen.queryByRole("status")).not.toBeInTheDocument());
   });
 

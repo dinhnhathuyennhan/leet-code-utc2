@@ -21,6 +21,7 @@ from uuid import UUID
 from sqlalchemy import Engine, and_, func, or_, text
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.dialects.sqlite import insert as sqlite_insert
+from sqlalchemy.exc import IntegrityError
 from sqlmodel import Session, select
 
 from app.core.utils.datetime_utils import VN_TZ, now_utc
@@ -92,8 +93,15 @@ def sync_progress(session: Session, student_id: UUID) -> None:
 
     Số truy vấn cố định; không có gì thay đổi thì chỉ đọc. Luôn commit ``session`` đúng một
     lần, nên nơi gọi không được đang giữ khoá dòng hay thay đổi dở dang.
+
+    Admin xoá bài ngân hàng đúng giữa lúc đọc và lúc ghi thì khoá ngoại chặn ghi. Khi đó rollback
+    (nhả khoá, bỏ phần ghi dở) rồi làm lại một lần từ đầu: lần này thấy bản sao đã tách khỏi bài.
     """
-    _sync(session, student_id)
+    try:
+        _sync(session, student_id)
+    except IntegrityError:
+        session.rollback()
+        _sync(session, student_id)
     session.commit()
 
 

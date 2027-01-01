@@ -12,13 +12,13 @@ from datetime import UTC, date, datetime, timedelta
 
 import pytest
 from sqlalchemy import Engine, event, text
-from sqlalchemy.exc import IntegrityError
 from sqlmodel import Session, select
 
 from app.core.dependencies import Role
 from app.core.utils.datetime_utils import VN_TZ, as_utc
 from app.models import Problem, ProblemSolve, StreakDay, Submission, User
 from app.modules.practice import progress
+from app.modules.practice.roadmap_service import get_roadmap
 from app.modules.problems import service as problem_service
 from tests.integration.postgres.concurrency import (
     Task,
@@ -315,21 +315,19 @@ def test_bank_problem_deletion_waits_for_sync(database, student_id, bank_with_co
     assert _days(database, student_id) == {TODAY: ("solved", False)}
 
 
-@pytest.mark.parametrize("caller", [
-    "worker",
-    # TODO: bỏ xfail khi sync_progress chịu được việc bài gốc bị xoá giữa lúc đọc và lúc ghi
-    pytest.param("page", marks=pytest.mark.xfail(
-        raises=IntegrityError, strict=True, reason="sync_progress để lỗi khoá ngoại thành 500")),
-])
+@pytest.mark.parametrize("caller", ["worker", "page"])
 def test_recording_copy_solve_while_bank_problem_is_deleted(
     database, student_id, bank_with_copy, caller
 ):
-    """Bản sao vừa giải xong, chưa ghi tiến độ, đúng lúc Admin xoá bài gốc mà chưa commit."""
+    """Bản sao vừa giải xong, chưa ghi tiến độ, đúng lúc Admin xoá bài gốc mà chưa commit.
+
+    Cả hai đều gặp lỗi khoá ngoại: máy chấm bỏ qua để lần mở trang sau bù, trang thì tự đọc lại.
+    """
     bank_id, copy_id = bank_with_copy
     submission_id = _accept_new(database, student_id, NOON, copy_id)
     record = {
         "worker": lambda session: progress.record_accepted(submission_id, session.get_bind()),
-        "page": lambda session: progress.sync_progress(session, student_id),
+        "page": lambda session: get_roadmap(session, session.get(User, student_id)),
     }[caller]
 
     with pause_after(database, "DELETE FROM problem WHERE") as deleting:
@@ -342,7 +340,9 @@ def test_recording_copy_solve_while_bank_problem_is_deleted(
         admin.result()
     recording.result()
 
-    with Session(database) as session:
-        progress.sync_progress(session, student_id)
+    if caller == "worker":
+        assert _solves(database, student_id) == {}
+        with Session(database) as session:
+            progress.sync_progress(session, student_id)
     assert _solves(database, student_id) == {copy_id: (as_utc(NOON), True)}
     assert _days(database, student_id) == {TODAY: ("solved", False)}

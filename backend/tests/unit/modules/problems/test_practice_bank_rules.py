@@ -805,6 +805,42 @@ class TestBankSignatureChange:
             second.problem_id: (later, False),
         }
 
+    @pytest.mark.parametrize("flags", [(True, False), (False, True)])
+    def test_each_student_keeps_own_times_and_flag(
+        self, session, course, linked, bank, student, flags
+    ):
+        """Hai sinh viên giải hai bản sao theo thứ tự ngược nhau: không lẫn giờ và cờ của nhau."""
+        other = make_user(session, "6451000002", Role.STUDENT)
+        second = _problem(
+            session, make_lesson(session, course, lesson_name="L2", lesson_number=2),
+            source_problem_id=bank.problem_id,
+        )
+        early, late = datetime(2026, 1, 10, tzinfo=VN_TZ), datetime(2026, 1, 20, tzinfo=VN_TZ)
+        for user, copy, at in (
+            (student, linked, early), (student, second, late),
+            (other, second, early), (other, linked, late),
+        ):
+            make_submission(session, copy, user, status="accepted", submitted_datetime=at)
+        for user, counts in zip((student, other), flags, strict=True):
+            make_solve(session, user, bank, early).counts_for_streak = counts
+        session.commit()
+
+        self._patch_bank(session, bank, signature=RENAMED_SIGNATURE)
+        for user in (student, other):
+            progress.sync_progress(session, user.user_id)
+
+        moved = {
+            (solve.student_id, solve.problem_id):
+                (as_utc(solve.first_solved_at), solve.counts_for_streak)
+            for solve in session.exec(select(ProblemSolve)).all()
+        }
+        assert moved == {
+            (student.user_id, linked.problem_id): (early, flags[0]),
+            (student.user_id, second.problem_id): (late, False),
+            (other.user_id, second.problem_id): (early, flags[1]),
+            (other.user_id, linked.problem_id): (late, False),
+        }
+
     def test_copies_solved_at_the_same_time_both_keep_flag(
         self, session, course, linked, bank, student, solved
     ):

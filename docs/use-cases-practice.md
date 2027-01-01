@@ -13,7 +13,7 @@ Chi tiết API, luật tiến độ và luật lửa: [api-design-practice.md](a
 | **Pre-condition** | Đã đăng nhập bằng tài khoản Sinh viên |
 | **Post-condition** | Tiến độ còn thiếu được bù; Sinh viên có tối đa một bài cho ngày hôm nay |
 | **Basic flow** | 1. Hệ thống bù bài đã giải, ngày có lửa và chặng<br>2. Nếu hôm nay chưa giao bài, hệ thống chọn một bài: ở chặng đang học, rồi các chặng đã mở, rồi ngân hàng đề, cuối cùng là bài ôn lại<br>&nbsp;&nbsp;&nbsp;2a. Nếu không còn bài nào để giao, hệ thống chỉ hiển thị lửa<br>3. Hệ thống tính chuỗi, tự dùng lượt đóng băng cho ngày bị lỡ, và trả về cùng bài hôm nay<br>&nbsp;&nbsp;&nbsp;3a. Nếu hôm nay hoặc hôm qua còn bài đang chờ kết quả, hệ thống báo đang chờ và không tính ngày đó là lỡ |
-| **Exception flow** | **E1. Bài hôm nay bị tắt, mất testcase hoặc bị xoá khi chưa làm xong**: hệ thống giao bài khác<br>**E2. Hai lần mở đầu tiên cùng lúc** (ví dụ hai tab): cả hai nhận cùng một bài |
+| **Exception flow** | **E1. Bài hôm nay bị xoá, hoặc bị tắt hay mất testcase khi chưa làm xong**: hệ thống giao bài khác nếu còn; đang chờ chấm bài nộp hôm nay thì giữ bài<br>**E1b. Bài hoá ra đã giải từ hôm trước** (nộp trước nửa đêm, chấm xong sau): hệ thống giao bài khác nếu còn<br>**E2. Hai lần mở đầu tiên cùng lúc** (ví dụ hai tab): cả hai nhận cùng một bài |
 
 ### Use-case: Giữ lửa
 

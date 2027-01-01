@@ -93,7 +93,7 @@ Bù tiến độ, giao bài ở lần gọi đầu tiên trong ngày (các lần
 | streak.freezes_left, freezes_per_month | int | Lượt còn của tháng này, và số lượt mỗi tháng (2) |
 | streak.lit_today | bool | Hôm nay đã có lửa |
 | streak.calendar | array | Đúng 30 ngày, cũ → mới, cuối là hôm nay. `status`: `lit`, `pending` (đang chờ kết quả), `frozen`, `none` |
-| streak.waiting | string \| null | `grading` (đang chấm) hoặc `failed` (chỉ còn bài lỗi hệ thống); có cả hai thì `grading`. null khi không có ngày nào chờ, hoặc ngày chờ đã có lửa |
+| streak.waiting | string \| null | `grading` (đang chấm) hoặc `failed` (chỉ còn bài lỗi hệ thống); có cả hai thì `grading`. null khi không có ngày nào chờ, hoặc mọi ngày chờ đã có lửa |
 
 **Chọn bài**: chỉ lấy bài ngân hàng bật luyện tập và có testcase, theo nguồn đầu tiên còn bài.
 

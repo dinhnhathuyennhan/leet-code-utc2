@@ -9,7 +9,7 @@ tab cùng mở lần đầu trong ngày ra cùng một bài.
 from datetime import date, datetime, timedelta
 from uuid import UUID
 
-from sqlalchemy import and_, case
+from sqlalchemy import and_, case, or_
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 from sqlalchemy.orm import aliased
@@ -19,6 +19,7 @@ from app.core.utils.datetime_utils import VN_TZ, now_utc, vn_day_start
 from app.models import (
     DailyProblem,
     Enrollment,
+    Exam,
     Lesson,
     Problem,
     ProblemSolve,
@@ -312,7 +313,11 @@ def _choose_from_stages(session: Session, student_id: UUID, fresh: tuple) -> _Ch
 def _choose_from_bank(
     session: Session, student_id: UUID, now: datetime, fresh: tuple
 ) -> _Choice | None:
-    """Nguồn 3: bài không nằm trong chặng nào, bắt đầu từ level vừa sức."""
+    """Nguồn 3: bài không nằm trong chặng nào, bắt đầu từ level vừa sức.
+
+    Bỏ bài đang là bài tập của lớp, hoặc nằm trong bài kiểm tra chưa đóng (kể cả chưa mở) của
+    lớp sinh viên đang học, để không giao trước đề thi.
+    """
     solved_by_level = dict(session.exec(
         select(Problem.level, func.count())
         .join(ProblemSolve, col(ProblemSolve.problem_id) == col(Problem.problem_id))
@@ -331,8 +336,12 @@ def _choose_from_bank(
     copy = aliased(Problem)
     open_class_copy = (
         select(copy.problem_id)
-        .join(Lesson, col(Lesson.lesson_id) == copy.lesson_id)
-        .join(Enrollment, col(Enrollment.course_id) == col(Lesson.course_id))
+        .outerjoin(Lesson, col(Lesson.lesson_id) == copy.lesson_id)
+        .outerjoin(Exam, col(Exam.exam_id) == copy.exam_id)
+        .join(Enrollment, or_(
+            col(Enrollment.course_id) == col(Lesson.course_id),
+            col(Enrollment.course_id) == col(Exam.course_id),
+        ))
         .where(
             copy.source_problem_id == col(Problem.problem_id),
             copy.end_datetime >= now,

@@ -34,6 +34,8 @@ export interface CourseUpdateRequest {
   avt_link?: string;
   start_date?: string;
   end_date?: string;
+  /** Trọng số (%) điểm kiểm tra trong điểm tổng (0-100). */
+  exam_weight_percent?: number;
 }
 
 export interface ProblemCreateRequest {

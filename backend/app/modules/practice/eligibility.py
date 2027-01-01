@@ -6,6 +6,7 @@ Chỉ import model, để mọi module (kể cả máy chấm) dùng được m�
 from sqlmodel import col, select
 
 from app.models import Problem, Testcase
+from app.modules.problems.bank import BANK_PROBLEM_FILTER
 
 
 def eligible_problem_filters() -> tuple:
@@ -14,7 +15,7 @@ def eligible_problem_filters() -> tuple:
     Không dựa vào ``total_number_testcase`` vì đó chỉ là con số đếm sẵn.
     """
     return (
-        col(Problem.lesson_id).is_(None),
+        *BANK_PROBLEM_FILTER,
         col(Problem.practice_enabled).is_(True),
         select(Testcase.testcase_id)
         .where(col(Testcase.problem_id) == col(Problem.problem_id))

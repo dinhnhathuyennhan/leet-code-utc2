@@ -12,7 +12,7 @@ from sqlmodel import select
 
 from app.core.dependencies import Role
 from app.core.utils.datetime_utils import VN_TZ
-from app.models import DailyProblem, ProblemSolve, RoadmapItem, StudentStage, Testcase
+from app.models import DailyProblem, Exam, ProblemSolve, RoadmapItem, StudentStage, Testcase
 from app.modules.practice import daily_service, progress, streak
 from tests.support.fixtures.builders import (
     make_course,
@@ -84,6 +84,26 @@ def _class_copy(session, source, *, end, student=None, course_id="C1"):
         session, make_lesson(session, course), title=source.title,
         source_problem_id=source.problem_id, end_datetime=end,
     )
+
+
+def _exam_copy(session, source, opens, closes, *, student=None):
+    """Bài của bài kiểm tra; ``source=None`` là bài tạo thẳng trong đề."""
+    course = make_course(session, make_user(session, "GVE", Role.TEACHER), "E1")
+    if student is not None:
+        make_enrollment(session, course, student)
+    exam = Exam(
+        course_id="E1", title="Giữa kỳ", duration_minutes=30, open_at=opens, close_at=closes,
+        created_at=NOON,
+    )
+    session.add(exam)
+    session.flush()
+    problem = make_problem(
+        session, title=source.title if source else "Exam only", exam_id=exam.exam_id,
+        source_problem_id=source.problem_id if source else None,
+        start_datetime=opens, end_datetime=closes, total_number_testcase=1,
+    )
+    make_testcase(session, problem)
+    return problem
 
 
 def _rows(session):
@@ -263,6 +283,31 @@ class TestBankSource:
         _class_copy(session, copied, end=end, student=student if enrolled else None)
 
         assert today().problem_id == (other if skipped else copied).problem_id
+
+    @pytest.mark.parametrize(
+        ("opens", "closes", "enrolled", "skipped"),
+        [
+            (NOON + timedelta(days=7), NOON + timedelta(days=8), True, True),  # sắp thi
+            (NOON - timedelta(hours=1), NOON + timedelta(hours=1), True, True),  # đang thi
+            (NOON - timedelta(days=2), NOON - timedelta(days=1), True, False),  # đã đóng
+            (NOON + timedelta(days=7), NOON + timedelta(days=8), False, False),  # lớp khác
+        ],
+    )
+    def test_problem_of_unfinished_exam_is_not_given_away(
+        self, session, student, today, opens, closes, enrolled, skipped
+    ):
+        copied, other = _bank(session, "Copied"), _bank(session, "Other")
+        _exam_copy(session, copied, opens, closes, student=student if enrolled else None)
+
+        assert today().problem_id == (other if skipped else copied).problem_id
+
+    def test_exam_problem_is_never_chosen(self, session, student, today):
+        solved = _exam_copy(
+            session, None, NOON - timedelta(days=90), NOON - timedelta(days=89), student=student
+        )
+        make_solve(session, student, solved, NOON - timedelta(days=60))
+
+        assert today() is None
 
     def test_class_problem_is_never_chosen(self, session, student, today):
         teacher = make_user(session, "GV1", Role.TEACHER)

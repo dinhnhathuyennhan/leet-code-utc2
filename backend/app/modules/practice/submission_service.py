@@ -30,6 +30,7 @@ from app.modules.practice.schemas import (
     PracticeSubmissionListResponse,
     RejudgeResponse,
 )
+from app.modules.problems.bank import BANK_PROBLEM_FILTER
 from app.modules.submissions.judge0 import grading_queue
 from app.modules.submissions.judge0 import service as judge_service
 from app.modules.submissions.judge0.schemas import CodeRequest, RunResponse
@@ -46,12 +47,12 @@ from app.modules.testcases.testcase_format import testcase_to_api_values
 
 
 def _get_bank_problem(session: Session, problem_id: int, *, lock: bool = False) -> Problem:
-    """Bài ngân hàng, 404 nếu không có hoặc là bài trong buổi học.
+    """Bài ngân hàng, 404 nếu không có hoặc là bài trong buổi học, bài kiểm tra.
 
     ``lock``: giữ ``FOR SHARE`` tới hết transaction và đọc lại dữ liệu mới nhất.
     """
     statement = select(Problem).where(
-        Problem.problem_id == problem_id, col(Problem.lesson_id).is_(None)
+        Problem.problem_id == problem_id, *BANK_PROBLEM_FILTER
     )
     if lock:
         statement = statement.with_for_update(read=True).execution_options(populate_existing=True)
@@ -139,7 +140,7 @@ def _require_no_active_submission(
         select(Submission.submission_id)
         .join(Problem, col(Problem.problem_id) == col(Submission.problem_id))
         .where(
-            col(Problem.lesson_id).is_(None),
+            *BANK_PROBLEM_FILTER,
             Submission.student_id == student_id,
             col(Submission.status).in_(judge_service.ACTIVE_STATUSES),
             queued_since >= now_utc() - judge_service.PENDING_TTL,
@@ -233,7 +234,7 @@ def _own_submissions(*entities, student_id: UUID):
         select(*entities)
         .select_from(Submission)
         .join(Problem, col(Problem.problem_id) == col(Submission.problem_id))
-        .where(Submission.student_id == student_id, col(Problem.lesson_id).is_(None))
+        .where(Submission.student_id == student_id, *BANK_PROBLEM_FILTER)
     )
 
 

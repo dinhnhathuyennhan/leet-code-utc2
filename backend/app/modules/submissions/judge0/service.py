@@ -18,7 +18,7 @@ from app.modules.ai_review.preview_receipt import create_preview_receipt
 from app.core.database import engine
 from app.core.exceptions import ConflictError, ForbiddenError, InvalidFormatError, NotFoundError
 from app.core.utils.datetime_utils import as_utc, now_utc
-from app.models import Course, Lesson, Problem, Submission, Testcase, User
+from app.models import Course, Exam, Lesson, Problem, Submission, Testcase, User
 from app.modules.courses.access import (
     find_enrollment,
     get_lesson_in_course,
@@ -440,9 +440,8 @@ def run(
     data: CodeRequest,
     current_user: User,
 ) -> RunResponse:
-    user_id = current_user.user_id
     problem = _get_student_problem(session, course_id, lesson_id, problem_id, current_user)
-    return run_problem(session, problem, data, user_id)
+    return run_problem(session, problem, data, current_user.user_id)
 
 
 def run_problem(
@@ -453,7 +452,10 @@ def run_problem(
     *,
     practice: bool = False,
 ) -> RunResponse:
-    """Chạy thử với testcase mẫu. Người gọi đã kiểm tra quyền; hàm này đóng ``session``."""
+    """Chạy thử với testcase mẫu, dùng chung cho buổi học, bài kiểm tra và khu luyện tập.
+
+    Người gọi đã kiểm tra quyền; hàm này đóng ``session``.
+    """
     samples = list(
         session.exec(
             select(Testcase)
@@ -494,9 +496,15 @@ def run_admin_preview(
     problem = session.get(Problem, problem_id)
     if problem is None:
         raise NotFoundError("Không tìm thấy bài tập")
-    if current_user.role_id == Role.TEACHER and problem.lesson_id is not None:
-        lesson = session.get(Lesson, problem.lesson_id)
-        course = session.get(Course, lesson.course_id) if lesson else None
+    if current_user.role_id == Role.TEACHER and (
+        problem.lesson_id is not None or problem.exam_id is not None
+    ):
+        # Kết quả có cả testcase ẩn: bài trong buổi học hay bài kiểm tra chỉ chủ lớp được chạy
+        owner = (
+            session.get(Lesson, problem.lesson_id) if problem.lesson_id is not None
+            else session.get(Exam, problem.exam_id)
+        )
+        course = session.get(Course, owner.course_id) if owner else None
         if course is None or course.created_by != current_user.user_id:
             raise ForbiddenError("Teacher chỉ được chạy thử bài thuộc lớp mình phụ trách")
     testcases = list(session.exec(

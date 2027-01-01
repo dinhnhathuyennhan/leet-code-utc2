@@ -6,6 +6,7 @@ from app.api import (
     classrooms,
     courses,
     enrollments,
+    exams,
     lessons,
     practice,
     problems,
@@ -24,6 +25,7 @@ api_router.include_router(auth.router)
 api_router.include_router(courses.router)
 api_router.include_router(enrollments.router)
 api_router.include_router(lessons.router)
+api_router.include_router(exams.router)
 api_router.include_router(problems.router)
 api_router.include_router(submissions.router)
 api_router.include_router(classrooms.router)

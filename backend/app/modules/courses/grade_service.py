@@ -3,7 +3,7 @@ from uuid import UUID
 from sqlalchemy import Row, and_, case
 from sqlmodel import Session, func, select
 
-from app.models import Enrollment, Lesson, Problem, Submission
+from app.models import Enrollment, Exam, ExamAttempt, Lesson, Problem, Submission
 
 MAX_SCORE_PER_PROBLEM = 10
 
@@ -109,17 +109,107 @@ def session_total(scores: list[float | None]) -> float | None:
     return round(sum(score or 0.0 for score in scores) / len(scores), 1)
 
 
-def overall_score(totals: list[float | None]) -> float | None:
-    """Điểm tổng = TB điểm các buổi có bài tập (đã làm tròn như hiển thị)."""
-    counted = [total for total in totals if total is not None]
+def _average(values: list[float | None]) -> float | None:
+    counted = [value for value in values if value is not None]
     if not counted:
         return None
     return round(sum(counted) / len(counted), 1)
 
 
-def build_grade_rows(lessons, problems_by_lesson, enrollments, best) -> list[dict]:
+def overall_score(
+    totals: list[float | None],
+    exam_total: float | None = None,
+    exam_weight_percent: int = 0,
+) -> float | None:
+    """Điểm tổng.
+
+    - Không có trọng số kiểm tra (0) hoặc khoá chưa có bài kiểm tra nào có bài
+      (``exam_total`` None): TB điểm các buổi có bài tập, như trước khi có bài kiểm tra.
+    - Ngược lại: ``(1 - w)·TB buổi + w·điểm kiểm tra``; phía nào không có thì dùng phía còn lại.
+    """
+    lesson_average = _average(totals)
+    if not exam_weight_percent or exam_total is None:
+        return lesson_average
+    if lesson_average is None:
+        return exam_total
+    weight = exam_weight_percent / 100
+    return round((1 - weight) * lesson_average + weight * exam_total, 1)
+
+
+def exam_attempt_score(problems: list[Problem], submissions_by_problem: dict[int, object]) -> float | None:
+    """Điểm một lượt thi = TB điểm các bài của đề (bài không nộp tính 0)."""
+    if not problems:
+        return None
+    return session_total([
+        graded_score(problem, submissions_by_problem.get(problem.problem_id)) for problem in problems
+    ])
+
+
+def exam_attempt_scores(
+    session: Session, attempts: list[ExamAttempt], problems_by_exam: dict[int, list[Problem]]
+) -> dict[int, dict]:
+    """attempt_id -> {"score", "grading"} cho các lượt đã nộp (lượt đang làm không có điểm).
+
+    ``grading`` = còn bài của lượt đang chờ chấm; điểm lúc đó tính bài chưa chấm xong là 0.
+    """
+    submitted = [attempt for attempt in attempts if attempt.status == "submitted"]
+    if not submitted:
+        return {}
+    rows = session.exec(
+        select(
+            Submission.submission_id, Submission.exam_attempt_id, Submission.problem_id,
+            Submission.passed_count, Submission.manual_score, Submission.status,
+        ).where(Submission.exam_attempt_id.in_([attempt.attempt_id for attempt in submitted]))
+    ).all()
+    by_attempt: dict[int, dict[int, Row]] = {}
+    for row in rows:
+        by_attempt.setdefault(row.exam_attempt_id, {})[row.problem_id] = row
+    result = {}
+    for attempt in submitted:
+        subs = by_attempt.get(attempt.attempt_id, {})
+        result[attempt.attempt_id] = {
+            "score": exam_attempt_score(problems_by_exam.get(attempt.exam_id, []), subs),
+            "grading": any(row.status in ("pending", "processing") for row in subs.values()),
+        }
+    return result
+
+
+def best_exam_scores(
+    session: Session, exams: list[Exam], problems_by_exam: dict[int, list[Problem]],
+    student_ids: list[UUID] | None = None,
+) -> dict[tuple[UUID, int], float]:
+    """(sinh viên, exam_id) -> điểm bài kiểm tra = điểm lượt cao nhất trong các lượt đã nộp."""
+    exam_ids = [exam.exam_id for exam in exams]
+    if not exam_ids or (student_ids is not None and not student_ids):
+        return {}
+    statement = select(ExamAttempt).where(
+        ExamAttempt.exam_id.in_(exam_ids), ExamAttempt.status == "submitted"
+    )
+    if student_ids is not None:
+        statement = statement.where(ExamAttempt.student_id.in_(student_ids))
+    attempts = list(session.exec(statement).all())
+    scores = exam_attempt_scores(session, attempts, problems_by_exam)
+    best: dict[tuple[UUID, int], float] = {}
+    for attempt in attempts:
+        score = scores.get(attempt.attempt_id, {}).get("score")
+        if score is None:
+            continue
+        key = (attempt.student_id, attempt.exam_id)
+        if key not in best or score > best[key]:
+            best[key] = score
+    return best
+
+
+def build_grade_rows(
+    lessons, problems_by_lesson, enrollments, best,
+    exams=(), exam_best: dict | None = None, exam_weight_percent: int = 0,
+) -> list[dict]:
     """Bảng điểm của khoá. Đây là nơi DUY NHẤT tính điểm buổi/điểm tổng:
-    API bảng điểm và file xlsx đều dùng kết quả này, frontend chỉ hiển thị."""
+    API bảng điểm và file xlsx đều dùng kết quả này, frontend chỉ hiển thị.
+
+    ``exams``: các bài kiểm tra có bài (đưa vào bảng điểm); ``exam_best`` từ ``best_exam_scores``.
+    """
+    exam_best = exam_best or {}
     rows = []
     for _enrollment, student in enrollments:
         session_scores: dict[str, list[dict]] = {}
@@ -141,13 +231,22 @@ def build_grade_rows(lessons, problems_by_lesson, enrollments, best) -> list[dic
                 })
             session_scores[str(lesson.lesson_id)] = cells
             session_totals[str(lesson.lesson_id)] = session_total([cell["value"] for cell in cells])
+        exam_scores = {
+            str(exam.exam_id): exam_best.get((student.user_id, exam.exam_id)) for exam in exams
+        }
+        # Điểm kiểm tra = TB các bài kiểm tra, bài chưa làm tính 0 (như bài chưa nộp ở buổi học)
+        exam_total = session_total(list(exam_scores.values())) if exams else None
         rows.append({
             "student_id": str(student.user_id),
             "student_code": student.student_code,
             "full_name": student.full_name,
             "class_id": student.class_id,
-            "overall_score": overall_score(list(session_totals.values())),
+            "overall_score": overall_score(
+                list(session_totals.values()), exam_total, exam_weight_percent
+            ),
             "session_scores": session_scores,
             "session_totals": session_totals,
+            "exam_scores": exam_scores,
+            "exam_total": exam_total,
         })
     return rows

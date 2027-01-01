@@ -24,6 +24,7 @@ from app.modules.practice.schemas import (
     StageReorderRequest,
     StageUpdateRequest,
 )
+from app.modules.problems.bank import BANK_PROBLEM_FILTER
 
 MIN_PRACTICE_PROBLEMS = 3
 MIN_APPLY_PROBLEMS = 3
@@ -262,7 +263,7 @@ def _load_bank_items(session: Session, data: StageItemsRequest) -> list[AdminSta
     problems = {
         problem.problem_id: problem
         for problem in _lock_problems(
-            session, col(Problem.problem_id).in_(problem_ids), col(Problem.lesson_id).is_(None)
+            session, col(Problem.problem_id).in_(problem_ids), *BANK_PROBLEM_FILTER
         )
     }
     missing = [str(problem_id) for problem_id in problem_ids if problem_id not in problems]

@@ -6,6 +6,7 @@
  * sót key (type `Dict` bắt buộc đủ key cho cả hai locale).
  */
 import { adminMessages } from "./messages/admin";
+import { examMessages } from "./messages/exam";
 import { teacherMessages } from "./messages/teacher";
 import { uiMessages } from "./messages/ui";
 
@@ -333,6 +334,7 @@ export const DICTIONARY = {
   ...uiMessages,
   ...teacherMessages,
   ...adminMessages,
+  ...examMessages,
 };
 
 /** Key hợp lệ của dictionary. */

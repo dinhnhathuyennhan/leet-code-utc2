@@ -8,6 +8,7 @@
 - Router này chỉ cung cấp chức năng quản lý bài nộp cho Teacher chủ Course (`require_role(Role.TEACHER)`): danh sách bài cần xử lý, chi tiết, ghi feedback/điểm tay, chấm lại.
 - Teacher chỉ xem và xử lý bài thuộc Course mình tạo. **Admin không quản lý bài nộp**: gọi các endpoint `/submissions/pending`, `/submissions/{submission_id}` (GET, PATCH) và `/submissions/{submission_id}/regrade` nhận 403.
 - Sinh viên nộp bài qua `POST /courses/{course_id}/lessons/{lesson_id}/problems/{problem_id}/submissions` (xem api-design-problem.md); bài được chấm bất đồng bộ qua Judge0.
+- **Bài nộp của bài kiểm tra**: Submission có thêm cột `exam_attempt_id` (FK tới `exam_attempt`, null với bài nộp thường). Server tạo các bài nộp này khi chốt một lượt làm bài kiểm tra (xem `api-design-exam.md`), mỗi bài có code một Submission, rồi chấm bằng cùng hàng đợi Judge0. Problem của bài kiểm tra không thuộc Lesson nên các danh sách bài nộp ở tài liệu này không gồm bài nộp của bài kiểm tra. Ba endpoint theo id (`GET`, `PATCH /submissions/{submission_id}` và `POST .../regrade`) thì nhận cả bài nộp của bài kiểm tra, kiểm tra quyền qua Exam → Course; `session_label` khi đó là "Bài kiểm tra: {tên}". Teacher xem code và kết quả qua `GET /courses/{course_id}/exams/{exam_id}/attempts/{attempt_id}`. Bài nộp của bài kiểm tra không dùng được AI review (403). Trong chi tiết lượt làm, Teacher có nút chấm lại (bài `internal_error`) và sửa điểm, nhận xét.
 
 ## GET /submissions/pending — Danh sách bài cần xử lý
 

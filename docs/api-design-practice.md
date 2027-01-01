@@ -1,6 +1,6 @@
 # Thiết kế API — Khu luyện tập (Practice)
 
-Sinh viên tự luyện bài của ngân hàng đề theo một **lộ trình** gồm nhiều **chặng**, không cần học lớp nào. Use case: [use-cases-practice.md](use-cases-practice.md). Lý do thiết kế: [proposals/practice-roadmap.md](proposals/practice-roadmap.md); chỗ nào hai tài liệu khác nhau thì tài liệu này đúng với code.
+Sinh viên tự luyện bài của ngân hàng đề theo một **lộ trình** gồm nhiều **chặng**, không cần học lớp nào. Mỗi ngày sinh viên có một **bài hôm nay** và giữ **lửa** cá nhân. Use case: [use-cases-practice.md](use-cases-practice.md). Lý do thiết kế: [proposals/practice-roadmap.md](proposals/practice-roadmap.md); chỗ nào hai tài liệu khác nhau thì tài liệu này đúng với code.
 
 Code: `backend/app/api/practice.py`, `backend/app/api/admin_roadmap.py`, `backend/app/modules/practice/`.
 
@@ -32,9 +32,87 @@ Bài của chặng thuộc một trong ba phần (`section`): `practice` (luyệ
 
 **Không khoá lại**: chặng đã mở hoặc đã qua thì giữ nguyên khi Admin thêm bài, đổi thứ tự, chèn hay gỡ chặng.
 
-**Khi nào tiến độ được ghi**: ngay sau khi kết quả `accepted` đã lưu, trong một transaction riêng (chờ khoá tối đa 2 giây). Bước này lỗi thì chỉ ghi log, kết quả chấm không bị ảnh hưởng. Phần thiếu được bù khi sinh viên mở lộ trình, chặng hoặc đề bài.
+**Khi nào tiến độ được ghi**: ngay sau khi kết quả `accepted` đã lưu, trong một transaction riêng (chờ khoá tối đa 2 giây). Bước này ghi bài đã giải, ngày có lửa rồi xét chặng. Lỗi thì chỉ ghi log, kết quả chấm không bị ảnh hưởng. Phần thiếu được bù khi sinh viên mở bài hôm nay, lộ trình, chặng hoặc đề bài.
+
+## Luật lửa
+
+Mọi "ngày" ở đây là ngày theo giờ Việt Nam, tính theo **giờ nộp** (nộp 23:59, chấm xong 00:05 thì thuộc ngày hôm trước).
+
+**Ngày có lửa** khi có một trong hai:
+
+- đúng một bài **chưa từng giải**, kể cả bài trên lớp (bản sao của bài đã giải không tính thêm);
+- đúng **bài ôn** được giao hôm đó hoặc hôm trước, nộp ở khu luyện tập.
+
+**Chuỗi** là số ngày có lửa liên tiếp:
+
+- Lỡ một ngày thì tự dùng một lượt đóng băng của tháng chứa ngày đó; ngày đóng băng giữ chuỗi nhưng không tăng. Mỗi tháng dương lịch 2 lượt, không cộng dồn.
+- Hết lượt thì chuỗi về 0, kỷ lục vẫn giữ. Chuỗi đang bằng 0 thì không tốn lượt.
+- Hôm nay chưa làm thì chuỗi chưa mất.
+- **Đang chờ**: hôm nay hoặc hôm qua có bài `pending`, `processing` hoặc `internal_error` mà nếu đúng thì cho lửa. Ngày đó trung tính: không tăng, không trừ lượt, không làm mất chuỗi.
+
+**Ngày cộng muộn** là ngày được ghi khi nó đã cũ hơn hôm qua (ví dụ Admin chấm lại bài cũ). Khi tính, mỗi ngày muộn được tính hoặc coi như ngày trống, chọn cách cho chuỗi hiện tại dài nhất, rồi còn nhiều lượt nhất, rồi tính nhiều ngày nhất. Nhờ vậy ngày cộng muộn không làm chuỗi ngắn đi. Kỷ lục xét trên mọi cách chọn; lịch luôn hiện mọi ngày có lửa.
+
+Chuỗi, kỷ lục và lượt đóng băng **không lưu**, mà tính lại từ danh sách ngày, nên kết quả về trễ cho một ngày đã bị tính là lỡ thì lượt của ngày đó được trả. Ngày đã có lửa không bao giờ bị xoá.
 
 ## Sinh viên
+
+### GET /practice/today — Bài hôm nay và lửa
+
+Bù tiến độ, giao bài ở lần gọi đầu tiên trong ngày (các lần sau giữ nguyên), rồi trả trạng thái lửa.
+
+**Response 200 OK** (`calendar` rút gọn):
+
+```json
+{
+  "date": "2027-01-15",
+  "problem": {"problem_id": 42, "title": "Two Sum", "level": "easy", "source": "stage", "done": false},
+  "streak": {
+    "current": 3,
+    "longest": 7,
+    "freezes_left": 1,
+    "freezes_per_month": 2,
+    "lit_today": false,
+    "calendar": [
+      {"day": "2027-01-13", "status": "frozen"},
+      {"day": "2027-01-14", "status": "lit"},
+      {"day": "2027-01-15", "status": "none"}
+    ],
+    "waiting": null
+  }
+}
+```
+
+| Field | Kiểu | Ghi chú |
+|---|---|---|
+| date | date | Hôm nay theo giờ Việt Nam |
+| problem | object \| null | null khi không có bài nào để giao |
+| problem.problem_id, title, level | | Mở bằng `GET /practice/problems/{id}` |
+| problem.source | string | `stage`, `extra`, `bank`, `review` (bảng dưới) |
+| problem.done | bool | Đã xong trong hôm nay. Bài `review`: có bài nộp đúng ở khu luyện tập hôm nay; bài khác: được giải lần đầu hôm nay, kể cả qua bản sao trên lớp |
+| streak.current, longest | int | Chuỗi hiện tại, kỷ lục |
+| streak.freezes_left, freezes_per_month | int | Lượt còn của tháng này, và số lượt mỗi tháng (2) |
+| streak.lit_today | bool | Hôm nay đã có lửa |
+| streak.calendar | array | Đúng 30 ngày, cũ → mới, cuối là hôm nay. `status`: `lit`, `pending` (đang chờ kết quả), `frozen`, `none` |
+| streak.waiting | string \| null | `grading` (đang chấm) hoặc `failed` (chỉ còn bài lỗi hệ thống); có cả hai thì `grading`. null khi không có ngày nào chờ, hoặc mọi ngày chờ đã có lửa |
+
+**Chọn bài**: chỉ lấy bài ngân hàng bật luyện tập và có testcase, theo nguồn đầu tiên còn bài.
+
+| `source` | Bài |
+|---|---|
+| `stage` | Bài `practice`, rồi `apply` chưa giải của chặng xa nhất đã mở mà chưa qua |
+| `extra` | Bài chưa giải còn lại ở các chặng đã mở: `challenge` trước, rồi `practice`/`apply` còn sót |
+| `bank` | Bài chưa giải không thuộc chặng nào (cả nháp). Bắt đầu từ level cao nhất đã giải ít nhất 3 bài (chưa có thì `easy`), hết thì lên level khó hơn, rồi xuống level dễ hơn. Bỏ bài có bản sao chưa hết hạn ở lớp sinh viên đang học |
+| `review` | Bài đã giải, để ôn lại: ưu tiên bài giải từ 30 ngày trước trở lên, rồi bài lâu chưa được giao ôn, rồi bài giải lâu nhất |
+
+Nguồn `stage`, `extra`, `bank` bỏ qua bài còn bài nộp đang chấm từ hôm trước (hoặc lỗi hệ thống nộp hôm qua); `review` chỉ bỏ bài đang chấm từ hôm trước.
+
+**Đổi bài trong ngày** khi:
+
+- bài chưa xong mà bị tắt hoặc mất testcase, trừ khi có bài nộp hôm nay đang chấm (bài ôn: kể cả lỗi hệ thống);
+- bài (không phải bài ôn) hoá ra đã được giải từ hôm trước, do bài nộp hôm trước giờ mới chấm xong;
+- Admin xoá bài.
+
+Gỡ bài khỏi chặng không đổi bài đã giao.
 
 ### GET /practice/roadmap — Lộ trình
 
@@ -62,7 +140,13 @@ Bài của chặng thuộc một trong ba phần (`section`): `practice` (luyệ
 
 ### Quyền vào bài
 
-Sinh viên vào được một bài ngân hàng khi bài thuộc chặng **đang công bố và đã mở với họ**, hoặc họ **đã từng nộp chính bài đó** ở khu luyện tập. Còn lại trả 404. Áp dụng cho ba endpoint dưới đây.
+Sinh viên vào được một bài ngân hàng khi có một trong ba điều kiện, còn lại trả 404:
+
+- bài thuộc chặng **đang công bố và đã mở với họ**;
+- họ **đã từng nộp chính bài đó** ở khu luyện tập;
+- bài là **bài hôm nay** của họ, được giao hôm nay hoặc hôm qua, và còn bật luyện tập.
+
+Áp dụng cho ba endpoint dưới đây.
 
 ### GET /practice/problems/{problem_id} — Đề bài
 
@@ -243,6 +327,8 @@ Lỗi thì danh sách cũ giữ nguyên. Bớt bài không xoá tiến độ c�
 
 Dùng sau khi sửa testcase sai. Đưa vào hàng đợi mọi bài nộp luyện tập của bài này trừ bài đang chấm, bài `accepted`, và bài của sinh viên **đã giải** (kể cả giải qua bản sao trên lớp). Giờ nộp giữ nguyên.
 
+Bài đúng sau khi chấm lại cho lửa theo giờ nộp ban đầu (là ngày cộng muộn nếu cũ hơn hôm qua).
+
 **Response 200 OK**: `{ "queued": int }`, có thể bằng 0. 404 khi không phải bài ngân hàng; 409 khi bài không có testcase.
 
 Trước khi chấm lại nhiều bài, đọc mục "Vận hành".
@@ -277,7 +363,7 @@ Bài luyện tập có nhóm worker và hạn mức chạy thử riêng, để l
 
 ## Lưu trữ trong database
 
-Migration `d7e8f9a0b1c2`. Sơ đồ: [diagrams/erd.puml](diagrams/erd.puml).
+Migration `d7e8f9a0b1c2` (lộ trình) và `e8f9a0b1c2d3` (lửa, bài hôm nay). Sơ đồ: [diagrams/erd.puml](diagrams/erd.puml).
 
 | Bảng / cột | Nội dung | Khi xoá |
 |---|---|---|
@@ -285,17 +371,17 @@ Migration `d7e8f9a0b1c2`. Sơ đồ: [diagrams/erd.puml](diagrams/erd.puml).
 | `roadmap_item` | Bài của chặng; `problem_id` unique | Xoá chặng: xoá theo. Xoá bài: bị chặn |
 | `problem_solve` | Khoá (`student_id`, `problem_id`); `problem_id` là bài nguồn nếu giải ở bản sao; `first_solved_at` là **giờ nộp** của bài đúng sớm nhất | Xoá bài: xoá theo |
 | `student_stage` | Khoá (`student_id`, `stage_id`); lúc mở, lúc qua, cách qua | Xoá chặng: xoá theo |
+| `streak_day` | Khoá (`student_id`, `day`); `kind` là `solved` hoặc `review` (`solved` thắng); `late` là ngày cộng muộn | Không gắn với bài, nên xoá bài hay khoá học không mất lửa |
+| `daily_problem` | Khoá (`student_id`, `day`); `problem_id`, `source` | Xoá bài: xoá theo, lần mở sau giao bài khác |
 | `problem.source_problem_id`, `practice_enabled`, `testcases_updated_at` | Xem [api-design-problem.md](api-design-problem.md) | Xoá bài nguồn: `source_problem_id` về null |
 | `submission.total_testcases`, `queued_at` | Xem [api-design-submission.md](api-design-submission.md) | |
 
-`problem_solve.counts_for_streak` dành cho tính năng lửa; hiện chưa có code nào đọc cột này.
+`problem_solve.counts_for_streak`: bài giải này có cho lửa không. `false` với mọi bài giải trước khi có tính năng lửa. Khi xoá bài ngân hàng hoặc đổi chữ ký, ghi nhận được chuyển sang các bản sao và chỉ bản sao có giờ nộp đúng bằng `first_solved_at` giữ cờ này, để không thêm ngày lửa.
 
 ## Hạn chế đã biết
 
 - Khi lộ trình **chưa có chặng nào**, hai request tạo chặng đầu tiên cùng lúc có thể cùng nhận `position = 1`, vì chưa có dòng nào để khoá. Thứ tự vẫn ổn định theo `stage_id`; đổi thứ tự một lần là đánh số lại.
 - Admin đổi chữ ký của bài ngân hàng đúng lúc tiến độ của một sinh viên đang được ghi thì bài đó có thể vẫn được tính là đã giải với sinh viên này.
 - Bài trong lộ trình có thể được giảng viên giao trên lớp. API danh sách và chi tiết đề trả `in_roadmap` để tránh dùng những bài này làm bài kiểm tra.
-
-## Chưa triển khai
-
-Giai đoạn 2 trong bản đề xuất: lửa cá nhân, bài hôm nay (`GET /practice/today`) và các bảng `streak_day`, `daily_problem`.
+- Bài lỗi hệ thống chỉ giữ ngày của nó ở trạng thái đang chờ tới hết ngày hôm sau. Chấm lại muộn hơn mà đúng thì ngày đó được cộng muộn.
+- Bài ôn có thể làm lại bằng code cũ. Chỉ xảy ra khi đã hết bài mới.

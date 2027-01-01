@@ -310,6 +310,19 @@ bash deploy.sh db psql -c "SELECT count(*) FROM problem_solve;"
 
 Downgrade migration này **xoá toàn bộ lộ trình và tiến độ**, bài nộp vẫn giữ. Sau khi deploy, lộ trình rỗng cho tới khi Admin tạo và công bố chặng.
 
+Migration `e8f9a0b1c2d3` (lửa và bài hôm nay) thêm 2 bảng `streak_day`, `daily_problem`, không cần biến môi trường mới. Migration cũng sửa dữ liệu `problem_solve`:
+
+- nạp thêm bài đã giải còn sót từ các bài nộp `accepted`;
+- đặt `counts_for_streak = false` cho mọi bài đã giải, nên **lửa của mọi người bắt đầu từ 0**. Nên báo trước cho sinh viên.
+
+Migration này chưa được chạy thử trên production. Kiểm tra ngay sau khi deploy:
+
+```bash
+bash deploy.sh db psql -c "SELECT count(*) AS da_giai, count(*) FILTER (WHERE counts_for_streak) AS cho_lua FROM problem_solve;"
+```
+
+`cho_lua` chỉ lớn hơn 0 nếu đã có bài được chấm đúng sau khi migrate. Downgrade migration này **xoá toàn bộ ngày có lửa và bài hôm nay**; `counts_for_streak` không được đặt lại.
+
 `Caddyfile` đã thêm header bảo mật (HSTS, `X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy`, `Permissions-Policy`) và bỏ header `Server`. Sau lần deploy đầu tiên có thay đổi này, kiểm tra cấu hình bằng:
 
 ```bash

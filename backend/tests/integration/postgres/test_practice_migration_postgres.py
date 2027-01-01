@@ -18,8 +18,9 @@ from sqlalchemy import Engine, create_engine, inspect, text
 from app.core.database import engine as shared_engine
 
 BACKEND_DIR = Path(__file__).resolve().parents[3]
-BEFORE, REVISION = "c6d7e8f9a0b1", "d7e8f9a0b1c2"
+BEFORE, REVISION, STREAK_REVISION = "c6d7e8f9a0b1", "d7e8f9a0b1c2", "e8f9a0b1c2d3"
 NEW_TABLES = {"roadmap_stage", "roadmap_item", "problem_solve", "student_stage"}
+STREAK_TABLES = {"streak_day", "daily_problem"}
 
 
 @pytest.fixture()
@@ -130,3 +131,112 @@ def test_upgrade_downgrade_upgrade_with_existing_data(database: Engine):
 
     _alembic(database, "upgrade", REVISION)
     _assert_backfilled(database, student, bank_id, copy_id)
+
+
+def _seed_unrecorded_solve(engine: Engine, student: uuid.UUID, copy_id: int) -> tuple[int, int]:
+    """Hai bài ngân hàng mới của giai đoạn 1: một bài giải rồi mà chưa ghi, một bài đã ghi.
+
+    Bài chưa ghi được giải hai lần; bài đã ghi có mốc riêng và cờ ``true`` như khi ứng dụng ghi.
+    """
+    with engine.begin() as conn:
+        unrecorded, recorded = (
+            conn.execute(
+                text(
+                    "INSERT INTO problem (title, function_name, signature, description, "
+                    "time_limit_seconds, constraints, level, start_datetime, end_datetime, "
+                    "total_number_testcase) SELECT :title, function_name, signature, "
+                    "description, time_limit_seconds, constraints, level, start_datetime, "
+                    "end_datetime, 0 FROM problem WHERE problem_id = :copy RETURNING problem_id"
+                ),
+                {"title": title, "copy": copy_id},
+            ).scalar_one()
+            for title in ("Unrecorded", "Recorded")
+        )
+        for problem_id, day, status in (
+            (unrecorded, 20, "accepted"), (unrecorded, 18, "accepted"),
+            (unrecorded, 15, "wrong_answer"), (recorded, 12, "accepted"),
+        ):
+            conn.execute(
+                text(
+                    "INSERT INTO submission (problem_id, student_id, language, submitted_code, "
+                    "status, passed_count, submitted_datetime) VALUES (:problem, :student, "
+                    "'python', 'x', :status, 0, CAST(:at AS TIMESTAMPTZ))"
+                ),
+                {"problem": problem_id, "student": student, "status": status,
+                 "at": f"2026-01-{day:02d}T00:00:00Z"},
+            )
+        conn.execute(
+            text(
+                "INSERT INTO problem_solve (student_id, problem_id, first_solved_at, "
+                "counts_for_streak) VALUES (:student, :problem, '2026-01-12T00:00:00Z', true)"
+            ),
+            {"student": student, "problem": recorded},
+        )
+    return unrecorded, recorded
+
+
+def _solves(engine: Engine) -> dict[int, tuple[str, bool]]:
+    with engine.connect() as conn:
+        rows = conn.execute(text(
+            "SELECT problem_id, to_char(first_solved_at AT TIME ZONE 'UTC', 'YYYY-MM-DD'), "
+            "counts_for_streak FROM problem_solve"
+        )).all()
+    return {problem_id: (day, counts) for problem_id, day, counts in rows}
+
+
+def _tables(engine: Engine) -> set[str]:
+    return set(inspect(engine).get_table_names())
+
+
+def test_streak_upgrade_downgrade_upgrade_with_existing_data(database: Engine):
+    _alembic(database, "upgrade", BEFORE)
+    student, bank_id, copy_id = _seed(database)
+    _alembic(database, "upgrade", REVISION)
+    unrecorded, recorded = _seed_unrecorded_solve(database, student, copy_id)
+    assert _solves(database) == {bank_id: ("2026-01-04", False), recorded: ("2026-01-12", True)}
+    # Bài chưa ghi lấy lần đúng sớm nhất; không bài cũ nào được tính lửa
+    expected = {
+        bank_id: ("2026-01-04", False),
+        unrecorded: ("2026-01-18", False),
+        recorded: ("2026-01-12", False),
+    }
+
+    _alembic(database, "upgrade", STREAK_REVISION)
+    assert _solves(database) == expected
+    assert _tables(database) >= STREAK_TABLES
+    with database.begin() as conn:
+        for table in STREAK_TABLES:
+            assert conn.execute(text(f"SELECT count(*) FROM {table}")).scalar_one() == 0
+        conn.execute(
+            text("INSERT INTO streak_day (student_id, day, kind) "
+                 "VALUES (:student, '2026-03-15', 'solved')"),
+            {"student": student},
+        )
+        conn.execute(
+            text("INSERT INTO daily_problem (student_id, day, problem_id, source) "
+                 "VALUES (:student, '2026-03-15', :recorded, 'bank'), "
+                 "(:student, '2026-03-16', :bank, 'review')"),
+            {"student": student, "recorded": recorded, "bank": bank_id},
+        )
+    # late mặc định false; xoá bài thì chỉ dòng giao bài đó mất theo
+    with database.connect() as conn, conn.begin() as transaction:
+        assert conn.execute(text("SELECT late FROM streak_day")).scalar_one() is False
+        for table in ("submission", "problem_solve", "problem"):
+            conn.execute(
+                text(f"DELETE FROM {table} WHERE problem_id = :id"), {"id": recorded})
+        assert conn.execute(text("SELECT problem_id FROM daily_problem")).scalars().all() == [bank_id]
+        assert conn.execute(text("SELECT count(*) FROM streak_day")).scalar_one() == 1
+        transaction.rollback()
+
+    _alembic(database, "downgrade", REVISION)
+    assert not STREAK_TABLES & _tables(database)
+    assert _tables(database) >= NEW_TABLES
+    assert _solves(database) == expected  # tiến độ của giai đoạn 1 còn nguyên
+    with database.connect() as conn:
+        assert conn.execute(text("SELECT count(*) FROM submission")).scalar_one() == 7
+
+    _alembic(database, "upgrade", STREAK_REVISION)
+    assert _solves(database) == expected
+    with database.connect() as conn:
+        for table in STREAK_TABLES:
+            assert conn.execute(text(f"SELECT count(*) FROM {table}")).scalar_one() == 0

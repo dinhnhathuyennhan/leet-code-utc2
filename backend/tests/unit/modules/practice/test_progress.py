@@ -5,6 +5,7 @@ from datetime import timedelta
 
 import pytest
 from sqlalchemy import event
+from sqlalchemy.exc import IntegrityError
 from sqlmodel import Session, create_engine, select
 
 from app.core.dependencies import Role
@@ -359,6 +360,58 @@ def test_sync_restores_missing_solve(session, student):
 
     assert {row.first_solved_at for row in _solves(session).values()} == {SUBMITTED_AT}
     assert _rows(session, student)[stage.stage_id].passed_via == "skipped"
+
+
+@pytest.fixture()
+def fail_save(monkeypatch):
+    """``fail_save(error, times)``: lần ghi bài đã giải nào cũng ghi thật, rồi ``times`` lần đầu ném lỗi."""
+    save = progress._save_solves
+
+    def install(error: Exception, times: int) -> list[int]:
+        calls: list[int] = []
+
+        def save_then_fail(session, student_id, solves):
+            save(session, student_id, solves)
+            calls.append(len(solves))
+            if len(calls) <= times:
+                raise error
+
+        monkeypatch.setattr(progress, "_save_solves", save_then_fail)
+        return calls
+
+    return install
+
+
+def test_sync_retries_once_after_integrity_error(session, student, fail_save):
+    """Bài gốc bị xoá giữa lúc đọc và lúc ghi: bỏ phần ghi dở, đọc lại từ đầu rồi ghi đủ."""
+    problem = make_problem(session)
+    make_submission(session, problem, student, status="accepted")
+    session.commit()
+    calls = fail_save(IntegrityError("INSERT", {}, Exception("foreign key")), times=1)
+
+    progress.sync_progress(session, student.user_id)
+
+    assert calls == [1, 1]  # lần hai vẫn thấy thiếu, tức là lần một đã rollback
+    session.rollback()  # chỉ còn những gì đã commit
+    assert progress.solved_problem_ids(session, student.user_id) == {problem.problem_id}
+
+
+@pytest.mark.parametrize(
+    ("error", "attempts"),
+    [(IntegrityError("INSERT", {}, Exception("foreign key")), 2), (RuntimeError("boom"), 1)],
+    ids=["integrity-error-twice", "other-error"],
+)
+def test_sync_raises_when_retry_does_not_apply(session, student, fail_save, error, attempts):
+    make_submission(session, make_problem(session), student, status="accepted")
+    session.commit()
+    calls = fail_save(error, times=2)
+
+    with pytest.raises(type(error)):
+        progress.sync_progress(session, student.user_id)
+
+    assert len(calls) == attempts
+    session.rollback()
+    assert progress.solved_problem_ids(session, student.user_id) == set()
 
 
 def test_sync_ignores_other_students_and_failed_submissions(session, student):

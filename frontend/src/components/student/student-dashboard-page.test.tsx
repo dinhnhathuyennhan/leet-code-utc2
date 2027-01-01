@@ -12,8 +12,11 @@
 import { describe, expect, it, vi, beforeEach } from "vitest";
 import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { http, HttpResponse } from "msw";
 
 import { StudentDashboardPage } from "./student-dashboard-page";
+import { mockTodayDone } from "@/test/fixtures/practice";
+import { server } from "@/test/mocks/server";
 import { renderWithProviders } from "@/test/utils/render";
 
 // Mock dashboard endpoints để không gọi axios thật trong test.
@@ -125,6 +128,32 @@ describe("StudentDashboardPage", () => {
       expect(screen.getByText("Không tìm thấy lớp phù hợp")).toBeInTheDocument();
     });
     expect(screen.queryByText(/Chưa có lớp học phần nào/)).not.toBeInTheDocument();
+  });
+
+  it("shows the streak and today's problem", async () => {
+    renderWithProviders(<StudentDashboardPage />);
+
+    expect(await screen.findByRole("link", { name: "Làm bài" })).toHaveAttribute("href", "/student/practice/problems/102");
+    expect(screen.getByText("3 ngày")).toBeInTheDocument();
+  });
+
+  it("keeps the roadmap link when today's problem is done", async () => {
+    server.use(http.get("http://localhost:8000/practice/today", () => HttpResponse.json(mockTodayDone)));
+    renderWithProviders(<StudentDashboardPage />);
+
+    expect(await screen.findByRole("link", { name: "Tới lộ trình" })).toHaveAttribute("href", "/student/practice");
+  });
+
+  it("keeps the rest of the page usable when today's problem fails to load", async () => {
+    const user = userEvent.setup();
+    server.use(http.get("http://localhost:8000/practice/today", () => HttpResponse.json({}, { status: 500 })));
+    renderWithProviders(<StudentDashboardPage />);
+
+    expect(await screen.findByRole("alert")).toHaveTextContent("Không tải được lửa và bài hôm nay.");
+    expect(screen.getByRole("button", { name: "Thử lại" })).toBeInTheDocument();
+    await screen.findByText("Nhập môn lập trình");
+    await user.type(screen.getByPlaceholderText("Tìm kiếm lớp học phần…"), "Python");
+    expect(screen.queryByText("Nhập môn lập trình")).toBeNull();
   });
 
   it("renders the 3 mini-stat cards on top", async () => {

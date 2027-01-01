@@ -4,6 +4,7 @@ import { History, Route } from "lucide-react";
 
 import { OutlineLink } from "@/components/student/practice/practice-ui";
 import { RoadmapHero, StageMap } from "@/components/student/practice/stage-map";
+import { TodayPanel } from "@/components/student/practice/today-panel";
 import { EmptyState, ErrorState } from "@/components/shared/page-state";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useRoadmap } from "@/lib/hooks/use-practice";
@@ -25,6 +26,8 @@ export default function PracticeRoadmapPage() {
           <History className="size-4" aria-hidden /> {t("practice.history")}
         </OutlineLink>
       </header>
+
+      <TodayPanel showRoadmapLink={false} />
 
       {query.isPending ? (
         <div className="space-y-5" aria-busy="true" aria-label={t("practice.roadmap.loading")}>

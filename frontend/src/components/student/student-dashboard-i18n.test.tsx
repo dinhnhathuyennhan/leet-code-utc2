@@ -87,6 +87,10 @@ describe("i18n — LanguageToggle really changes the content", () => {
     expect(screen.getByPlaceholderText("Search courses…")).toBeInTheDocument();
     expect(screen.getByLabelText("Semester")).toBeInTheDocument();
 
+    // Khung lửa và bài hôm nay cũng đổi theo.
+    expect(await screen.findByRole("link", { name: "Solve it" })).toBeInTheDocument();
+    expect(screen.getByText("3 days")).toBeInTheDocument();
+
     // Nhãn tiếng Việt cũ phải biến mất.
     expect(screen.queryByText("Lớp đang ký")).toBeNull();
     expect(screen.queryByText("Bài hoàn thành")).toBeNull();

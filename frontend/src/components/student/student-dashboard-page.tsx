@@ -13,6 +13,7 @@ import {
 
 import { CourseCard } from "@/components/shared/course-card";
 import { MiniStat } from "@/components/student/mini-stat";
+import { TodayPanel } from "@/components/student/practice/today-panel";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { useAuth } from "@/context/auth-context";
 import { useStudentOverview } from "@/lib/hooks/use-dashboard";
@@ -24,6 +25,7 @@ import type { CourseSummary, CourseView } from "@/lib/types/course";
  * Trang Dashboard sinh viên.
  *
  * Layout:
+ *  - Khung lửa và bài hôm nay (`TodayPanel`).
  *  - Stats row: lớp đang ký, bài hoàn thành, hạn tuần này.
  *  - Toolbar: search + filter học kỳ + view switcher.
  *  - Grid/List card lớp học phần (dùng chung `CourseCard` với trang Lớp học phần
@@ -101,6 +103,9 @@ export function StudentDashboardPage() {
 
   return (
     <div className="space-y-5">
+      {/* ── Lửa và bài hôm nay: tự tải, lỗi không ảnh hưởng phần còn lại ── */}
+      <TodayPanel />
+
       {/* ── Stats row ─────────────────────────────────────────── */}
       <section className="grid grid-cols-1 gap-3 sm:grid-cols-3">
         <MiniStat

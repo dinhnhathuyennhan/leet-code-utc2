@@ -166,6 +166,7 @@ export const practiceMessages = {
   "practice.today.emptyTitle": { vi: "Hôm nay chưa có bài", en: "No problem for today" },
   "practice.today.emptyDesc": { vi: "Chưa có bài phù hợp để giao cho bạn. Hãy quay lại sau nhé.", en: "There is no suitable problem for you yet. Please check back later." },
   "practice.today.loading": { vi: "Đang tải bài hôm nay", en: "Loading today's problem" },
+  "practice.today.staleError": { vi: "Chưa cập nhật được, thông tin có thể đã cũ.", en: "Couldn't refresh, this may be out of date." },
   "practice.today.loadError": { vi: "Không tải được lửa và bài hôm nay.", en: "Couldn't load your streak and today's problem." },
   "practice.streakLit.title": { vi: "Bạn vừa thắp lửa!", en: "You lit your streak!" },
   "practice.streakLit.days.one": { vi: "Chuỗi của bạn: {count} ngày.", en: "Your streak is now {count} day." },

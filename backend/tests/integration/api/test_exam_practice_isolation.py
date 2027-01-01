@@ -239,6 +239,8 @@ class TestSourceProblemDuringAttempt:
             client.post(f"{problem}/submissions", json=body),
             client.get(submission),
             client.post(f"{submission}/regrade"),
+            client.post(f"/ai/review/{practiced.submission_id}"),
+            client.get(f"/ai/review/{practiced.submission_id}/usage"),
         ]
 
     def test_everything_is_locked(self, client, world, practiced, queued):

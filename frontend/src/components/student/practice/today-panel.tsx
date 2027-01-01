@@ -1,5 +1,6 @@
 "use client";
 
+import { useEffect, useRef } from "react";
 import Link from "next/link";
 import { CircleCheck, Flame, RotateCcw, Snowflake } from "lucide-react";
 
@@ -15,12 +16,21 @@ import { cn } from "@/lib/utils";
 /**
  * Khung lửa và bài hôm nay, dùng chung cho trang Lộ trình và trang Tổng quan.
  * `showRoadmapLink`: tắt ở trang Lộ trình vì nút sẽ trỏ về chính trang đó.
+ * `onGraded`: gọi một lần khi bài đang chờ vừa có kết quả, để trang tải lại phần của mình.
  */
-export function TodayPanel({ showRoadmapLink = true }: { showRoadmapLink?: boolean }) {
+export function TodayPanel({ showRoadmapLink = true, onGraded }: { showRoadmapLink?: boolean; onGraded?: () => void }) {
   const { t } = useLocale();
   const query = useToday();
+  const grading = query.data?.streak.waiting === "grading";
+  const wasGrading = useRef(false);
 
-  if (query.isPending) {
+  useEffect(() => {
+    if (wasGrading.current && !grading) onGraded?.();
+    wasGrading.current = grading;
+  }, [grading, onGraded]);
+
+  // Mất mạng ngay lần tải đầu thì query tạm dừng mãi: báo lỗi ở nhánh dưới thay vì hiện khung chờ.
+  if (query.isPending && !query.isPaused) {
     return (
       <div aria-busy="true" aria-label={t("practice.today.loading")}>
         {/* Cao gần bằng khung thật (một cột / hai cột) để nội dung bên dưới không nhảy. */}

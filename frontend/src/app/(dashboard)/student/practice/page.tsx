@@ -27,7 +27,7 @@ export default function PracticeRoadmapPage() {
         </OutlineLink>
       </header>
 
-      <TodayPanel showRoadmapLink={false} />
+      <TodayPanel showRoadmapLink={false} onGraded={() => void query.refetch()} />
 
       {query.isPending ? (
         <div className="space-y-5" aria-busy="true" aria-label={t("practice.roadmap.loading")}>

@@ -220,6 +220,17 @@ describe("TodayPanel: tải và ngôn ngữ", () => {
     await vi.waitFor(() => expect(screen.queryByRole("status")).not.toBeInTheDocument());
   });
 
+  it("mất mạng ngay lần tải đầu: báo lỗi thay vì chờ mãi, có mạng thì tự tải", async () => {
+    onlineManager.setOnline(false);
+    try {
+      renderWithProviders(<TodayPanel />);
+      expect(await screen.findByRole("alert")).toHaveTextContent("Không tải được lửa và bài hôm nay.");
+    } finally {
+      act(() => onlineManager.setOnline(true));
+    }
+    expect(await screen.findByRole("link", { name: "Làm bài" })).toBeInTheDocument();
+  });
+
   it("trình duyệt mất mạng khi tải lại: báo có thể đã cũ, có mạng thì tự hết", async () => {
     const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     renderWithProviders(<TodayPanel />, { queryClient });

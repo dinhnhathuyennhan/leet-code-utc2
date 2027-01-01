@@ -1,13 +1,15 @@
 /** Trang lộ trình `/student/practice`: gọi API thật qua axios + MSW. */
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { screen, within } from "@testing-library/react";
+import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { QueryClient } from "@tanstack/react-query";
 import { http, HttpResponse } from "msw";
 
 import PracticeRoadmapPage from "@/app/(dashboard)/student/practice/page";
 import { LocaleProvider, resetLocaleStore, setStoredLocale } from "@/lib/i18n";
 import type { Roadmap } from "@/lib/types/practice";
-import { mockRoadmap, mockRoadmapStages, mockTodayDone } from "@/test/fixtures/practice";
+import { mockRoadmap, mockRoadmapStages, mockTodayDone, mockTodayGrading } from "@/test/fixtures/practice";
+import { practiceKeys } from "@/lib/hooks/use-practice";
 import { server } from "@/test/mocks/server";
 import { renderWithProviders } from "@/test/utils/render";
 
@@ -58,6 +60,29 @@ describe("PracticeRoadmapPage", () => {
     expect(within(locked).getByText("Chưa mở")).toBeInTheDocument();
     expect(within(locked).queryByRole("link")).not.toBeInTheDocument();
     expect(within(locked).getByText("Qua chặng 2: Mảng và chuỗi để mở.")).toBeInTheDocument();
+  });
+
+  it("bài đang chờ vừa chấm xong: tải lại lộ trình đúng một lần", async () => {
+    let roadmapCalls = 0;
+    let today = mockTodayGrading;
+    server.use(
+      http.get(`${API}/practice/today`, () => HttpResponse.json(today)),
+      http.get(`${API}/practice/roadmap`, () => {
+        roadmapCalls += 1;
+        return HttpResponse.json(mockRoadmap);
+      }),
+    );
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    renderWithProviders(<PracticeRoadmapPage />, { queryClient });
+    await screen.findByText(/Bài của bạn đang được chấm/);
+    await stageItems();
+    expect(roadmapCalls).toBe(1);
+
+    today = mockTodayDone;
+    await act(() => queryClient.refetchQueries({ queryKey: practiceKeys.today() }));
+    await waitFor(() => expect(roadmapCalls).toBe(2));
+    await act(() => queryClient.refetchQueries({ queryKey: practiceKeys.today() }));
+    expect(roadmapCalls).toBe(2);
   });
 
   it("đánh số theo vị trí trong danh sách, không theo position", async () => {

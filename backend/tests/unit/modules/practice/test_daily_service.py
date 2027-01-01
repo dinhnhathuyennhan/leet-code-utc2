@@ -681,6 +681,26 @@ class TestFlow:
         assert (daily.source, daily.done) == (source, redone)
         assert calls == expected
 
+    def test_new_review_with_pending_submission_is_waiting(
+        self, session, student, today, monkeypatch
+    ):
+        """Nộp lại bài cũ, còn đang chấm, rồi mới mở trang: lần đầu đã phải báo đang chấm."""
+        problem = _bank(session)
+        make_solve(session, student, problem)
+        make_submission(
+            session, problem, student, status="pending", submitted_datetime=THIS_MORNING
+        )
+        seen = []
+        real = streak.get_streak
+        monkeypatch.setattr(
+            streak, "get_streak", lambda *args: seen.append(args[-1]) or real(*args)
+        )
+
+        daily = today()
+
+        assert (daily.source, daily.done) == ("review", False)
+        assert seen == [streak.WaitingDays(days=frozenset({TODAY}), reason="grading")]
+
     def test_reads_again_after_lock(self, session, student, today, monkeypatch):
         """Request khác vừa giao bài trong lúc chờ khoá: giữ bài đó, không chọn lại."""
         _first, second = _bank(session, "1"), _bank(session, "2")

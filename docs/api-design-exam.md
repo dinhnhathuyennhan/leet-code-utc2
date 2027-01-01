@@ -22,7 +22,8 @@
 | `timeout` | client | Đồng hồ phía client về 0 |
 | `fullscreen_exit` | client | SV thoát toàn màn hình và không quay lại trong 10 giây (hoặc bấm "Thoát và nộp bài") |
 | `tab_hidden` | client | SV chuyển tab hoặc thu nhỏ cửa sổ |
-| `page_leave` | client/server | SV đóng hoặc tải lại trang. Cũng dùng khi server chốt lượt dở lúc SV mở lại trang hoặc bắt đầu lượt mới |
+| `window_blur` | client | SV chuyển sang cửa sổ khác mà trang thi vẫn hiển thị (vd màn hình thứ hai) và không quay lại trong 5 giây |
+| `page_leave` | client/server | SV đóng, tải lại trang hoặc điều hướng khỏi phòng thi. Cũng dùng khi server chốt lượt dở lúc SV mở lại trang hoặc bắt đầu lượt mới |
 | `server_expired` | server | Đã quá `deadline_at + 30s` mà client chưa nộp (trình duyệt sập, mất mạng). Luồng nền `exam_sweeper` quét khoảng 30 giây một lần, các API đọc của SV cũng chốt luôn khi gặp lượt quá hạn |
 
 - **Thời gian ân hạn** 30 giây sau `deadline_at`: trong khoảng này `submit` vẫn lưu `items` gửi kèm. Sau đó server bỏ qua `items`, nộp bản nháp đã lưu và ghi `end_reason = server_expired`.
@@ -164,7 +165,7 @@ Danh sách gồm mọi SV đang ghi danh, kể cả SV chưa làm bài (`attempt
 
 ### POST /student/courses/{course_id}/exams/{exam_id}/attempts — Bắt đầu lượt
 
-Không có body. Nếu SV còn một lượt `in_progress` (trang cũ bị đóng mà chưa kịp nộp), server chốt lượt đó với `page_leave` trước rồi mới tạo lượt mới.
+Không có body. Nếu SV còn một lượt `in_progress` (trang cũ bị đóng mà chưa kịp nộp), server chốt lượt đó với `page_leave` trước rồi mới tạo lượt mới. Server khoá đọc dòng `exam` và khoá ghi dòng `enrollment` của SV trong lúc tạo lượt: hai request bắt đầu cùng lúc chỉ tạo một lượt, và thao tác đổi/xoá đề (khoá ghi dòng `exam`) không chen vào giữa được.
 
 **Response 201 Created**: `AttemptStartResponse`
 
@@ -181,19 +182,19 @@ Không có body. Nếu SV còn một lượt `in_progress` (trang cũ bị đón
 |---|---|
 | 403 | Không phải Student hoặc chưa ghi danh |
 | 404 | Course hoặc Exam không tồn tại |
-| 409 | Exam chưa mở hoặc đã đóng; Exam chưa có bài; đã dùng hết lượt; hai request bắt đầu cùng lúc (`uq_exam_attempt_no`) |
+| 409 | Exam chưa mở hoặc đã đóng; Exam chưa có bài; đã dùng hết lượt; request khác vừa bắt đầu lượt cùng lúc |
 
 ### PUT /exam-attempts/{attempt_id}/drafts — Lưu nháp
 
 **Request body**: `{ "items": [{ "problem_id": 9, "language": "python", "code": "..." }] }` (tối đa 50 phần tử; `code` được phép rỗng, tối đa `MAX_CODE_BYTES`). Mỗi bài được upsert một bản nháp. Frontend gọi khoảng 15 giây một lần khi code có thay đổi.
 
-**Response 204**. **Lỗi**: 404 khi lượt không phải của SV hoặc bài không thuộc đề; 409 khi lượt đã kết thúc hoặc đã quá hạn ân hạn; 422 khi ngôn ngữ sai hoặc không được bài hỗ trợ.
+**Response 204**. **Lỗi**: 404 khi lượt không phải của SV hoặc bài không thuộc đề; 409 `EXAM_ATTEMPT_ENDED` khi lượt đã kết thúc hoặc đã quá hạn ân hạn; 422 khi ngôn ngữ sai hoặc không được bài hỗ trợ.
 
 ### POST /exam-attempts/{attempt_id}/run — Chạy thử
 
 **Request body**: `{ "problem_id": 9, "language": "python", "code": "..." }`. Chỉ chạy với testcase mẫu, giống `POST .../problems/{id}/run` của bài thường (dùng chung `run_samples` và giới hạn số lần chạy đồng thời).
 
-**Response 200 OK**: `RunResponse`. **Lỗi**: 404, 409 (lượt đã kết thúc hoặc hết giờ), 422.
+**Response 200 OK**: `RunResponse`. **Lỗi**: 404, 422, và 409 với hai loại mã: `EXAM_ATTEMPT_ENDED` khi lượt đã kết thúc hoặc hết giờ (frontend rời phòng thi); mã khác khi chưa chạy thử được, vd đang có lượt chạy thử khác hoặc bài không có testcase mẫu (frontend chỉ báo lỗi, lượt thi vẫn tiếp tục).
 
 ### POST /exam-attempts/{attempt_id}/submit — Nộp bài / kết thúc lượt
 
@@ -201,10 +202,12 @@ Không có body. Nếu SV còn một lượt `in_progress` (trang cũ bị đón
 
 | Field | Kiểu | Ghi chú |
 |---|---|---|
-| reason | `manual` \| `timeout` \| `fullscreen_exit` \| `tab_hidden` \| `page_leave` | mặc định `manual` |
+| reason | `manual` \| `timeout` \| `fullscreen_exit` \| `tab_hidden` \| `window_blur` \| `page_leave` | mặc định `manual` |
 | items | `{problem_id, language, code}[]` \| null | Code mới nhất, được lưu trước khi chốt (nếu chưa quá ân hạn). Khác với API lưu nháp, mục không hợp lệ (bài không thuộc đề, ngôn ngữ lạ hoặc bài không hỗ trợ, code quá `MAX_CODE_BYTES`) **bị bỏ qua chứ không báo lỗi**, để việc chốt lượt không bao giờ hỏng vì một mục sai. Bài có mục bị bỏ dùng bản nháp đã lưu |
 
-Khi trang bị đóng, frontend gửi request bằng `fetch(..., { keepalive: true })` với header `Authorization`. Trình duyệt giới hạn body keepalive khoảng 64KB, nên nếu body lớn hơn thì frontend bỏ `items` và server nộp bản nháp đã lưu.
+Khi trang bị đóng, frontend gửi request bằng `fetch(..., { keepalive: true })` với header `Authorization`. Trình duyệt giới hạn body keepalive khoảng 64KB, nên nếu body lớn hơn thì frontend bỏ `items` và server nộp bản nháp đã lưu. Khi chuyển tab (`tab_hidden`) trang vẫn còn sống, nên body quá giới hạn được gửi bằng request thường kèm đủ `items`.
+
+Nộp lỗi do mạng hoặc 5xx thì frontend giữ phòng thi cùng code, tự nộp lại mỗi 5 giây và chỉ rời phòng thi khi server đã nhận. Nếu lúc nộp lại đã quá ân hạn thì server dùng bản nháp đã lưu.
 
 Gọi lại API này khi lượt đã nộp vẫn nhận 200 kèm kết quả hiện tại (idempotent).
 
@@ -233,5 +236,5 @@ SV thấy điểm và số test đúng ngay khi chấm xong, nhưng không thấ
 ## Ảnh hưởng tới module khác
 
 - **Bảng điểm khoá học**: có thêm `exams`, `exam_scores`, `exam_total` và trọng số `exam_weight_percent` (xem `api-design-course.md`). File xlsx có thêm cột "Kiểm tra: {tên}" và "KIỂM TRA: TỔNG".
-- **Submission**: có thêm `exam_attempt_id`. Danh sách bài nộp của Lesson không gồm bài nộp của Exam. Bài nộp của Exam không dùng được AI review (403) (xem `api-design-submission.md`).
-- **Xoá khoá học**: xoá luôn Exam, lượt làm bài, bản nháp, lượt cấp thêm và bài/testcase/bài nộp của Exam.
+- **Submission**: có thêm `exam_attempt_id`. Danh sách bài nộp của Lesson không gồm bài nộp của Exam. Bài nộp của Exam không dùng được AI review (403). Teacher chủ lớp xem chi tiết, chấm lại bài `internal_error`, sửa điểm và nhận xét qua API `/submissions/{submission_id}` như bài thường (xem `api-design-submission.md`).
+- **Xoá khoá học**: bị chặn (409) khi Exam đã có lượt làm bài, kể cả lượt đang làm hoặc nộp trống. Khi xoá được (hoặc Admin dùng `force=true`) thì xoá luôn Exam, lượt làm bài, bản nháp, lượt cấp thêm và bài/testcase/bài nộp của Exam.

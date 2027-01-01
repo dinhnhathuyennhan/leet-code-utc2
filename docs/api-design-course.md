@@ -143,7 +143,7 @@ Field gửi lên với giá trị `null` sẽ bị **bỏ qua** (giữ nguyên g
 
 **Quyền**: Admin (mọi lớp) hoặc Teacher là chủ lớp (`created_by`). Riêng `force=true` chỉ Admin. Đây là thao tác ghi duy nhất trên lớp học phần mà Admin còn giữ.
 
-Xoá lớp cùng toàn bộ buổi học, bài tập (bản sao trong lớp), testcase của các bài đó và danh sách ghi danh. Bài kiểm tra cũng bị xoá theo: lượt làm bài, bản nháp, lượt cấp thêm, bài và testcase của bài kiểm tra. Bài nộp của bài kiểm tra được đếm cùng bài nộp của buổi học khi kiểm tra 409 và bị xoá khi `force=true`. Đề nguồn trong ngân hàng (`lesson_id = null`, `exam_id = null`) và tài khoản Sinh viên không bị ảnh hưởng.
+Xoá lớp cùng toàn bộ buổi học, bài tập (bản sao trong lớp), testcase của các bài đó và danh sách ghi danh. Bài kiểm tra cũng bị xoá theo: lượt làm bài, bản nháp, lượt cấp thêm, bài và testcase của bài kiểm tra. Bài nộp của bài kiểm tra được đếm cùng bài nộp của buổi học khi kiểm tra 409 và bị xoá khi `force=true`. Lượt làm bài kiểm tra chưa có bài nộp nào (đang làm, nộp trống) cũng bị chặn bằng 409 `COURSE_HAS_SUBMISSIONS`. Đề nguồn trong ngân hàng (`lesson_id = null`, `exam_id = null`) và tài khoản Sinh viên không bị ảnh hưởng.
 
 **Query parameter**
 

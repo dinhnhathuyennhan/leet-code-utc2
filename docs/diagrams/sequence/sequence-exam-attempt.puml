@@ -28,6 +28,7 @@ else Vào toàn màn hình
   FE -> R : POST /student/courses/{cid}/exams/{eid}/attempts
   R -> S : start_attempt()
   S -> DB : Chốt lượt in_progress cũ (page_leave) nếu có;\nkiểm tra khung giờ, số lượt
+  S -> DB : Khoá exam (FOR SHARE), enrollment (FOR UPDATE),\nkiểm tra lại
   S -> DB : INSERT exam_attempt\n(deadline_at = min(now + duration, close_at))
   S --> FE : 201 {attempt, server_now, problems (không hint, test mẫu)}
   FE -> FE : clockOffset = server_now - Date.now()\nbắt đầu đồng hồ, giám sát
@@ -54,13 +55,19 @@ else Thoát toàn màn hình
 else Chuyển tab / thu nhỏ
   BR -> FE : visibilitychange (hidden)
   FE -> R : POST .../submit {reason: tab_hidden} (fetch keepalive)
+else Chuyển sang cửa sổ khác (trang thi vẫn hiển thị)
+  BR -> FE : blur
+  FE --> U : Cảnh báo đếm ngược 5s
+  alt Hết 5s chưa quay lại
+    FE -> R : POST .../submit {reason: window_blur, items}
+  end
 else Đóng / tải lại trang
   BR -> FE : pagehide
   FE -> R : POST .../submit {reason: page_leave} (fetch keepalive)
 end
 
 R -> S : submit_attempt()
-S -> DB : Lưu items (nếu chưa quá deadline + 30s)
+S -> DB : SELECT exam_attempt FOR UPDATE\nlưu items (nếu chưa quá deadline + 30s)
 S -> DB : UPDATE exam_attempt SET status = submitted\nWHERE status = 'in_progress'
 note right : Chỉ một bên chốt được (idempotent)
 S -> DB : INSERT submission (exam_attempt_id, pending)\ncho mỗi bài có code

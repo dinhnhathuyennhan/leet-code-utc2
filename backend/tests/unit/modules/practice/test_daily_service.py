@@ -649,13 +649,13 @@ class TestFlow:
         [
             # (hàm, số dòng daily_problem đã ghi lúc gọi)
             ("review", False, True, [("sync_progress", 0), ("sync_progress", 1), ("get_streak", 1)]),
-            ("review", False, False, [("sync_progress", 0), ("get_streak", 1)]),
+            ("review", False, False, [("sync_progress", 0), ("sync_progress", 1), ("get_streak", 1)]),
             ("review", True, True, [("sync_progress", 1), ("get_streak", 1)]),
             ("bank", False, False, [("sync_progress", 0), ("get_streak", 1)]),
         ],
         ids=["new and done", "new not done", "already assigned", "not review"],
     )
-    def test_sync_again_when_new_review_is_already_done(
+    def test_sync_again_when_review_is_newly_assigned(
         self, session, student, today, monkeypatch, source, assigned, redone, expected
     ):
         """Làm lại bài cũ trước khi mở trang: bài ôn vừa giao đã xong thì lửa phải có ngay."""
@@ -700,6 +700,36 @@ class TestFlow:
 
         assert (daily.source, daily.done) == ("review", False)
         assert seen == [streak.WaitingDays(days=frozenset({TODAY}), reason="grading")]
+
+    def test_yesterday_graded_while_assigning_review_keeps_streak(
+        self, session, student, today, monkeypatch
+    ):
+        """Bài hôm qua chấm xong giữa hai lần đọc chờ: hôm qua phải có lửa, không bị tính là lỡ."""
+        make_solve(session, student, _bank(session, title="Cũ"))
+        late = make_submission(
+            session, _bank(session, title="Mới"), student, status="pending",
+            submitted_datetime=NOON - timedelta(days=1),
+        )
+        real_waiting, real_streak = streak.waiting_days, streak.get_streak
+        calls, seen = [], []
+
+        def waiting_days(*args):
+            calls.append(args)
+            if len(calls) == 2:
+                late.status = "accepted"
+                session.add(late)
+                session.commit()
+            return real_waiting(*args)
+
+        def get_streak(*args):
+            seen.append(real_streak(*args))
+            return seen[-1]
+
+        monkeypatch.setattr(streak, "waiting_days", waiting_days)
+        monkeypatch.setattr(streak, "get_streak", get_streak)
+
+        assert today().source == "review"
+        assert (seen[0].current, seen[0].freezes_left) == (1, 2)
 
     def test_reads_again_after_lock(self, session, student, today, monkeypatch):
         """Request khác vừa giao bài trong lúc chờ khoá: giữ bài đó, không chọn lại."""

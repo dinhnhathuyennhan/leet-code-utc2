@@ -1,13 +1,16 @@
 /** Lịch sử luyện tập `/student/practice/history`: danh sách phân trang và chi tiết (`?submission=`). */
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { screen, waitFor, within } from "@testing-library/react";
+import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { QueryClient } from "@tanstack/react-query";
 import { http, HttpResponse } from "msw";
 
 import PracticeHistoryPage from "@/app/(dashboard)/student/practice/history/page";
 import { LocaleProvider, resetLocaleStore, setStoredLocale } from "@/lib/i18n";
-import { mockPracticeSubmissionDetail, mockPracticeSubmissions, mockRoadmap, mockRoadmapStages } from "@/test/fixtures/practice";
+import { practiceKeys } from "@/lib/hooks/use-practice";
+import {
+  mockPracticeSubmissionDetail, mockPracticeSubmissions, mockRoadmap, mockRoadmapStages, mockToday, mockTodayLit,
+} from "@/test/fixtures/practice";
 import { server } from "@/test/mocks/server";
 import { renderWithProviders } from "@/test/utils/render";
 
@@ -210,6 +213,47 @@ describe("PracticeHistoryPage: chi tiết", () => {
     await waitFor(() => expect(queryClient.isFetching()).toBe(0));
     expect(container.querySelector(".sr-only[aria-live=polite]")).toBeEmptyDOMElement();
   }, 15_000);
+
+  it.each(["mở lúc đang chấm", "chấm lại"])("%s: chấm đúng thì báo vừa thắp lửa", async (situation) => {
+    route.search = "submission=902";
+    let regraded = situation === "mở lúc đang chấm";
+    let polls = 0;
+    server.use(
+      http.get(`${API}/practice/submissions/902`, () => {
+        const status = !regraded ? "internal_error" : (polls += 1) === 1 ? "pending" : "accepted";
+        return HttpResponse.json({ ...mockPracticeSubmissionDetail, status, testcase_results: [] });
+      }),
+      http.post(`${API}/practice/submissions/902/regrade`, () => {
+        regraded = true;
+        return HttpResponse.json({ submission_id: 902, status: "pending" }, { status: 202 });
+      }),
+      http.get(`${API}/practice/today`, () => HttpResponse.json(polls > 1 ? mockTodayLit : mockToday)),
+    );
+    renderWithProviders(<PracticeHistoryPage />);
+    if (situation === "chấm lại") await userEvent.click(await screen.findByRole("button", { name: "Chấm lại" }));
+
+    expect(await screen.findByText("Bạn vừa thắp lửa!", {}, { timeout: 4000 })).toBeInTheDocument();
+    expect(screen.getByText("Chuỗi của bạn: 4 ngày.")).toBeInTheDocument();
+  }, 15_000);
+
+  it("xem bài đã đúng từ trước, lửa được thắp ở nơi khác: không báo", async () => {
+    route.search = "submission=902";
+    let lit = false;
+    server.use(
+      http.get(`${API}/practice/submissions/902`, () =>
+        HttpResponse.json({ ...mockPracticeSubmissionDetail, status: "accepted" })),
+      http.get(`${API}/practice/today`, () => HttpResponse.json(lit ? mockTodayLit : mockToday)),
+    );
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    renderWithProviders(<PracticeHistoryPage />, { queryClient });
+    await screen.findByText(/def count_vowels/);
+    await waitFor(() => expect(queryClient.isFetching()).toBe(0));
+    lit = true;
+    await act(() => queryClient.refetchQueries());
+
+    expect(queryClient.getQueryData(practiceKeys.today())).toEqual(mockTodayLit);
+    expect(screen.queryByText("Bạn vừa thắp lửa!")).not.toBeInTheDocument();
+  });
 
   it("tải lại ngầm bị lỗi thì vẫn giữ chi tiết", async () => {
     route.search = "submission=902";

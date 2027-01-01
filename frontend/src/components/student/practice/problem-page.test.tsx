@@ -8,8 +8,10 @@ import { http, HttpResponse } from "msw";
 import PracticeProblemPage from "@/app/(dashboard)/student/practice/problems/[id]/page";
 import { practiceKeys } from "@/lib/hooks/use-practice";
 import { LocaleProvider, resetLocaleStore, setStoredLocale } from "@/lib/i18n";
-import type { PracticeProblem, Roadmap } from "@/lib/types/practice";
-import { mockPracticeProblem, mockRoadmap, mockRoadmapStages } from "@/test/fixtures/practice";
+import type { PracticeProblem, Roadmap, Today } from "@/lib/types/practice";
+import {
+  mockPracticeProblem, mockRoadmap, mockRoadmapStages, mockToday, mockTodayLit,
+} from "@/test/fixtures/practice";
 import { server } from "@/test/mocks/server";
 import { renderWithProviders } from "@/test/utils/render";
 
@@ -419,5 +421,185 @@ describe("PracticeProblemPage: lỗi", () => {
 
     expect(await screen.findByText("You passed stage 2: Arrays and strings!")).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Go to stage 3: Hash tables" })).toBeInTheDocument();
+  });
+});
+
+const LIT_TITLE = "Bạn vừa thắp lửa!";
+const LIT_DAYS = "Chuỗi của bạn: 4 ngày.";
+
+/** Như `mockApi`, thêm lửa: `today` trước khi có bài `accepted`, sau đó là `lit`. */
+function mockStreakApi({
+  today = mockToday, lit = mockTodayLit, ...options
+}: Parameters<typeof mockApi>[0] & { today?: Today; lit?: Today } = {}) {
+  const state = mockApi({ after: mockRoadmap, ...options });
+  server.use(http.get(`${API}/practice/today`, () => HttpResponse.json(state.accepted ? lit : today)));
+  return state;
+}
+
+const newClient = () => new QueryClient({ defaultOptions: { queries: { retry: false } } });
+
+/** Chờ kết quả "đúng" hiện ra và mọi dữ liệu tải lại xong. */
+async function settled(queryClient: QueryClient) {
+  await screen.findByRole("link", { name: "Về danh sách bài của chặng" });
+  await waitFor(() => expect(queryClient.isFetching()).toBe(0));
+}
+
+const todayLit = (queryClient: QueryClient) => queryClient.getQueryData<Today>(practiceKeys.today())?.streak.lit_today;
+
+describe("PracticeProblemPage: thắp lửa", () => {
+  it("lần đầu trong ngày: báo số ngày mới, đọc qua vùng có sẵn, cuộn một lần", async () => {
+    mockStreakApi();
+    const user = await renderPage();
+    const regions = () => [...document.querySelectorAll(".sr-only[aria-live=polite]")];
+    const before = regions();
+    expect(before).toHaveLength(2);
+    before.forEach((region) => expect(region).toBeEmptyDOMElement());
+
+    await user.click(submitButton());
+
+    expect(await screen.findByText(LIT_TITLE)).toBeInTheDocument();
+    expect(screen.getByText(LIT_DAYS)).toBeInTheDocument();
+    expect(regions()).toEqual(before);
+    expect(before[1]).toHaveTextContent(`${LIT_TITLE} ${LIT_DAYS}`);
+    await waitFor(() => expect(Element.prototype.scrollIntoView).toHaveBeenCalledTimes(1));
+  });
+
+  it("nộp đúng lần nữa trên cùng trang: không báo lại", async () => {
+    mockStreakApi();
+    const queryClient = newClient();
+    const user = await renderPage(queryClient);
+    await user.click(submitButton());
+    await screen.findByText(LIT_TITLE);
+    await waitFor(() => expect(queryClient.isFetching()).toBe(0));
+
+    await user.click(submitButton());
+    await settled(queryClient);
+
+    expect(screen.queryByText(LIT_TITLE)).not.toBeInTheDocument();
+  });
+
+  it("hôm nay đã thắp từ trước (bài thứ hai trong ngày): không báo", async () => {
+    mockStreakApi({ today: mockTodayLit });
+    const queryClient = newClient();
+    const user = await renderPage(queryClient);
+    await user.click(submitButton());
+    await settled(queryClient);
+
+    expect(screen.queryByText(LIT_TITLE)).not.toBeInTheDocument();
+  });
+
+  it("nộp sai thì không báo, kể cả khi lửa được thắp ở nơi khác", async () => {
+    mockStreakApi({ results: ["wrong_answer"] });
+    const queryClient = newClient();
+    const user = await renderPage(queryClient);
+    await user.click(submitButton());
+    await screen.findByText("Sai kết quả");
+    server.use(http.get(`${API}/practice/today`, () => HttpResponse.json(mockTodayLit)));
+    await act(() => queryClient.refetchQueries());
+
+    expect(todayLit(queryClient)).toBe(true);
+    expect(screen.queryByText(LIT_TITLE)).not.toBeInTheDocument();
+  });
+
+  it("chấm xong sau nửa đêm: ngày mới chưa thắp thì không báo", async () => {
+    mockStreakApi({ lit: { ...mockToday, date: "2027-01-16" } });
+    const queryClient = newClient();
+    const user = await renderPage(queryClient);
+    await user.click(submitButton());
+    await settled(queryClient);
+
+    expect(screen.queryByText(LIT_TITLE)).not.toBeInTheDocument();
+  });
+
+  it("đã sang ngày khác: lửa của ngày mới không so với mốc ngày cũ", async () => {
+    mockStreakApi({ lit: { ...mockTodayLit, date: "2027-01-16" } });
+    const queryClient = newClient();
+    const user = await renderPage(queryClient);
+    await user.click(submitButton());
+    await settled(queryClient);
+
+    expect(screen.queryByText(LIT_TITLE)).not.toBeInTheDocument();
+  });
+
+  it.each(["đang tải", "bị lỗi"])("cache cũ ghi chưa thắp, dữ liệu mới %s lúc nộp: không báo nhầm", async (situation) => {
+    const queryClient = newClient();
+    queryClient.setQueryData(practiceKeys.today(), mockToday);
+    mockStreakApi({ today: mockTodayLit });
+    let release = () => {};
+    const gate = new Promise<void>((resolve) => { release = resolve; });
+    server.use(http.get(`${API}/practice/today`, async () => {
+      if (situation === "bị lỗi") return HttpResponse.json({}, { status: 500 });
+      await gate;
+      return HttpResponse.json(mockTodayLit);
+    }, { once: true }));
+    const user = await renderPage(queryClient);
+    if (situation === "bị lỗi") {
+      await waitFor(() => expect(queryClient.getQueryState(practiceKeys.today())?.status).toBe("error"));
+    }
+    await user.click(submitButton());
+    await screen.findByRole("link", { name: "Về danh sách bài của chặng" });
+    release();
+    await waitFor(() => expect(queryClient.isFetching()).toBe(0));
+
+    expect(todayLit(queryClient)).toBe(true);
+    expect(screen.queryByText(LIT_TITLE)).not.toBeInTheDocument();
+  });
+
+  it("lần tải lửa đầu bị lỗi: tải lại lúc nộp và vẫn báo", async () => {
+    mockStreakApi({ results: ["pending", "accepted"] });
+    server.use(http.get(`${API}/practice/today`, () => HttpResponse.json({}, { status: 500 }), { once: true }));
+    const queryClient = newClient();
+    const user = await renderPage(queryClient);
+    await waitFor(() => expect(queryClient.getQueryState(practiceKeys.today())?.status).toBe("error"));
+    await user.click(submitButton());
+
+    expect(await screen.findByText(LIT_TITLE, {}, { timeout: 4000 })).toBeInTheDocument();
+  }, 15_000);
+
+  it("chấm lại bài lỗi hệ thống rồi đúng thì báo", async () => {
+    // Như backend: ngay sau khi chấm lại bài còn đang chấm.
+    mockStreakApi({ results: ["internal_error", "pending", "accepted"] });
+    const user = await renderPage();
+    await user.click(submitButton());
+    await user.click(await screen.findByRole("button", { name: "Chấm lại" }));
+
+    expect(await screen.findByText(LIT_TITLE, {}, { timeout: 4000 })).toBeInTheDocument();
+  }, 15_000);
+
+  it.each(["lửa về trước", "lộ trình về trước"])("vừa qua chặng vừa thắp lửa (%s): qua chặng đứng trên và chỉ nó cuộn", async (order) => {
+    const state = mockStreakApi({ after: AFTER_PASS });
+    let release = () => {};
+    const gate = new Promise<void>((resolve) => { release = resolve; });
+    const slow = order === "lửa về trước" ? "roadmap" : "today";
+    server.use(http.get(`${API}/practice/${slow}`, async () => {
+      if (!state.accepted) return HttpResponse.json(slow === "roadmap" ? mockRoadmap : mockToday);
+      await gate;
+      return HttpResponse.json(slow === "roadmap" ? AFTER_PASS : mockTodayLit);
+    }));
+    const scrolled: (string | null)[] = [];
+    Element.prototype.scrollIntoView = vi.fn(function (this: Element) { scrolled.push(this.textContent); });
+    const user = await renderPage();
+    await user.click(submitButton());
+    await screen.findByText(slow === "roadmap" ? LIT_TITLE : PASSED_TEXT);
+    release();
+
+    const passed = await screen.findByText(PASSED_TEXT);
+    const lit = await screen.findByText(LIT_TITLE);
+    expect(passed.compareDocumentPosition(lit) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    // Lộ trình về trước thì qua chặng đã cuộn xong khi lửa mới về.
+    await waitFor(() => expect(scrolled).toHaveLength(1));
+    expect(scrolled[0]).toContain(PASSED_TEXT);
+  });
+
+  it("tiếng Anh, chuỗi 1 ngày dùng số ít", async () => {
+    setStoredLocale("en");
+    mockStreakApi({ lit: { ...mockTodayLit, streak: { ...mockTodayLit.streak, current: 1 } } });
+    const user = userEvent.setup();
+    renderWithProviders(<LocaleProvider><PracticeProblemPage /></LocaleProvider>);
+    await screen.findByRole("link", { name: "Stage 2: Arrays and strings" });
+    await user.click(screen.getByRole("button", { name: /Submit/ }));
+
+    expect(await screen.findByText("You lit your streak!")).toBeInTheDocument();
+    expect(screen.getByText("Your streak is now 1 day.")).toBeInTheDocument();
   });
 });

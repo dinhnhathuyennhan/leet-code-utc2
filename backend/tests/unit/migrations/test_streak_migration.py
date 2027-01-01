@@ -162,6 +162,8 @@ def test_postgres_sql_renders():
     downgrade_sql = _offline_postgres_sql(migration.downgrade)
 
     assert upgrade_sql.count("CREATE TABLE") == len(NEW_TABLES)
+    assert upgrade_sql.count("student_id UUID NOT NULL") == len(NEW_TABLES)
+    assert "late BOOLEAN DEFAULT false NOT NULL" in upgrade_sql
     assert "NOT (EXISTS" in upgrade_sql
     assert "UPDATE problem_solve SET counts_for_streak=false" in upgrade_sql
     assert downgrade_sql.count("DROP TABLE") == len(NEW_TABLES)

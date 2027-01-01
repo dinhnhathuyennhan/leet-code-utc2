@@ -18,5 +18,6 @@ def eligible_problem_filters() -> tuple:
         col(Problem.practice_enabled).is_(True),
         select(Testcase.testcase_id)
         .where(col(Testcase.problem_id) == col(Problem.problem_id))
+        .correlate(Problem)  # truy vấn ngoài có thể cũng join Testcase
         .exists(),
     )

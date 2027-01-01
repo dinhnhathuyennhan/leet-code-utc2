@@ -4,7 +4,7 @@ import pytest
 from sqlmodel import Session, select
 
 from app.core.dependencies import Role
-from app.models import Problem
+from app.models import Problem, Testcase
 from app.modules.practice.eligibility import eligible_problem_filters
 from tests.support.fixtures.builders import (
     make_course,
@@ -53,3 +53,16 @@ def test_problem_without_testcase_rows_is_not_eligible(fk_session: Session, decl
     make_problem(fk_session, total_number_testcase=declared)
 
     assert _eligible_ids(fk_session) == [other.problem_id]
+
+
+def test_filters_work_when_query_already_joins_testcase(fk_session: Session):
+    testcase = make_testcase(fk_session, make_problem(fk_session))
+    make_testcase(fk_session, make_problem(fk_session, title="Off", practice_enabled=False))
+
+    found = fk_session.exec(
+        select(Testcase.testcase_id)
+        .join(Problem, Problem.problem_id == Testcase.problem_id)
+        .where(*eligible_problem_filters())
+    ).all()
+
+    assert found == [testcase.testcase_id]

@@ -290,7 +290,7 @@ Chặng công bố được từng cái một, nên có thể ra mắt với 3�
 
 ## 14. Kết quả review
 
-Một agent độc lập đọc bản đầu và đối chiếu với code, nêu 20 mục. Các thay đổi chính:
+Một người review độc lập đọc bản đầu và đối chiếu với code, nêu 20 mục. Các thay đổi chính:
 
 | Lỗ hổng ở bản đầu | Cách xử lý |
 |---|---|

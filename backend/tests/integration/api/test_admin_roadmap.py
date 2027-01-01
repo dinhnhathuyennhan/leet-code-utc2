@@ -27,6 +27,7 @@ from tests.support.fixtures.builders import (
     make_solve,
     make_stage,
     make_stage_item,
+    make_testcase,
     make_user,
 )
 from tests.support.query_counter import count_queries
@@ -56,7 +57,10 @@ def api(client, admin):
 
 
 def _bank(session: Session, title: str = "Bài", **overrides):
-    return make_problem(session, title=title, **{"total_number_testcase": 10, **overrides})
+    problem = make_problem(session, title=title, **{"total_number_testcase": 10, **overrides})
+    if problem.total_number_testcase:
+        make_testcase(session, problem)
+    return problem
 
 
 def _fill(session: Session, stage: RoadmapStage, sections=FULL_SECTIONS) -> list:
@@ -698,6 +702,8 @@ def test_health_counts_students_with_fewer_than_seven_unsolved(api, session):
         make_problem(session, make_lesson(session, course), total_number_testcase=10),
         _bank(session, "Tắt", practice_enabled=False),
         _bank(session, "Trống", total_number_testcase=0),
+        # Chỉ có con số total_number_testcase, không có dòng testcase nào
+        make_problem(session, title="Đếm khống", total_number_testcase=10),
     ]
     enough = make_user(session, "enough", Role.STUDENT)  # còn đúng 7 bài
     low = make_user(session, "low", Role.STUDENT)  # còn 6 bài, mở hai chặng vẫn đếm một lần

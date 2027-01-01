@@ -12,6 +12,7 @@ from sqlmodel import Session, col, select
 
 from app.core.exceptions import ConflictError, InvalidFormatError, NotFoundError
 from app.models import Problem, ProblemSolve, RoadmapItem, RoadmapStage, StudentStage
+from app.modules.practice.eligibility import eligible_problem_filters
 from app.modules.practice.schemas import (
     AdminStageItem,
     AdminStageResponse,
@@ -357,11 +358,7 @@ def unpublish_stage(session: Session, stage_id: int) -> AdminStageResponse:
 
 def get_health(session: Session) -> RoadmapHealthResponse:
     """Chặng còn thiếu gì, và bao nhiêu sinh viên trong lộ trình sắp hết bài mới."""
-    eligible = (
-        col(Problem.lesson_id).is_(None),
-        col(Problem.practice_enabled).is_(True),
-        col(Problem.total_number_testcase) > 0,
-    )
+    eligible = eligible_problem_filters()
     eligible_problems = session.exec(
         select(func.count()).select_from(Problem).where(*eligible)
     ).one()

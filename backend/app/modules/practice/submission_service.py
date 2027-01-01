@@ -13,16 +13,16 @@ router không enqueue.
 ``sync_progress`` commit session nên chỉ được gọi trước khi khoá.
 """
 
-from datetime import datetime
+from datetime import date, datetime
 from uuid import UUID
 
 from sqlalchemy.orm import aliased, load_only
 from sqlmodel import Session, col, func, select
 
 from app.core.exceptions import ConflictError, NotFoundError
-from app.core.utils.datetime_utils import now_utc
+from app.core.utils.datetime_utils import VN_TZ, now_utc
 from app.models import Problem, ProblemSolve, RoadmapItem, Submission, Testcase, User
-from app.modules.practice import progress
+from app.modules.practice import daily_service, progress
 from app.modules.practice.schemas import (
     PracticeProblemResponse,
     PracticeSubmissionDetailResponse,
@@ -69,14 +69,16 @@ def _open_stage_id(session: Session, problem_id: int, student_id: UUID) -> int |
     return stage_id if stage_id in progress.unlocked_stage_ids(session, student_id) else None
 
 
-def _can_open(session: Session, problem_id: int, student_id: UUID) -> bool:
+def _can_open(session: Session, problem_id: int, student_id: UUID, today: date) -> bool:
+    """Chặng đang mở, đã từng nộp, hoặc là bài hôm nay của ``today`` hay hôm trước đó."""
     if _open_stage_id(session, problem_id, student_id) is not None:
         return True
-    return session.exec(
+    submitted = session.exec(
         select(Submission.submission_id)
         .where(Submission.problem_id == problem_id, Submission.student_id == student_id)
         .limit(1)
     ).first() is not None
+    return submitted or daily_service.is_daily_problem(session, problem_id, student_id, today)
 
 
 def _get_open_problem(
@@ -87,11 +89,12 @@ def _get_open_problem(
     Chưa đạt thì bù tiến độ một lần rồi xét lại, vì sinh viên có thể mở thẳng link bài khi chưa
     từng vào trang lộ trình. ``synced``: nơi gọi vừa bù rồi, không làm lại.
     """
+    today = now_utc().astimezone(VN_TZ).date()
     problem = _get_bank_problem(session, problem_id)
-    can_open = _can_open(session, problem_id, student_id)
+    can_open = _can_open(session, problem_id, student_id, today)
     if not can_open and not synced:
         progress.sync_progress(session, student_id)
-        can_open = _can_open(session, problem_id, student_id)
+        can_open = _can_open(session, problem_id, student_id, today)
         problem = _get_bank_problem(session, problem_id)  # commit làm hết hạn dữ liệu đã đọc
     if not can_open:
         raise NotFoundError("Không tìm thấy bài tập")

@@ -413,7 +413,7 @@ def test_sync_query_count_does_not_grow(session, engine):
     large = measure(student_solving("6451000012", everything))
 
     assert large == small
-    assert small[1] <= 3
+    assert small[1] <= 6  # 1 bài đã giải, 3 ngày có lửa, 2 chặng
 
 
 def test_core_functions_do_not_commit(session, student):

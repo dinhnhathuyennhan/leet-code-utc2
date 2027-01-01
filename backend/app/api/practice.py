@@ -5,13 +5,14 @@ from app.core.database import get_session
 from app.core.dependencies import Role, require_role
 from app.core.schemas import MAX_DB_INT, MIN_DB_INT, PathId
 from app.models import User
-from app.modules.practice import roadmap_service, submission_service
+from app.modules.practice import daily_service, roadmap_service, submission_service
 from app.modules.practice.schemas import (
     PracticeProblemResponse,
     PracticeSubmissionDetailResponse,
     PracticeSubmissionListResponse,
     RoadmapResponse,
     StageDetailResponse,
+    TodayResponse,
 )
 from app.modules.submissions.judge0.schemas import (
     CodeRequest,
@@ -20,6 +21,14 @@ from app.modules.submissions.judge0.schemas import (
 )
 
 router = APIRouter(prefix="/practice", tags=["practice"])
+
+
+@router.get("/today", response_model=TodayResponse)
+def get_today_route(
+    session: Session = Depends(get_session),
+    current_user: User = Depends(require_role(Role.STUDENT)),
+) -> TodayResponse:
+    return daily_service.get_today(session, current_user)
 
 
 @router.get("/roadmap", response_model=RoadmapResponse)

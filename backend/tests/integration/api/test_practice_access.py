@@ -18,7 +18,12 @@ from app.core.exceptions import AppError
 from app.core.utils.datetime_utils import VN_TZ
 from app.main import app
 from app.models import User
-from app.modules.practice import admin_service, roadmap_service, submission_service
+from app.modules.practice import (
+    admin_service,
+    daily_service,
+    roadmap_service,
+    submission_service,
+)
 from tests.support.fixtures.builders import make_user
 
 pytest_plugins = ("tests.support.fixtures.api_fixtures",)
@@ -46,6 +51,7 @@ class Endpoint:
 
 
 ENDPOINTS = [
+    Endpoint("GET", "/practice/today", Role.STUDENT, daily_service, "get_today"),
     Endpoint("GET", "/practice/roadmap", Role.STUDENT, roadmap_service, "get_roadmap"),
     Endpoint("GET", "/practice/stages/1", Role.STUDENT, roadmap_service, "get_stage"),
     Endpoint("GET", "/practice/problems/1", Role.STUDENT, submission_service, "get_problem"),

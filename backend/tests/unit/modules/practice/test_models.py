@@ -4,21 +4,34 @@ Dùng ``fk_session`` (SQLite bật kiểm tra khoá ngoại) để CASCADE/RESTR
 thật như trên PostgreSQL.
 """
 
+from datetime import date
+
 import pytest
 from sqlalchemy.exc import IntegrityError
 from sqlmodel import Session, select
 
 from app.core.dependencies import Role
-from app.models import Course, Problem, ProblemSolve, RoadmapItem, RoadmapStage, StudentStage
+from app.models import (
+    Course,
+    DailyProblem,
+    Problem,
+    ProblemSolve,
+    RoadmapItem,
+    RoadmapStage,
+    StreakDay,
+    StudentStage,
+)
 from app.modules.courses.service import delete_course
 from tests.support.fixtures.builders import (
     make_course,
+    make_daily_problem,
     make_enrollment,
     make_lesson,
     make_problem,
     make_solve,
     make_stage,
     make_stage_item,
+    make_streak_day,
     make_submission,
     make_user,
 )
@@ -140,3 +153,40 @@ def test_defaults_of_new_columns(fk_session: Session, student):
     assert solve.counts_for_streak is True
     assert stage.status == "draft"
     assert (stage.summary_vi, stage.summary_en, stage.reading_vi, stage.reading_en) == ("",) * 4
+
+
+def test_deleting_problem_cascades_daily_problem_but_keeps_streak_day(fk_session: Session, student):
+    problem = make_problem(fk_session)
+    make_daily_problem(fk_session, student, problem, date(2026, 1, 10))
+    make_streak_day(fk_session, student, date(2026, 1, 10))
+    fk_session.commit()
+
+    fk_session.delete(problem)
+    fk_session.commit()
+
+    assert fk_session.exec(select(DailyProblem)).all() == []
+    assert [row.day for row in fk_session.exec(select(StreakDay))] == [date(2026, 1, 10)]
+
+
+def test_force_delete_course_with_daily_problem_keeps_streak(fk_session: Session, student):
+    admin = make_user(fk_session, "AD001", Role.ADMIN)
+    teacher = make_user(fk_session, "GV001", Role.TEACHER)
+    course = make_course(fk_session, teacher, "C1")
+    problem = make_problem(fk_session, make_lesson(fk_session, course))
+    make_submission(fk_session, problem, student, status="accepted")
+    make_daily_problem(fk_session, student, problem, date(2026, 1, 10))
+    make_streak_day(fk_session, student, date(2026, 1, 10))
+    fk_session.commit()
+
+    delete_course("C1", fk_session, admin, force=True)
+
+    assert fk_session.get(Course, "C1") is None
+    assert fk_session.exec(select(DailyProblem)).all() == []
+    assert len(fk_session.exec(select(StreakDay)).all()) == 1
+
+
+def test_defaults_of_streak_day(fk_session: Session, student):
+    fk_session.add(StreakDay(student_id=student.user_id, day=date(2026, 1, 1), kind="solved"))
+    fk_session.commit()
+
+    assert fk_session.exec(select(StreakDay)).one().late is False

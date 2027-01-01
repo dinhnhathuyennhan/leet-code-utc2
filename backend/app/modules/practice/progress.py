@@ -1,7 +1,8 @@
-"""Tiến độ luyện tập: bài đã giải và chặng đã mở/đã qua của sinh viên.
+"""Tiến độ luyện tập: bài đã giải, ngày có lửa và chặng đã mở/đã qua của sinh viên.
 
-Mọi thứ ở đây tính lại được từ bài nộp ``accepted`` và lộ trình đang công bố, nên lần ghi bị
-lỗi được ``sync_progress`` bù lại (docs/proposals/practice-roadmap.md, mục 3.3 và 7).
+Mọi thứ ở đây tính lại được từ bài nộp ``accepted``, bài ôn đã giao và lộ trình đang công bố,
+nên lần ghi bị lỗi được ``sync_progress`` bù lại (docs/proposals/practice-roadmap.md, mục 3.3,
+4 và 7). Máy chấm import module này, nên không được import ``streak`` ở đây.
 
 **Hai worker cùng ghi cho một sinh viên.** Ở READ COMMITTED, hai transaction ghi bài đúng thứ
 4 và thứ 5 không thấy dòng chưa commit của nhau, nên cùng kết luận "chưa đủ bài" và chặng bị
@@ -14,7 +15,7 @@ người trước đã commit. ``ON CONFLICT`` là lớp chặn trùng khoá th�
 
 import logging
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import date, datetime, timedelta
 from uuid import UUID
 
 from sqlalchemy import Engine, and_, func, or_, text
@@ -22,8 +23,18 @@ from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 from sqlmodel import Session, select
 
-from app.core.utils.datetime_utils import now_utc
-from app.models import Problem, ProblemSolve, RoadmapItem, RoadmapStage, StudentStage, Submission, User
+from app.core.utils.datetime_utils import VN_TZ, now_utc
+from app.models import (
+    DailyProblem,
+    Problem,
+    ProblemSolve,
+    RoadmapItem,
+    RoadmapStage,
+    StreakDay,
+    StudentStage,
+    Submission,
+    User,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -39,6 +50,16 @@ class _StageChange:
 
     stage_id: int
     passed_via: str | None
+
+
+def vn_date(at: datetime) -> date:
+    """Ngày theo giờ Việt Nam của một thời điểm."""
+    return at.astimezone(VN_TZ).date()
+
+
+def is_review_on_time(assigned: date, submitted: date) -> bool:
+    """Bài ôn giao ngày ``assigned`` chỉ cho lửa khi nộp trong ngày đó hoặc ngày hôm sau."""
+    return assigned <= submitted <= assigned + timedelta(days=1)
 
 
 def record_accepted(submission_id: int, bind: Engine) -> None:
@@ -111,6 +132,9 @@ def _sync(session: Session, student_id: UUID) -> None:
     if _unrecorded_solves(session, student_id):
         _lock_student(session, student_id)
         _save_solves(session, student_id, _unrecorded_solves(session, student_id))
+    if _unrecorded_streak_days(session, student_id):
+        _lock_student(session, student_id)
+        _save_streak_days(session, student_id, _unrecorded_streak_days(session, student_id))
     _recompute(session, student_id)
 
 
@@ -178,6 +202,57 @@ def _save_solves(session: Session, student_id: UUID, solves: list[tuple[int, dat
         index_elements=["student_id", "problem_id"],
         set_={"first_solved_at": stmt.excluded.first_solved_at},
         where=stmt.excluded.first_solved_at < ProblemSolve.first_solved_at,
+    ))
+
+
+def _unrecorded_streak_days(session: Session, student_id: UUID) -> dict[date, str]:
+    """Ngày có lửa -> ``kind``, gồm ngày chưa ghi và ngày ``review`` cần lên ``solved``.
+
+    Tính theo giờ nộp. Đổi sang ngày ở Python vì SQLite (test) không biết múi giờ.
+    """
+    days: dict[date, str] = {}
+    # Khớp đúng id bài ngân hàng nên bài ôn nộp bằng bản sao trên lớp không lọt vào đây
+    for assigned, submitted_at in session.exec(
+        select(DailyProblem.day, Submission.submitted_datetime)
+        .join(Submission, and_(
+            Submission.problem_id == DailyProblem.problem_id,
+            Submission.student_id == DailyProblem.student_id,
+        ))
+        .where(
+            DailyProblem.student_id == student_id,
+            DailyProblem.source == "review",
+            Submission.status == "accepted",
+        )
+    ):
+        submitted = vn_date(submitted_at)
+        if is_review_on_time(assigned, submitted):
+            days[submitted] = "review"
+    for solved_at in session.exec(
+        select(ProblemSolve.first_solved_at)
+        .where(ProblemSolve.student_id == student_id, ProblemSolve.counts_for_streak.is_(True))
+    ):
+        days[vn_date(solved_at)] = "solved"
+    recorded = dict(session.exec(
+        select(StreakDay.day, StreakDay.kind).where(StreakDay.student_id == student_id)
+    ).all())
+    return {
+        day: kind for day, kind in days.items() if recorded.get(day) not in (kind, "solved")
+    }
+
+
+def _save_streak_days(session: Session, student_id: UUID, days: dict[date, str]) -> None:
+    """Thêm ngày có lửa; trùng khoá thì chỉ nâng ``review`` lên ``solved``, giữ nguyên ``late``."""
+    if not days:  # người giữ khoá trước đã ghi đủ
+        return
+    yesterday = vn_date(now_utc()) - timedelta(days=1)
+    stmt = _insert(session, StreakDay).values([
+        {"student_id": student_id, "day": day, "kind": kind, "late": day < yesterday}
+        for day, kind in sorted(days.items())
+    ])
+    session.exec(stmt.on_conflict_do_update(
+        index_elements=["student_id", "day"],
+        set_={"kind": stmt.excluded.kind},
+        where=and_(StreakDay.kind == "review", stmt.excluded.kind == "solved"),
     ))
 
 

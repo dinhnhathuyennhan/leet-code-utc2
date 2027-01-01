@@ -64,7 +64,7 @@ Bài của chặng thuộc một trong ba phần (`section`): `practice` (luyệ
 
 Sinh viên vào được một bài ngân hàng khi bài thuộc chặng **đang công bố và đã mở với họ**, hoặc họ **đã từng nộp chính bài đó** ở khu luyện tập. Còn lại trả 404. Áp dụng cho ba endpoint dưới đây.
 
-**Đang thi thì khoá bài gốc.** Khi sinh viên có lượt thi chưa nộp mà đề chứa bản sao của bài này, xem đề, chạy thử, nộp, xem chi tiết bài nộp cũ và chấm lại đều trả 409 `PROBLEM_IN_EXAM`. Nộp bài thi xong thì vào lại được. Nhờ vậy không ai dùng khu luyện tập để biết trước kết quả testcase ẩn của đề.
+**Đang thi thì khoá bài gốc.** Khi sinh viên có lượt thi chưa nộp mà đề chứa bản sao của bài này, xem đề, chạy thử, nộp, xem chi tiết bài nộp cũ, chấm lại và AI review đều trả 409 `PROBLEM_IN_EXAM`. Nộp bài thi xong thì vào lại được. Nhờ vậy không ai dùng khu luyện tập để biết trước kết quả testcase ẩn của đề.
 
 ### GET /practice/problems/{problem_id} — Đề bài
 
@@ -296,6 +296,7 @@ Migration `d7e8f9a0b1c2`. Sơ đồ: [diagrams/erd.puml](diagrams/erd.puml).
 - Khi lộ trình **chưa có chặng nào**, hai request tạo chặng đầu tiên cùng lúc có thể cùng nhận `position = 1`, vì chưa có dòng nào để khoá. Thứ tự vẫn ổn định theo `stage_id`; đổi thứ tự một lần là đánh số lại.
 - Admin đổi chữ ký của bài ngân hàng đúng lúc tiến độ của một sinh viên đang được ghi thì bài đó có thể vẫn được tính là đã giải với sinh viên này.
 - Bài trong lộ trình có thể được giảng viên giao trên lớp. API danh sách và chi tiết đề trả `in_roadmap` để tránh dùng những bài này làm bài kiểm tra.
+- Khoá bài gốc chỉ áp dụng trong lúc đang thi. Đề cho **nhiều lượt** thì giữa hai lượt, sinh viên từng vào được bài gốc có thể luyện nó trước khi thi lại. Muốn tránh thì cho một lượt, hoặc dùng bài tạo riêng cho đề.
 
 ## Chưa triển khai
 

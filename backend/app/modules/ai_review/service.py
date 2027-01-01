@@ -24,6 +24,7 @@ from app.modules.ai_review.schemas import (
     AIReviewResponse,
     AIReviewUsageResponse,
 )
+from app.modules.practice.exam_lock import require_not_in_running_exam
 
 logger = logging.getLogger(__name__)
 
@@ -214,6 +215,7 @@ def _own_submission(session: Session, submission_id: int, current_user: User) ->
         raise NotFoundError("Không tìm thấy bài nộp")
     if submission.exam_attempt_id is not None:
         raise ForbiddenError("Bài nộp của bài kiểm tra không dùng được AI review")
+    require_not_in_running_exam(session, submission.problem_id, current_user.user_id)
     return submission
 
 

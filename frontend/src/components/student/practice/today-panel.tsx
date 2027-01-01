@@ -2,17 +2,16 @@
 
 import { useEffect, useRef } from "react";
 import Link from "next/link";
-import { CircleCheck, Flame, RotateCcw, Snowflake } from "lucide-react";
+import { CircleCheck, RotateCcw, Snowflake } from "lucide-react";
 
 import { LevelBadge, OutlineLink, PrimaryLink } from "@/components/student/practice/practice-ui";
 import { StreakCalendar } from "@/components/student/practice/streak-calendar";
-import { BurningFlame } from "@/components/student/practice/streak-flame";
+import { flameTier, StreakFlame } from "@/components/student/practice/streak-flame";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useToday } from "@/lib/hooks/use-practice";
 import { useLocale } from "@/lib/i18n";
 import type { DailyProblem, Streak } from "@/lib/types/practice";
-import { cn } from "@/lib/utils";
 
 /**
  * Khung lửa và bài hôm nay, dùng chung cho trang Lộ trình và trang Tổng quan.
@@ -86,18 +85,8 @@ function StreakSummary({ streak }: { streak: Streak }) {
   return (
     <section aria-labelledby="streak-title" className="min-w-0 space-y-3 p-4 sm:p-5 lg:col-start-1 lg:row-start-1">
       <div className="flex items-center gap-4">
-        <span
-          data-testid="streak-flame"
-          data-lit={lit}
-          aria-hidden
-          className={cn(
-            "flex size-16 shrink-0 items-center justify-center rounded-2xl",
-            lit ? "bg-gradient-to-t from-orange-500 to-amber-300 text-white" : "border-2 border-dashed bg-muted text-muted-foreground",
-          )}
-        >
-          {lit
-            ? <BurningFlame className="size-11" outerClassName="text-white" innerClassName="text-amber-400" />
-            : <Flame className="size-9" />}
+        <span data-testid="streak-flame" data-lit={lit} aria-hidden>
+          <StreakFlame tier={lit ? flameTier(streak.current) : undefined} className="h-20 w-16" />
         </span>
         <div className="min-w-0">
           <h2 id="streak-title" className="text-sm font-semibold text-muted-foreground">{t("practice.streak.title")}</h2>

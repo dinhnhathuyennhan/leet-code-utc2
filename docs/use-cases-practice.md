@@ -22,7 +22,7 @@ Chi tiết API, luật tiến độ và luật lửa: [api-design-practice.md](a
 | **Description** | Sinh viên làm đúng một bài mới hoặc bài ôn được giao để thắp lửa trong ngày |
 | **Trigger** | Một bài nộp luyện tập hoặc trên lớp được chấm đúng toàn bộ testcase |
 | **Pre-condition** | Bài chưa từng được giải, hoặc là bài ôn giao hôm đó hay hôm trước, nộp ở khu luyện tập |
-| **Post-condition** | Ngày nộp (giờ Việt Nam) có lửa |
+| **Post-condition** | Ngày nộp (giờ Việt Nam) có lửa; nếu giải ở khu luyện tập thì màn nhóm lửa hiện ra. Màu lửa theo độ dài chuỗi: cam, từ 7 ngày xanh dương, từ 30 ngày tím, từ 100 ngày lục bảo; đúng ngày chạm mốc thì có cảnh lửa tiến hoá |
 | **Basic flow** | 1. Hệ thống lưu kết quả chấm<br>2. Hệ thống ghi ngày có lửa theo giờ nộp<br>3. Lần xem bài hôm nay tiếp theo, chuỗi được tính lại |
 | **Exception flow** | **E1. Ghi nhận lỗi**: kết quả chấm vẫn được lưu; ngày lửa được bù ở lần mở sau<br>**E2. Kết quả về trễ** (ví dụ chấm lại bài cũ): ngày được cộng theo giờ nộp, không làm chuỗi hiện tại ngắn đi |
 

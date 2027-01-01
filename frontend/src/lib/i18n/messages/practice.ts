@@ -169,7 +169,11 @@ export const practiceMessages = {
   "practice.today.staleError": { vi: "Chưa cập nhật được, thông tin có thể đã cũ.", en: "Couldn't refresh, this may be out of date." },
   "practice.today.loadError": { vi: "Không tải được lửa và bài hôm nay.", en: "Couldn't load your streak and today's problem." },
   "practice.streakLit.title": { vi: "Bạn vừa thắp lửa!", en: "You lit your streak!" },
-  "practice.streakLit.milestone": { vi: "Cột mốc {count} ngày, quá đỉnh!", en: "{count}-day milestone, amazing!" },
+  "practice.streakLit.milestone": { vi: "Cột mốc {count} ngày, lửa đã tiến hoá!", en: "{count}-day milestone, your flame evolved!" },
+  "practice.streakLit.label": { vi: "ngày giữ lửa!", en: "day streak!" },
+  "practice.streakLit.firstDay": { vi: "Ngọn lửa đầu tiên! Mai quay lại để giữ lửa nhé.", en: "Your first flame! Come back tomorrow to keep it going." },
+  "practice.streakLit.keepGoing": { vi: "Giỏi lắm! Mai quay lại để lửa không tắt nhé.", en: "Nice work! Come back tomorrow to keep the flame alive." },
+  "practice.streakLit.continue": { vi: "Tiếp tục", en: "Continue" },
   "practice.streakLit.days.one": { vi: "Chuỗi của bạn: {count} ngày.", en: "Your streak is now {count} day." },
   "practice.streakLit.days.other": { vi: "Chuỗi của bạn: {count} ngày.", en: "Your streak is now {count} days." },
 };

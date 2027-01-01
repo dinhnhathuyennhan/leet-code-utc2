@@ -471,11 +471,16 @@ describe("PracticeProblemPage: thắp lửa", () => {
     await user.click(submitButton());
     await screen.findByText(LIT_TITLE);
     await waitFor(() => expect(queryClient.isFetching()).toBe(0));
+    await user.click(screen.getByRole("button", { name: "Tiếp tục" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    // Đóng màn nhóm lửa thì khung báo vẫn ở lại trang.
+    expect(screen.getByText(LIT_TITLE)).toBeInTheDocument();
 
     await user.click(submitButton());
     await settled(queryClient);
 
     expect(screen.queryByText(LIT_TITLE)).not.toBeInTheDocument();
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   });
 
   it("hôm nay đã thắp từ trước (bài thứ hai trong ngày): không báo", async () => {
@@ -589,6 +594,11 @@ describe("PracticeProblemPage: thắp lửa", () => {
     // Lộ trình về trước thì qua chặng đã cuộn xong khi lửa mới về.
     await waitFor(() => expect(scrolled).toHaveLength(1));
     expect(scrolled[0]).toContain(PASSED_TEXT);
+
+    await user.click(screen.getByRole("button", { name: "Tiếp tục" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    expect(screen.getByText(PASSED_TEXT)).toBeInTheDocument();
+    expect(scrolled).toHaveLength(1);
   });
 
   it("tiếng Anh, chuỗi 1 ngày dùng số ít", async () => {

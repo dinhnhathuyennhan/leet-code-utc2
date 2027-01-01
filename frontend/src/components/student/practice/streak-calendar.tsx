@@ -25,6 +25,17 @@ function shortDate(day: string, locale: Locale) {
   }).format(new Date(`${day}T00:00:00Z`));
 }
 
+/** Câu đọc của một ngày, ví dụ "15/1: Có lửa". */
+export function streakDayLabel(
+  t: ReturnType<typeof useLocale>["t"], locale: Locale, { day, status }: CalendarDay, today: boolean,
+) {
+  return t("practice.streak.calendarDay", {
+    date: today ? t("practice.streak.calendarToday") : shortDate(day, locale),
+    // Hôm nay chưa hết ngày nên chưa gọi là "không có lửa".
+    status: t(today && status === "none" ? "practice.streak.unlit" : `practice.streak.status.${status}`),
+  });
+}
+
 /** Lịch 30 ngày, cũ → mới, ô cuối là hôm nay (có vòng viền ngoài). */
 export function StreakCalendar({ calendar }: { calendar: CalendarDay[] }) {
   const { t, locale } = useLocale();
@@ -38,11 +49,7 @@ export function StreakCalendar({ calendar }: { calendar: CalendarDay[] }) {
         {calendar.map(({ day, status }, index) => {
           const today = index === calendar.length - 1;
           const { icon: Icon, className } = CELLS[status];
-          const label = t("practice.streak.calendarDay", {
-            date: today ? t("practice.streak.calendarToday") : shortDate(day, locale),
-            // Hôm nay chưa hết ngày nên chưa gọi là "không có lửa".
-            status: t(today && status === "none" ? "practice.streak.unlit" : `practice.streak.status.${status}`),
-          });
+          const label = streakDayLabel(t, locale, { day, status }, today);
           return (
             <li key={day}>
               <span

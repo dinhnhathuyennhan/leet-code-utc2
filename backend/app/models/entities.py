@@ -1,7 +1,7 @@
 import uuid
 from datetime import date, datetime
 
-from sqlalchemy import JSON, Index, UniqueConstraint, true
+from sqlalchemy import JSON, Index, UniqueConstraint, false, true
 from sqlmodel import Field, Relationship, SQLModel
 
 from app.core.utils.datetime_utils import UTCDateTime
@@ -309,3 +309,26 @@ class StudentStage(SQLModel, table=True):
     unlocked_at: datetime = Field(sa_type=UTCDateTime)
     passed_at: datetime | None = Field(default=None, sa_type=UTCDateTime)
     passed_via: str | None = Field(default=None, max_length=20)  # completed | skipped
+
+
+class StreakDay(SQLModel, table=True):
+    """Ngày sinh viên có lửa. Dòng đã ghi không bao giờ bị xoá, kể cả khi bài bị xoá."""
+
+    __tablename__ = "streak_day"
+
+    student_id: uuid.UUID = Field(foreign_key="user.user_id", primary_key=True)
+    day: date = Field(primary_key=True)  # ngày theo giờ VN của giờ nộp
+    kind: str = Field(max_length=20)  # solved | review
+    # True: ghi khi ngày đó đã trước hôm qua; không được làm chuỗi ngắn đi
+    late: bool = Field(default=False, sa_column_kwargs={"server_default": false()})
+
+
+class DailyProblem(SQLModel, table=True):
+    """Bài được giao cho sinh viên trong một ngày (giờ VN)."""
+
+    __tablename__ = "daily_problem"
+
+    student_id: uuid.UUID = Field(foreign_key="user.user_id", primary_key=True)
+    day: date = Field(primary_key=True)
+    problem_id: int = Field(foreign_key="problem.problem_id", ondelete="CASCADE", index=True)
+    source: str = Field(max_length=20)  # stage | extra | bank | review

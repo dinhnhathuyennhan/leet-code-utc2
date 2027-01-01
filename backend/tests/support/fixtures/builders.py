@@ -10,12 +10,14 @@ from app.core.utils.datetime_utils import VN_TZ
 from app.core.dependencies import Role
 from app.models.entities import (
     Course,
+    DailyProblem,
     Enrollment,
     Lesson,
     Problem,
     ProblemSolve,
     RoadmapItem,
     RoadmapStage,
+    StreakDay,
     Submission,
     Testcase,
     User,
@@ -224,6 +226,26 @@ def make_solve(
     session.add(solve)
     session.flush()
     return solve
+
+
+def make_streak_day(
+    session: Session, student: User, day: date, kind: str = "solved", late: bool = False
+) -> StreakDay:
+    streak_day = StreakDay(student_id=student.user_id, day=day, kind=kind, late=late)
+    session.add(streak_day)
+    session.flush()
+    return streak_day
+
+
+def make_daily_problem(
+    session: Session, student: User, problem: Problem, day: date, source: str = "bank"
+) -> DailyProblem:
+    daily = DailyProblem(
+        student_id=student.user_id, day=day, problem_id=problem.problem_id, source=source
+    )
+    session.add(daily)
+    session.flush()
+    return daily
 
 
 def make_enrollment(session: Session, course: Course, student: User) -> Enrollment:

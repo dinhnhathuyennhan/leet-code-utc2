@@ -1,6 +1,6 @@
 """Hợp đồng API của khu luyện tập (sinh viên) và trang quản lý lộ trình (Admin)."""
 
-from datetime import datetime
+from datetime import date, datetime
 from typing import Annotated, Literal
 
 from pydantic import BaseModel, Field, field_validator
@@ -113,6 +113,42 @@ class PracticeSubmissionDetailResponse(PracticeSubmissionItem):
     testcase_results: list[TestcaseResultResponse]
     # True: testcase của đề đã đổi sau khi nộp, chỉ còn tổng số đạt là đáng tin
     testcases_changed: bool
+
+
+# ─── Sinh viên: bài hôm nay và lửa ────────────────────────────────────────────
+
+
+DailySource = Literal["stage", "extra", "bank", "review"]
+CalendarStatus = Literal["lit", "frozen", "pending", "none"]
+
+
+class DailyProblemResponse(BaseModel):
+    problem_id: int
+    title: str
+    level: str
+    source: DailySource
+    done: bool
+
+
+class CalendarDay(BaseModel):
+    day: date
+    status: CalendarStatus
+
+
+class StreakResponse(BaseModel):
+    current: int
+    longest: int
+    freezes_left: int
+    freezes_per_month: int
+    lit_today: bool
+    calendar: list[CalendarDay]  # đúng 30 ngày, cũ → mới, cuối là hôm nay
+    waiting: Literal["grading", "failed"] | None  # có cả hai thì "grading"
+
+
+class TodayResponse(BaseModel):
+    date: date
+    problem: DailyProblemResponse | None
+    streak: StreakResponse
 
 
 # ─── Admin: quản lý lộ trình ──────────────────────────────────────────────────

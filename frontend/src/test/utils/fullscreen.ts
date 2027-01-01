@@ -7,8 +7,10 @@ import { vi } from "vitest";
 export function installFullscreenMock({ supported = true }: { supported?: boolean } = {}) {
   let element: Element | null = null;
   let visibility: DocumentVisibilityState = "visible";
+  let focused = true;
   Object.defineProperty(document, "fullscreenElement", { configurable: true, get: () => element });
   Object.defineProperty(document, "visibilityState", { configurable: true, get: () => visibility });
+  Object.defineProperty(document, "hasFocus", { configurable: true, value: () => focused });
   const root = document.documentElement as unknown as { requestFullscreen?: () => Promise<void> };
   const request = vi.fn(async () => {
     element = document.documentElement;
@@ -32,7 +34,17 @@ export function installFullscreenMock({ supported = true }: { supported?: boolea
       visibility = "hidden";
       document.dispatchEvent(new Event("visibilitychange"));
     },
+    /** Chuyển sang cửa sổ khác nhưng trang thi vẫn hiển thị (vd màn hình thứ hai). */
+    blur() {
+      focused = false;
+      window.dispatchEvent(new Event("blur"));
+    },
+    focus() {
+      focused = true;
+      window.dispatchEvent(new Event("focus"));
+    },
     restore() {
+      focused = true;
       element = null;
       visibility = "visible";
       delete root.requestFullscreen;

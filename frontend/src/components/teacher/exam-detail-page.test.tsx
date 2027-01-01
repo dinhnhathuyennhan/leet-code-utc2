@@ -6,6 +6,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { QueryClient } from "@tanstack/react-query";
 import { http, HttpResponse } from "msw";
 
 import { TeacherExamDetailPage } from "@/components/teacher/exam-detail-page";
@@ -180,6 +181,48 @@ describe("TeacherExamDetailPage", () => {
 
     const dialog = await screen.findByRole("dialog");
     await waitFor(() => expect(within(dialog).getByText(/return a \+ b \+ 0/)).toBeInTheDocument());
+    // Chỉ bài lỗi hệ thống chấm mới chấm lại được; điểm thì sửa được với mọi bài đã nộp
+    expect(within(dialog).queryByRole("button", { name: /Chấm lại/ })).not.toBeInTheDocument();
+    expect(within(dialog).getByRole("link", { name: /Sửa điểm/ })).toHaveAttribute(
+      "href", "/teacher/submissions/50?returnTo=%2Fteacher%2Fcourses%2FKT%2Fexams%2F1",
+    );
+  });
+
+  it("bài bị lỗi hệ thống chấm thì chấm lại được", async () => {
+    let regraded = 0;
+    const failed = { ...ATTEMPT_DETAIL, problems: [{ ...ATTEMPT_DETAIL.problems[0], status: "internal_error" }] };
+    const pending = { ...ATTEMPT_DETAIL, problems: [{ ...ATTEMPT_DETAIL.problems[0], status: "pending" }] };
+    server.use(
+      http.get(`${BASE}/1/attempts/2`, () => HttpResponse.json(regraded ? pending : failed)),
+      http.post(`${API}/submissions/50/regrade`, () => {
+        regraded += 1;
+        return HttpResponse.json({ submission_id: 50, status: "pending" }, { status: 202 });
+      }),
+    );
+    const user = userEvent.setup();
+    renderWithProviders(<TeacherExamDetailPage courseId="KT" examId={1} />);
+    await screen.findByText("Nguyễn Văn An");
+    await user.click(within(rowOf("Nguyễn Văn An")).getByRole("button", { name: /#2/ }));
+    await user.click(await screen.findByRole("button", { name: /Chấm lại/ }));
+
+    await waitFor(() => expect(screen.queryByRole("button", { name: /Chấm lại/ })).not.toBeInTheDocument());
+    expect(regraded).toBe(1);
+  });
+
+  it("quay lại trang sau khi sửa điểm thì tải lại lượt làm, không dùng cache", async () => {
+    let fetched = 0;
+    server.use(http.get(`${BASE}/1/attempts`, () => {
+      fetched += 1;
+      return HttpResponse.json(ATTEMPTS);
+    }));
+    // Cùng cấu hình staleTime 30 giây với app
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: 30_000 } } });
+    const first = renderWithProviders(<TeacherExamDetailPage courseId="KT" examId={1} />, { queryClient });
+    await screen.findByText("Nguyễn Văn An");
+    first.unmount();
+    const before = fetched;
+    renderWithProviders(<TeacherExamDetailPage courseId="KT" examId={1} />, { queryClient });
+    await waitFor(() => expect(fetched).toBeGreaterThan(before));
   });
 });
 
@@ -226,6 +269,7 @@ describe("Chế độ chỉ xem cho Admin", () => {
     await user.click(within(rowOf("Nguyễn Văn An")).getByRole("button", { name: /#2/ }));
     const dialog = await screen.findByRole("dialog");
     await waitFor(() => expect(within(dialog).getByText(/return a \+ b \+ 0/)).toBeInTheDocument());
+    expect(within(dialog).queryByRole("link", { name: /Sửa điểm/ })).not.toBeInTheDocument();
   });
 
   it("danh sách không có nút tạo và mở chi tiết theo đường dẫn admin", async () => {

@@ -1,7 +1,7 @@
 import { act, renderHook } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { EXIT_COUNTDOWN_SECONDS, enterFullscreen, useExamProctor } from "@/lib/hooks/use-exam-proctor";
+import { BLUR_COUNTDOWN_SECONDS, EXIT_COUNTDOWN_SECONDS, enterFullscreen, useExamProctor } from "@/lib/hooks/use-exam-proctor";
 import { installFullscreenMock } from "@/test/utils/fullscreen";
 
 /** Mỗi nhịp đếm ngược đặt timeout mới sau khi React commit: tiến từng giây trong act riêng. */
@@ -15,6 +15,7 @@ describe("useExamProctor", () => {
   beforeEach(() => {
     vi.useFakeTimers();
     fullscreen = installFullscreenMock();
+    void document.documentElement.requestFullscreen();
   });
   afterEach(() => {
     vi.useRealTimers();
@@ -69,14 +70,56 @@ describe("useExamProctor", () => {
     expect(onPageLeave).toHaveBeenCalledTimes(1);
   });
 
+  it("đã thoát toàn màn hình trước khi phòng thi mở thì đếm ngược ngay", () => {
+    fullscreen.exit();
+    const { result, onViolation } = setup();
+    expect(result.current.exitCountdown).toBe(EXIT_COUNTDOWN_SECONDS);
+    tickSeconds(EXIT_COUNTDOWN_SECONDS);
+    expect(onViolation).toHaveBeenCalledWith("fullscreen_exit");
+  });
+
+  it("tab đã bị ẩn trước khi phòng thi mở thì nộp ngay", () => {
+    fullscreen.hide();
+    const { onViolation } = setup();
+    expect(onViolation).toHaveBeenCalledWith("tab_hidden");
+  });
+
+  it("chuyển sang cửa sổ khác thì đếm ngược rồi nộp với window_blur", () => {
+    const { result, onViolation } = setup();
+    act(() => fullscreen.blur());
+    expect(result.current.blurCountdown).toBe(BLUR_COUNTDOWN_SECONDS);
+    tickSeconds(BLUR_COUNTDOWN_SECONDS - 1);
+    expect(onViolation).not.toHaveBeenCalled();
+    tickSeconds(1);
+    expect(onViolation).toHaveBeenCalledWith("window_blur");
+  });
+
+  it("quay lại cửa sổ thi trong lúc đếm thì huỷ", () => {
+    const { result, onViolation } = setup();
+    act(() => fullscreen.blur());
+    tickSeconds(2);
+    act(() => fullscreen.focus());
+    expect(result.current.blurCountdown).toBeNull();
+    tickSeconds(BLUR_COUNTDOWN_SECONDS + 1);
+    expect(onViolation).not.toHaveBeenCalled();
+  });
+
+  it("đang ở cửa sổ khác lúc phòng thi mở thì đếm ngược ngay", () => {
+    fullscreen.blur();
+    const { result } = setup();
+    expect(result.current.blurCountdown).toBe(BLUR_COUNTDOWN_SECONDS);
+  });
+
   it("không giám sát khi không còn làm bài", () => {
     const { result, onViolation, rerender } = setup();
     rerender({ active: false });
     act(() => {
       fullscreen.exit();
+      fullscreen.blur();
       fullscreen.hide();
     });
     expect(result.current.exitCountdown).toBeNull();
+    expect(result.current.blurCountdown).toBeNull();
     expect(onViolation).not.toHaveBeenCalled();
   });
 });

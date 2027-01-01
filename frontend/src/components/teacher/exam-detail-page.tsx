@@ -13,11 +13,12 @@ import { useBreadcrumbLabel } from "@/components/shared/breadcrumb-context";
 import { ErrorState, NotFoundState } from "@/components/shared/page-state";
 import { StarterCodePreview } from "@/components/shared/problem-signature-editor";
 import { ProblemLanguageBadges, ProblemTagBadges } from "@/components/shared/problem-tags";
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import type { ProblemCreateRequest } from "@/lib/api/endpoints/courses";
+import { regradeSubmission } from "@/lib/api/endpoints/dashboard";
 import {
   addExamProblems,
   createExamProblem,
@@ -283,7 +284,7 @@ export function TeacherExamDetailPage({
       )}
 
       {viewAttemptId !== null && (
-        <AttemptDetailModal courseId={courseId} examId={examId} attemptId={viewAttemptId} onClose={() => setViewAttemptId(null)} />
+        <AttemptDetailModal courseId={courseId} examId={examId} attemptId={viewAttemptId} readOnly={readOnly} onClose={() => setViewAttemptId(null)} />
       )}
 
       {allowanceFor && (
@@ -328,10 +329,30 @@ function Modal({ title, onClose, children, wide = false, disabled = false }: { t
   );
 }
 
-function AttemptDetailModal({ courseId, examId, attemptId, onClose }: { courseId: string; examId: number; attemptId: number; onClose: () => void }) {
+function AttemptDetailModal({ courseId, examId, attemptId, readOnly, onClose }: { courseId: string; examId: number; attemptId: number; readOnly: boolean; onClose: () => void }) {
   const { t } = useLocale();
+  const queryClient = useQueryClient();
+  const [regradingId, setRegradingId] = useState<number | null>(null);
   const query = useTeacherAttemptDetail(courseId, examId, attemptId);
   const detail = query.data;
+  const returnTo = `/teacher/courses/${encodeURIComponent(courseId)}/exams/${examId}`;
+
+  async function regrade(submissionId: number) {
+    setRegradingId(submissionId);
+    try {
+      await regradeSubmission(submissionId);
+      toast.success(t("exam.teacher.regradeQueued"));
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: examKeys.attemptDetail(attemptId) }),
+        queryClient.invalidateQueries({ queryKey: examKeys.attempts(courseId, examId) }),
+      ]);
+    } catch (error) {
+      toast.error(getErrorMessage(error));
+    } finally {
+      setRegradingId(null);
+    }
+  }
+
   return (
     <Modal title={t("exam.teacher.attemptDetail")} onClose={onClose} wide>
       {query.isPending ? (
@@ -346,7 +367,30 @@ function AttemptDetailModal({ courseId, examId, attemptId, onClose }: { courseId
             <p><span className="text-muted-foreground">{t("exam.col.startedAt")}:</span> {formatDateTime(detail.attempt.started_at)}</p>
             <p><span className="text-muted-foreground">{t("exam.col.submittedAt")}:</span> {detail.attempt.submitted_at ? formatDateTime(detail.attempt.submitted_at) : "—"}</p>
           </div>
-          <AttemptResultPanel result={detail} showCode />
+          <AttemptResultPanel
+            result={detail}
+            showCode
+            renderActions={readOnly ? undefined : (problem) => (
+              <>
+                {problem.status === "internal_error" && (
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    disabled={regradingId !== null}
+                    onClick={() => void regrade(problem.submission_id as number)}
+                  >
+                    {t("teacher.teacherSubmissions.regrade")}
+                  </Button>
+                )}
+                <Link
+                  href={`/teacher/submissions/${problem.submission_id}?returnTo=${encodeURIComponent(returnTo)}`}
+                  className={buttonVariants({ variant: "outline", size: "sm" })}
+                >
+                  {t("exam.teacher.editScore")}
+                </Link>
+              </>
+            )}
+          />
         </div>
       )}
     </Modal>

@@ -9,6 +9,7 @@ export type AttemptEndReason =
   | "timeout"
   | "fullscreen_exit"
   | "tab_hidden"
+  | "window_blur"
   | "page_leave"
   | "server_expired";
 export type ClientEndReason = Exclude<AttemptEndReason, "server_expired">;

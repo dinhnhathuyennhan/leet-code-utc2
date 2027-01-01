@@ -14,7 +14,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { startExamAttempt, submitExamAttempt } from "@/lib/api/endpoints/exams";
 import { getErrorMessage } from "@/lib/helpers/error-message";
 import { formatDateTime } from "@/lib/helpers/datetime";
-import { enterFullscreen, exitFullscreen, EXIT_COUNTDOWN_SECONDS } from "@/lib/hooks/use-exam-proctor";
+import { BLUR_COUNTDOWN_SECONDS, enterFullscreen, exitFullscreen, EXIT_COUNTDOWN_SECONDS } from "@/lib/hooks/use-exam-proctor";
 import { examKeys, useAttemptResult, useStudentExam } from "@/lib/hooks/use-exams";
 import { useLocale } from "@/lib/i18n";
 import type { AttemptStartResponse, StudentExam } from "@/lib/types/exam";
@@ -28,10 +28,10 @@ interface RoomState {
 export function StudentExamPage({ courseId, examId }: { courseId: string; examId: number }) {
   const { t } = useLocale();
   const queryClient = useQueryClient();
-  const examQuery = useStudentExam(courseId, examId);
   const [room, setRoom] = useState<RoomState | null>(null);
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [starting, setStarting] = useState(false);
+  const examQuery = useStudentExam(courseId, examId, !starting && !room);
   const [selectedAttemptId, setSelectedAttemptId] = useState<number | null>(null);
   const resultQuery = useAttemptResult(selectedAttemptId);
   const closedLeftover = useRef<number | null>(null);
@@ -43,13 +43,14 @@ export function StudentExamPage({ courseId, examId }: { courseId: string; examId
   // Lượt còn dở khi mở trang (trang trước bị đóng/tải lại mà chưa kịp nộp): nộp ngay bằng bản nháp
   const leftover = examQuery.data?.attempts.find((attempt) => attempt.status === "in_progress");
   useEffect(() => {
-    if (!leftover || room || closedLeftover.current === leftover.attempt_id) return;
+    // Đang bắt đầu lượt: lượt `in_progress` poll thấy có thể chính là lượt mới, không phải lượt dở
+    if (!leftover || starting || room || closedLeftover.current === leftover.attempt_id) return;
     closedLeftover.current = leftover.attempt_id;
     submitExamAttempt(leftover.attempt_id, "page_leave")
       .then(() => toast.info(t("exam.student.leftoverSubmitted")))
       .catch(() => undefined)
       .finally(() => void queryClient.invalidateQueries({ queryKey: examKeys.studentDetail(courseId, examId) }));
-  }, [courseId, examId, leftover, queryClient, room, t]);
+  }, [courseId, examId, leftover, queryClient, room, starting, t]);
 
   async function confirmStart() {
     if (starting) return;
@@ -64,6 +65,8 @@ export function StudentExamPage({ courseId, examId }: { courseId: string; examId
     try {
       const start = await startExamAttempt(courseId, examId);
       const clockOffsetMs = new Date(start.server_now).getTime() - Date.now();
+      // Phòng thi tự lo nộp lượt này; dữ liệu cũ trong cache không được coi nó là lượt dở
+      closedLeftover.current = start.attempt.attempt_id;
       setConfirmOpen(false);
       setRoom({ start, clockOffsetMs });
       if (start.closed_previous_attempt) toast.info(t("exam.student.leftoverSubmitted"));
@@ -195,6 +198,7 @@ export function StudentExamPage({ courseId, examId }: { courseId: string; examId
               <li>{t("exam.student.rule.fullscreen")}</li>
               <li>{t("exam.student.rule.exit", { seconds: EXIT_COUNTDOWN_SECONDS })}</li>
               <li>{t("exam.student.rule.tab")}</li>
+              <li>{t("exam.student.rule.blur", { seconds: BLUR_COUNTDOWN_SECONDS })}</li>
               <li>{t("exam.student.rule.timer", { minutes: exam.duration_minutes })}</li>
               <li>{t("exam.student.rule.paste")}</li>
               <li>{t("exam.student.rule.attempt", { used: exam.attempts_used + 1, allowed: exam.attempts_allowed })}</li>

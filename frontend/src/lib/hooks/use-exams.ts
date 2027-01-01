@@ -52,6 +52,7 @@ export function useExamAttempts(courseId: string, examId: number) {
   return useQuery({
     queryKey: examKeys.attempts(courseId, examId),
     queryFn: () => getExamAttempts(courseId, examId),
+    staleTime: 0, // sửa điểm ở trang bài nộp rồi quay lại phải thấy điểm mới
     enabled: Boolean(courseId) && Number.isFinite(examId),
     refetchInterval: (query) => {
       const attempts = query.state.data?.students.flatMap((row) => row.attempts) ?? [];
@@ -73,7 +74,9 @@ export function useTeacherAttemptDetail(courseId: string, examId: number, attemp
   return useQuery({
     queryKey: examKeys.attemptDetail(attemptId ?? 0),
     queryFn: () => getTeacherAttemptDetail(courseId, examId, attemptId as number),
+    staleTime: 0, // sửa điểm ở trang bài nộp rồi quay lại phải thấy điểm mới
     enabled: attemptId !== null,
+    refetchInterval: (query) => (query.state.data?.attempt.grading ? GRADING_POLL_MS : false),
   });
 }
 
@@ -88,15 +91,16 @@ export function useStudentExams(courseId: string | undefined, enabled = true) {
 /**
  * Chi tiết bài kiểm tra cho sinh viên. Không refetch khi focus lại cửa sổ: trang này
  * cũng là nơi làm bài, mọi lần tải lại đều do trang chủ động gọi.
+ * `poll = false` (đang bắt đầu lượt hoặc đang thi) ngừng poll trạng thái chấm của lượt trước.
  */
-export function useStudentExam(courseId: string, examId: number) {
+export function useStudentExam(courseId: string, examId: number, poll = true) {
   return useQuery({
     queryKey: examKeys.studentDetail(courseId, examId),
     queryFn: () => getStudentExam(courseId, examId),
     enabled: Boolean(courseId) && Number.isFinite(examId),
     refetchOnWindowFocus: false,
     refetchInterval: (query) =>
-      query.state.data?.attempts.some((attempt) => attempt.grading) ? GRADING_POLL_MS : false,
+      poll && query.state.data?.attempts.some((attempt) => attempt.grading) ? GRADING_POLL_MS : false,
   });
 }
 

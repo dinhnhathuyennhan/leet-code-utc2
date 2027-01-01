@@ -4,7 +4,7 @@ import { Badge } from "@/components/ui/badge";
 import { SubmissionStatusBadge } from "@/components/student/submission-status-badge";
 import { useLocale, type TranslationKey } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
-import type { AttemptEndReason, AttemptResult, ExamStatus } from "@/lib/types/exam";
+import type { AttemptEndReason, AttemptProblemResult, AttemptResult, ExamStatus } from "@/lib/types/exam";
 
 const STATUS_KEYS: Record<ExamStatus, TranslationKey> = {
   upcoming: "exam.status.upcoming",
@@ -23,12 +23,13 @@ const REASON_KEYS: Record<AttemptEndReason, TranslationKey> = {
   timeout: "exam.reason.timeout",
   fullscreen_exit: "exam.reason.fullscreen_exit",
   tab_hidden: "exam.reason.tab_hidden",
+  window_blur: "exam.reason.window_blur",
   page_leave: "exam.reason.page_leave",
   server_expired: "exam.reason.server_expired",
 };
 
 /** Lý do vi phạm giám sát (không phải tự nộp hay hết giờ). */
-const VIOLATIONS = new Set<AttemptEndReason>(["fullscreen_exit", "tab_hidden", "page_leave"]);
+const VIOLATIONS = new Set<AttemptEndReason>(["fullscreen_exit", "tab_hidden", "window_blur", "page_leave"]);
 
 export function formatScore(value: number | null | undefined): string {
   return value === null || value === undefined ? "—" : value.toFixed(1);
@@ -50,7 +51,16 @@ export function EndReasonLabel({ reason }: { reason: AttemptEndReason | null }) 
 }
 
 /** Kết quả từng bài của một lượt; `showCode` cho giáo viên xem code đã nộp. */
-export function AttemptResultPanel({ result, showCode = false }: { result: AttemptResult; showCode?: boolean }) {
+export function AttemptResultPanel({
+  result,
+  showCode = false,
+  renderActions,
+}: {
+  result: AttemptResult;
+  showCode?: boolean;
+  /** Thao tác của giáo viên trên một bài đã nộp (chấm lại, sửa điểm). */
+  renderActions?: (problem: AttemptProblemResult) => React.ReactNode;
+}) {
   const { t } = useLocale();
   return (
     <div className="space-y-3">
@@ -80,6 +90,9 @@ export function AttemptResultPanel({ result, showCode = false }: { result: Attem
                 <strong>{formatScore(problem.score)}</strong>
               </div>
             </div>
+            {renderActions && problem.submission_id !== null && (
+              <div className="flex flex-wrap justify-end gap-2">{renderActions(problem)}</div>
+            )}
             {problem.compile_output && (
               <pre className="max-h-40 overflow-auto whitespace-pre-wrap rounded bg-red-50 p-2 text-xs text-red-800 dark:bg-red-500/10 dark:text-red-200">
                 {problem.compile_output}

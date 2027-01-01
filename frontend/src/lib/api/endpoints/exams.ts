@@ -1,4 +1,5 @@
 import { wrapAxiosError } from "@/lib/api/client";
+import { ApiError } from "@/lib/api/error";
 import type { ProblemCreateRequest } from "@/lib/api/endpoints/courses";
 import type { RunCodeResponse } from "@/lib/api/endpoints/submissions";
 import { getAccessToken } from "@/lib/auth/token-store";
@@ -101,6 +102,10 @@ export const submitExamAttempt = (attemptId: number, reason: ClientEndReason, it
 export const getAttemptResult = (attemptId: number) =>
   call(() => axiosInstance.get<AttemptResult>(`/exam-attempts/${attemptId}/result`));
 
+/** Lượt đã nộp hoặc hết giờ ở phía server; các 409 khác (vd đang có lượt chạy thử) không phải mã này. */
+export const isAttemptEndedError = (error: unknown) =>
+  error instanceof ApiError && error.code === "EXAM_ATTEMPT_ENDED";
+
 /** Trình duyệt giới hạn tổng body của request `keepalive` khoảng 64KB. */
 const KEEPALIVE_BODY_LIMIT = 60_000;
 
@@ -108,16 +113,23 @@ const KEEPALIVE_BODY_LIMIT = 60_000;
  * Nộp bài khi trang sắp bị đóng/ẩn (chuyển tab, đóng tab, tải lại).
  *
  * Dùng `fetch(..., { keepalive: true })` để request vẫn đi tiếp sau khi trang bị huỷ
- * (axios/XHR bị huỷ theo trang). Body quá giới hạn keepalive thì bỏ `items`: server nộp
- * bản nháp đã tự lưu gần nhất. Trả `true` khi server nhận (2xx).
+ * (axios/XHR bị huỷ theo trang). Trả `true` khi server nhận (2xx).
+ *
+ * Body quá giới hạn keepalive: trang sắp bị huỷ (`pageDying`) thì bỏ `items`, server nộp bản
+ * nháp đã tự lưu gần nhất; trang còn sống (chuyển tab) thì không gửi và trả `false` để nơi gọi
+ * nộp bằng request thường kèm đủ code.
  */
 export async function submitExamAttemptKeepalive(
   attemptId: number,
   reason: ClientEndReason,
-  items?: DraftItem[],
+  items: DraftItem[],
+  { pageDying = false }: { pageDying?: boolean } = {},
 ): Promise<boolean> {
   let body = JSON.stringify({ reason, items });
-  if (new Blob([body]).size > KEEPALIVE_BODY_LIMIT) body = JSON.stringify({ reason });
+  if (new Blob([body]).size > KEEPALIVE_BODY_LIMIT) {
+    if (!pageDying) return false;
+    body = JSON.stringify({ reason });
+  }
   const token = getAccessToken();
   try {
     const response = await fetch(`${API_URL}/exam-attempts/${attemptId}/submit`, {

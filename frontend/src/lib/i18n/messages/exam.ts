@@ -16,7 +16,8 @@ export const examMessages = {
   "exam.reason.manual": { vi: "Tự nộp", en: "Submitted" },
   "exam.reason.timeout": { vi: "Hết giờ", en: "Time's up" },
   "exam.reason.fullscreen_exit": { vi: "Thoát toàn màn hình", en: "Left full screen" },
-  "exam.reason.tab_hidden": { vi: "Chuyển tab / cửa sổ", en: "Switched tab / window" },
+  "exam.reason.tab_hidden": { vi: "Chuyển tab / thu nhỏ", en: "Switched tab / minimized" },
+  "exam.reason.window_blur": { vi: "Chuyển sang cửa sổ khác", en: "Switched to another window" },
   "exam.reason.page_leave": { vi: "Rời trang / tải lại", en: "Left / reloaded page" },
   "exam.reason.server_expired": { vi: "Hết giờ (tự nộp bản nháp)", en: "Time's up (draft auto-submitted)" },
 
@@ -97,6 +98,8 @@ export const examMessages = {
   },
   "exam.teacher.extraAttempts": { vi: "Số lượt cấp thêm", en: "Extra attempts" },
   "exam.teacher.allowanceSaved": { vi: "Đã cập nhật số lượt", en: "Attempts updated" },
+  "exam.teacher.editScore": { vi: "Sửa điểm, nhận xét", en: "Edit score, feedback" },
+  "exam.teacher.regradeQueued": { vi: "Đã đưa bài vào hàng đợi chấm lại", en: "Queued for regrading" },
   "exam.teacher.viewDetail": { vi: "Xem chi tiết", en: "View details" },
   "exam.teacher.viewProblem": { vi: "Xem đề", en: "View problem" },
   "exam.teacher.problemHint": { vi: "Bấm vào một bài để xem đề và testcase.", en: "Click a problem to view its statement and test cases." },
@@ -133,8 +136,12 @@ export const examMessages = {
     en: "Leaving full screen (Esc): you have {seconds} seconds to return, otherwise the exam is submitted.",
   },
   "exam.student.rule.tab": {
-    vi: "Chuyển tab, chuyển cửa sổ, đóng tab hoặc tải lại trang: bài được nộp ngay.",
-    en: "Switching tab or window, closing the tab or reloading: the exam is submitted immediately.",
+    vi: "Chuyển tab, thu nhỏ cửa sổ, đóng tab hoặc tải lại trang: bài được nộp ngay.",
+    en: "Switching tab, minimizing the window, closing the tab or reloading: the exam is submitted immediately.",
+  },
+  "exam.student.rule.blur": {
+    vi: "Chuyển sang cửa sổ khác (kể cả ở màn hình thứ hai): có {seconds} giây để quay lại, nếu không bài sẽ tự nộp.",
+    en: "Switching to another window (including on a second screen): you have {seconds} seconds to return, otherwise the exam is submitted.",
   },
   "exam.student.rule.timer": {
     vi: "Thời gian làm bài {minutes} phút, hết giờ bài tự nộp. Code được tự lưu định kỳ.",
@@ -166,8 +173,17 @@ export const examMessages = {
   },
   "exam.student.submitted": { vi: "Đã nộp bài, đang chấm", en: "Submitted, grading in progress" },
   "exam.student.submitFailed": {
-    vi: "Không gửi được bài. Hệ thống sẽ tự nộp bản nháp đã lưu khi hết giờ.",
-    en: "Could not send your exam. The saved draft will be submitted automatically when time runs out.",
+    vi: "Bài chưa gửi được lên server. Code của bạn vẫn còn ở đây, đừng đóng trang này.",
+    en: "Your exam has not reached the server yet. Your code is still here; do not close this page.",
+  },
+  "exam.student.submitFailedTitle": { vi: "Chưa nộp được bài", en: "Exam not submitted yet" },
+  "exam.student.submitRetrying": { vi: "Hệ thống tự thử lại sau mỗi {seconds} giây.", en: "Retrying every {seconds} seconds." },
+  "exam.student.submitRetry": { vi: "Nộp lại", en: "Submit again" },
+  "exam.student.leaveRoom": { vi: "Rời phòng thi", en: "Leave exam" },
+  "exam.student.blurTitle": { vi: "Bạn đang ở cửa sổ khác", en: "You are in another window" },
+  "exam.student.blurDesc": {
+    vi: "Hãy quay lại cửa sổ làm bài. Bài sẽ tự nộp sau {seconds} giây.",
+    en: "Go back to the exam window. The exam will be submitted in {seconds} seconds.",
   },
   "exam.student.exitTitle": { vi: "Bạn có chắc muốn thoát?", en: "Are you sure you want to leave?" },
   "exam.student.exitDesc": {

@@ -5,9 +5,9 @@
  * Gọi API thật qua axios/fetch + MSW.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { http, HttpResponse } from "msw";
+import { delay, http, HttpResponse } from "msw";
 
 import { StudentExamPage } from "@/components/student/exam/student-exam-page";
 import { resetLocaleStore } from "@/lib/i18n";
@@ -130,7 +130,12 @@ describe("StudentExamPage", () => {
     Object.values(toast).forEach((fn) => fn.mockReset());
   });
 
-  afterEach(() => fullscreen?.restore());
+  afterEach(async () => {
+    // Phòng thi còn mở bị gỡ thì tự nộp bài: đợi request đó xong để không lẫn sang test sau
+    cleanup();
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    fullscreen?.restore();
+  });
 
   it("bắt đầu thì vào toàn màn hình và mở phòng thi; chuyển tab thì nộp ngay với tab_hidden", async () => {
     fullscreen = installFullscreenMock();
@@ -216,5 +221,139 @@ describe("StudentExamPage", () => {
     await waitFor(() => expect(calls.submits).toHaveLength(1));
     expect(calls.submits[0].reason).toBe("page_leave");
     await waitFor(() => expect(toast.info).toHaveBeenCalled());
+  });
+
+  // ─── Các lỗi được báo khi review PR #89 ────────────────────────────────────
+
+  async function openRoom() {
+    fullscreen = installFullscreenMock();
+    const calls = installExamHandlers();
+    const user = userEvent.setup();
+    const view = renderWithProviders(<StudentExamPage courseId="CS101" examId={3} />);
+    await startExam(user);
+    await screen.findByText("Trả về a + b.");
+    return { calls, user, view };
+  }
+
+  it("chạy thử gặp 409 không phải do hết lượt thì chỉ báo lỗi, không nộp bài", async () => {
+    const { calls, user } = await openRoom();
+    server.use(
+      http.post(`${API}/exam-attempts/${ATTEMPT_ID}/run`, () =>
+        HttpResponse.json({ error_code: "CONFLICT", message: "Bài tập chưa có testcase mẫu để chạy thử" }, { status: 409 }),
+      ),
+    );
+    await user.click(screen.getByRole("button", { name: /Chạy thử/ }));
+    await waitFor(() => expect(toast.error).toHaveBeenCalled());
+    expect(screen.getByText("Trả về a + b.")).toBeInTheDocument();
+    expect(calls.submits).toHaveLength(0);
+  });
+
+  it("chạy thử khi server báo lượt đã kết thúc thì rời phòng thi", async () => {
+    const { calls, user } = await openRoom();
+    server.use(
+      http.post(`${API}/exam-attempts/${ATTEMPT_ID}/run`, () =>
+        HttpResponse.json({ error_code: "EXAM_ATTEMPT_ENDED", message: "Lượt làm bài đã kết thúc" }, { status: 409 }),
+      ),
+    );
+    await user.click(screen.getByRole("button", { name: /Chạy thử/ }));
+    await waitFor(() => expect(calls.submits).toHaveLength(1));
+    await waitFor(() => expect(screen.queryByText("Trả về a + b.")).not.toBeInTheDocument());
+  });
+
+  it("nộp lỗi thì giữ phòng thi và code; thử lại gửi kèm đủ items", async () => {
+    const { calls, user } = await openRoom();
+    let failures = 0;
+    server.use(
+      http.post(
+        `${API}/exam-attempts/${ATTEMPT_ID}/submit`,
+        () => {
+          failures += 1;
+          return HttpResponse.json({ error_code: "INTERNAL_ERROR", message: "Lỗi" }, { status: 500 });
+        },
+        { once: true },
+      ),
+    );
+    await user.click(screen.getByRole("button", { name: /Nộp bài/ }));
+    await user.click(screen.getAllByRole("button", { name: /Nộp bài/ }).at(-1)!);
+
+    const retry = await screen.findByRole("button", { name: /Nộp lại/ });
+    expect(failures).toBe(1);
+    expect(screen.getByText("Trả về a + b.")).toBeInTheDocument();
+    expect(calls.submits).toHaveLength(0);
+
+    await user.click(retry);
+    await waitFor(() => expect(calls.submits).toHaveLength(1));
+    expect(calls.submits[0].reason).toBe("manual");
+    expect(calls.submits[0].items).toHaveLength(1);
+    await waitFor(() => expect(screen.queryByText("Trả về a + b.")).not.toBeInTheDocument());
+  });
+
+  it("bấm Back thì vẫn ở phòng thi và hỏi xác nhận nộp bài", async () => {
+    const { calls } = await openRoom();
+    fireEvent.popState(window);
+    expect(await screen.findByText("Nộp bài và kết thúc lượt?")).toBeInTheDocument();
+    expect(screen.getByText("Trả về a + b.")).toBeInTheDocument();
+    expect(calls.submits).toHaveLength(0);
+  });
+
+  it("phòng thi bị gỡ do điều hướng trong app thì nộp với page_leave kèm code", async () => {
+    const { calls } = await openRoom();
+    cleanup();
+    await waitFor(() => expect(calls.submits).toHaveLength(1));
+    expect(calls.submits[0].reason).toBe("page_leave");
+    expect(calls.submits[0].items).toHaveLength(1);
+  });
+
+  it("chuyển tab khi code vượt giới hạn keepalive vẫn nộp đủ items", async () => {
+    fullscreen = installFullscreenMock();
+    const calls = installExamHandlers();
+    const big = START_RESPONSE();
+    big.problems[0].starter_codes.python = `# ${"x".repeat(61_000)}\n`;
+    server.use(
+      http.post(`${API}/student/courses/CS101/exams/3/attempts`, () => HttpResponse.json(big)),
+    );
+    const user = userEvent.setup();
+    renderWithProviders(<StudentExamPage courseId="CS101" examId={3} />);
+    await startExam(user);
+    await screen.findByText("Trả về a + b.");
+    fullscreen.hide();
+    await waitFor(() => expect(calls.submits).toHaveLength(1));
+    expect(calls.submits[0]).toMatchObject({ reason: "tab_hidden" });
+    expect(calls.submits[0].items).toHaveLength(1);
+  });
+
+  it("poll trả về lượt vừa bắt đầu trước khi phòng thi mở thì không tự nộp lượt đó", async () => {
+    fullscreen = installFullscreenMock();
+    const calls = installExamHandlers();
+    const grading = { ...attemptSummary("submitted", "manual"), attempt_id: 70, grading: true };
+    let started = false;
+    let pollsAfterStart = 0;
+    server.use(
+      http.get(`${API}/student/courses/CS101/exams/3`, async () => {
+        if (started) pollsAfterStart += 1;
+        else await delay(50);
+        return HttpResponse.json(examPayload(started ? [grading, { ...attemptSummary("in_progress"), attempt_no: 2 }] : [grading]));
+      }),
+      http.post(`${API}/student/courses/CS101/exams/3/attempts`, async () => {
+        started = true;
+        await delay(3_000); // dài hơn chu kỳ poll 2 giây
+        return HttpResponse.json(START_RESPONSE());
+      }),
+    );
+    const user = userEvent.setup();
+    renderWithProviders(<StudentExamPage courseId="CS101" examId={3} />);
+    await startExam(user);
+    await screen.findByText("Trả về a + b.", undefined, { timeout: 5_000 });
+    expect(calls.submits).toHaveLength(0);
+    expect(pollsAfterStart).toBeLessThanOrEqual(1);
+  }, 10_000);
+
+  it("chuyển sang cửa sổ khác thì hiện cảnh báo đếm ngược, quay lại thì làm tiếp", async () => {
+    const { calls } = await openRoom();
+    fullscreen.blur();
+    expect(await screen.findByText("Bạn đang ở cửa sổ khác")).toBeInTheDocument();
+    fullscreen.focus();
+    await waitFor(() => expect(screen.queryByText("Bạn đang ở cửa sổ khác")).not.toBeInTheDocument());
+    expect(calls.submits).toHaveLength(0);
   });
 });

@@ -9,6 +9,7 @@ import { CodeEditor } from "@/components/student/code-editor";
 import { ProblemTagBadges } from "@/components/shared/problem-tags";
 import { Button } from "@/components/ui/button";
 import {
+  isAttemptEndedError,
   runExamCode,
   saveExamDrafts,
   submitExamAttempt,
@@ -18,7 +19,7 @@ import type { RunCodeResponse } from "@/lib/api/endpoints/submissions";
 import { ApiError } from "@/lib/api/error";
 import { getErrorMessage } from "@/lib/helpers/error-message";
 import { formatRemaining, useExamTimer } from "@/lib/hooks/use-exam-timer";
-import { useExamProctor } from "@/lib/hooks/use-exam-proctor";
+import { exitFullscreen, useExamProctor } from "@/lib/hooks/use-exam-proctor";
 import { useLocale, type TranslationKey } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 import type { AttemptStartResponse, ClientEndReason, DraftItem, ExamProblemForStudent } from "@/lib/types/exam";
@@ -26,6 +27,13 @@ import type { AttemptStartResponse, ClientEndReason, DraftItem, ExamProblemForSt
 /** Chu kỳ tự lưu nháp lên server. */
 export const AUTOSAVE_INTERVAL_MS = 15_000;
 const LOW_TIME_MS = 60_000;
+/** Nộp lỗi do mạng hoặc server: tự nộp lại sau mỗi khoảng này. */
+const SUBMIT_RETRY_SECONDS = 5;
+
+/** `working` → `submitting` → (server nhận: rời phòng thi | lỗi: `failed`, giữ code và nộp lại). */
+type Phase =
+  | { name: "working" | "submitting" }
+  | { name: "failed"; message: string; retryable: boolean };
 
 const LEVEL_KEYS: Record<string, TranslationKey> = {
   easy: "level.easy",
@@ -58,7 +66,7 @@ export interface ExamRoomProps {
   start: AttemptStartResponse;
   /** Lệch giờ máy so với server, tính lúc nhận `start`. */
   clockOffsetMs: number;
-  /** Lượt đã kết thúc (`submitted` = server đã nhận yêu cầu nộp). */
+  /** Rời phòng thi. `submitted`: server đã nhận bài; `false` chỉ khi nộp lỗi và sinh viên tự chọn rời đi. */
   onFinished: (attemptId: number, submitted: boolean) => void;
 }
 
@@ -66,7 +74,8 @@ export interface ExamRoomProps {
  * Phòng thi: lớp phủ toàn trang hiển thị trong chế độ toàn màn hình.
  *
  * Kết thúc lượt khi: sinh viên bấm Nộp bài, hết giờ, chuyển tab/thu nhỏ cửa sổ, rời trang,
- * hoặc thoát toàn màn hình mà không quay lại trong thời gian đếm ngược.
+ * hoặc thoát toàn màn hình / sang cửa sổ khác mà không quay lại trong thời gian đếm ngược.
+ * Chỉ rời phòng thi khi server đã nhận bài: nộp lỗi thì giữ nguyên code và thử lại.
  */
 export function ExamRoom({ examTitle, start, clockOffsetMs, onFinished }: ExamRoomProps) {
   const { t } = useLocale();
@@ -77,9 +86,12 @@ export function ExamRoom({ examTitle, start, clockOffsetMs, onFinished }: ExamRo
   const [runResults, setRunResults] = useState<Record<number, RunCodeResponse | null>>({});
   const [running, setRunning] = useState(false);
   const [confirmSubmit, setConfirmSubmit] = useState(false);
-  const [finishing, setFinishing] = useState(false);
+  const [phase, setPhase] = useState<Phase>({ name: "working" });
+  const finishing = phase.name !== "working";
 
   const finishingRef = useRef(false);
+  const endReasonRef = useRef<ClientEndReason>("page_leave");
+  const leftRef = useRef(false);
   const codesRef = useRef(codes);
   const dirtyRef = useRef(false);
   useEffect(() => {
@@ -96,29 +108,70 @@ export function ExamRoom({ examTitle, start, clockOffsetMs, onFinished }: ExamRo
     [],
   );
 
-  const finish = useCallback(
-    async (reason: ClientEndReason, { keepalive = false }: { keepalive?: boolean } = {}) => {
-      if (finishingRef.current) return;
-      finishingRef.current = true;
-      setFinishing(true);
-      setConfirmSubmit(false);
-      const items = draftItems();
-      let submitted = false;
-      if (keepalive) submitted = await submitExamAttemptKeepalive(attemptId, reason, items);
-      if (!submitted) {
-        try {
-          await submitExamAttempt(attemptId, reason, items);
-          submitted = true;
-        } catch (error) {
-          // 409: lượt đã kết thúc ở phía server (vd quá giờ): coi như đã nộp
-          submitted = error instanceof ApiError && error.status === 409;
-          if (!submitted) toast.error(t("exam.student.submitFailed"));
-        }
-      }
+  const leave = useCallback(
+    (submitted: boolean) => {
+      leftRef.current = true;
       onFinished(attemptId, submitted);
     },
-    [attemptId, draftItems, onFinished, t],
+    [attemptId, onFinished],
   );
+
+  const send = useCallback(
+    async ({ keepalive = false }: { keepalive?: boolean } = {}) => {
+      const reason = endReasonRef.current;
+      const items = draftItems();
+      setPhase({ name: "submitting" });
+      if (keepalive && (await submitExamAttemptKeepalive(attemptId, reason, items))) {
+        leave(true);
+        return;
+      }
+      try {
+        await submitExamAttempt(attemptId, reason, items);
+        leave(true);
+      } catch (error) {
+        const retryable = !(error instanceof ApiError) || error.isNetworkError || error.status >= 500;
+        setPhase({ name: "failed", message: getErrorMessage(error), retryable });
+      }
+    },
+    [attemptId, draftItems, leave],
+  );
+
+  const finish = useCallback(
+    (reason: ClientEndReason, options?: { keepalive?: boolean }) => {
+      if (finishingRef.current) return;
+      finishingRef.current = true;
+      endReasonRef.current = reason;
+      setConfirmSubmit(false);
+      void send(options);
+    },
+    [send],
+  );
+
+  const retryable = phase.name === "failed" && phase.retryable;
+  useEffect(() => {
+    if (!retryable) return;
+    const id = window.setTimeout(() => void send(), SUBMIT_RETRY_SECONDS * 1000);
+    return () => window.clearTimeout(id);
+  }, [retryable, send]);
+
+  // Phòng thi bị gỡ do điều hướng trong app (không có pagehide): nộp nốt. Hoãn một nhịp vì
+  // StrictMode ở dev gỡ rồi gắn lại effect ngay lúc mount.
+  const unmountTimer = useRef<number | undefined>(undefined);
+  useEffect(() => {
+    window.clearTimeout(unmountTimer.current);
+    return () => {
+      unmountTimer.current = window.setTimeout(() => {
+        if (leftRef.current) return;
+        leftRef.current = true;
+        const reason = endReasonRef.current;
+        const items = draftItems();
+        void exitFullscreen();
+        void submitExamAttemptKeepalive(attemptId, reason, items).then((submitted) =>
+          submitted ? undefined : submitExamAttempt(attemptId, reason, items).catch(() => undefined),
+        );
+      }, 0);
+    };
+  }, [attemptId, draftItems]);
 
   const remainingMs = useExamTimer({
     deadlineAt: start.attempt.deadline_at,
@@ -126,16 +179,21 @@ export function ExamRoom({ examTitle, start, clockOffsetMs, onFinished }: ExamRo
     active: !finishing,
     onWarn: (left) =>
       toast.warning(t("exam.student.timeWarning", { minutes: Math.max(1, Math.round(left / 60_000)) })),
-    onExpire: () => void finish("timeout"),
+    onExpire: () => finish("timeout"),
   });
 
-  const { exitCountdown, returnToFullscreen } = useExamProctor({
+  const { exitCountdown, blurCountdown, returnToFullscreen } = useExamProctor({
     active: !finishing,
-    onViolation: (reason) => void finish(reason, { keepalive: reason === "tab_hidden" }),
+    // Cả lúc đang nộp hay nộp lỗi: code chỉ còn ở trang này cho tới khi server nhận
+    guardLeave: true,
+    onViolation: (reason) => finish(reason, { keepalive: reason === "tab_hidden" }),
     onPageLeave: () => {
-      if (finishingRef.current) return;
+      if (leftRef.current) return;
       finishingRef.current = true;
-      void submitExamAttemptKeepalive(attemptId, "page_leave", draftItems());
+      void submitExamAttemptKeepalive(attemptId, endReasonRef.current, draftItems(), { pageDying: true });
+    },
+    onBack: () => {
+      if (!finishingRef.current) setConfirmSubmit(true);
     },
   });
 
@@ -147,7 +205,7 @@ export function ExamRoom({ examTitle, start, clockOffsetMs, onFinished }: ExamRo
       dirtyRef.current = false;
       saveExamDrafts(attemptId, draftItems()).catch((error: unknown) => {
         dirtyRef.current = true;
-        if (error instanceof ApiError && error.status === 409) void finish("timeout");
+        if (isAttemptEndedError(error)) finish("timeout");
       });
     }, AUTOSAVE_INTERVAL_MS);
     return () => window.clearInterval(id);
@@ -169,8 +227,8 @@ export function ExamRoom({ examTitle, start, clockOffsetMs, onFinished }: ExamRo
       const result = await runExamCode(attemptId, activeId, state.language, state.code);
       setRunResults((current) => ({ ...current, [activeId]: result }));
     } catch (error) {
-      if (error instanceof ApiError && error.status === 409) {
-        void finish("timeout");
+      if (isAttemptEndedError(error)) {
+        finish("timeout");
         return;
       }
       toast.error(getErrorMessage(error));
@@ -323,7 +381,7 @@ export function ExamRoom({ examTitle, start, clockOffsetMs, onFinished }: ExamRo
           <p className="text-sm text-muted-foreground">{t("exam.student.submitConfirmDesc")}</p>
           <div className="flex justify-end gap-2">
             <Button variant="outline" onClick={() => setConfirmSubmit(false)}>{t("action.cancel")}</Button>
-            <Button onClick={() => void finish("manual")} className="bg-[#352078] text-white hover:bg-[#2b1a63]">
+            <Button onClick={() => finish("manual")} className="bg-[#352078] text-white hover:bg-[#2b1a63]">
               <Send className="size-4" /> {t("exam.student.submit")}
             </Button>
           </div>
@@ -331,7 +389,7 @@ export function ExamRoom({ examTitle, start, clockOffsetMs, onFinished }: ExamRo
       )}
 
       {/* ─── Đã thoát toàn màn hình: hỏi lại, đếm ngược rồi nộp ─────────── */}
-      {exitCountdown !== null && !finishing && (
+      {exitCountdown !== null && blurCountdown === null && !finishing && (
         <Overlay tone="danger">
           <div className="flex items-center gap-2 text-red-700 dark:text-red-300">
             <ShieldAlert className="size-6" />
@@ -339,7 +397,7 @@ export function ExamRoom({ examTitle, start, clockOffsetMs, onFinished }: ExamRo
           </div>
           <p className="text-sm">{t("exam.student.exitDesc", { seconds: exitCountdown })}</p>
           <div className="flex flex-wrap justify-end gap-2">
-            <Button variant="outline" onClick={() => void finish("fullscreen_exit")}>
+            <Button variant="outline" onClick={() => finish("fullscreen_exit")}>
               <Send className="size-4" /> {t("exam.student.exitAndSubmit")}
             </Button>
             <Button
@@ -357,7 +415,44 @@ export function ExamRoom({ examTitle, start, clockOffsetMs, onFinished }: ExamRo
         </Overlay>
       )}
 
-      {finishing && (
+      {/* ─── Đang ở cửa sổ khác: quay lại (cửa sổ có focus) thì hộp thoại tự đóng ─── */}
+      {blurCountdown !== null && !finishing && (
+        <Overlay tone="danger">
+          <div className="flex items-center gap-2 text-red-700 dark:text-red-300">
+            <ShieldAlert className="size-6" />
+            <h2 className="text-lg font-bold">{t("exam.student.blurTitle")}</h2>
+          </div>
+          <p className="text-sm">{t("exam.student.blurDesc", { seconds: blurCountdown })}</p>
+          <div className="flex justify-end">
+            <Button onClick={() => window.focus()} className="bg-[#352078] text-white hover:bg-[#2b1a63]">
+              {t("exam.student.backToExam")}
+            </Button>
+          </div>
+        </Overlay>
+      )}
+
+      {/* ─── Nộp lỗi: giữ code, tự thử lại ─────────────────────────────── */}
+      {phase.name === "failed" && (
+        <Overlay tone="danger">
+          <h2 className="text-lg font-bold text-red-700 dark:text-red-300">{t("exam.student.submitFailedTitle")}</h2>
+          <p className="text-sm">{t("exam.student.submitFailed")}</p>
+          <p className="text-sm text-muted-foreground">
+            {phase.message}{" "}
+            {phase.retryable && t("exam.student.submitRetrying", { seconds: SUBMIT_RETRY_SECONDS })}
+          </p>
+          <div className="flex flex-wrap justify-end gap-2">
+            {/* Lỗi không tự hết được (vd mất quyền): không giữ sinh viên kẹt trong phòng thi */}
+            {!phase.retryable && (
+              <Button variant="outline" onClick={() => leave(false)}>{t("exam.student.leaveRoom")}</Button>
+            )}
+            <Button autoFocus onClick={() => void send()} className="bg-[#352078] text-white hover:bg-[#2b1a63]">
+              <Send className="size-4" /> {t("exam.student.submitRetry")}
+            </Button>
+          </div>
+        </Overlay>
+      )}
+
+      {phase.name === "submitting" && (
         <Overlay>
           <p className="flex items-center gap-2 text-sm font-medium">
             <Loader2 className="size-4 animate-spin" /> {t("exam.student.submitting")}

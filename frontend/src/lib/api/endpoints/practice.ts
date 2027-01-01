@@ -11,6 +11,7 @@ import type {
   Roadmap,
   StageDetail,
   SubmitAccepted,
+  Today,
 } from "@/lib/types/practice";
 import type { SubmitCodePayload } from "@/lib/types/submission";
 
@@ -23,6 +24,9 @@ async function request<T>(config: AxiosRequestConfig): Promise<T> {
 }
 
 export const getRoadmap = () => request<Roadmap>({ url: "/practice/roadmap" });
+
+/** Lửa cá nhân và bài hôm nay. Lần gọi đầu trong ngày, backend chọn và ghi lại bài. */
+export const getToday = () => request<Today>({ url: "/practice/today" });
 
 /** Bài đọc và danh sách bài của chặng; 403 nếu chặng còn khoá. */
 export const getPracticeStage = (stageId: number) =>

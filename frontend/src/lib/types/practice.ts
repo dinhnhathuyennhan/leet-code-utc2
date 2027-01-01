@@ -125,6 +125,46 @@ export interface SubmitAccepted {
   status: string;
 }
 
+// ─── Sinh viên: lửa cá nhân và bài hôm nay ───────────────────────────────────
+
+/** Lý do bài được chọn: chặng đang học, bài thêm ở chặng đã mở, ngân hàng đề, ôn lại. */
+export type DailySource = "stage" | "extra" | "bank" | "review";
+export type CalendarStatus = "lit" | "frozen" | "pending" | "none";
+
+export interface DailyProblem {
+  problem_id: number;
+  title: string;
+  level: string;
+  source: DailySource;
+  done: boolean;
+}
+
+export interface CalendarDay {
+  /** "YYYY-MM-DD" theo giờ Việt Nam. */
+  day: string;
+  status: CalendarStatus;
+}
+
+export interface Streak {
+  current: number;
+  longest: number;
+  freezes_left: number;
+  freezes_per_month: number;
+  lit_today: boolean;
+  /** Đúng 30 ngày, cũ → mới, phần tử cuối là hôm nay. */
+  calendar: CalendarDay[];
+  /** Bài hôm qua hoặc hôm nay chưa có kết quả; có cả hai thì là "grading". */
+  waiting: "grading" | "failed" | null;
+}
+
+export interface Today {
+  /** "YYYY-MM-DD" theo giờ Việt Nam. */
+  date: string;
+  /** `null` khi không còn bài nào để giao. */
+  problem: DailyProblem | null;
+  streak: Streak;
+}
+
 // ─── Admin: quản lý lộ trình ─────────────────────────────────────────────────
 
 export interface StageCreatePayload {

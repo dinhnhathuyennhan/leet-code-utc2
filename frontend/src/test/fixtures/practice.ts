@@ -1,5 +1,9 @@
 import type {
   AdminStage,
+  CalendarDay,
+  CalendarStatus,
+  DailyProblem,
+  DailySource,
   PracticeProblem,
   PracticeSubmissionDetail,
   PracticeSubmissionItem,
@@ -7,6 +11,8 @@ import type {
   RoadmapHealth,
   RoadmapStageSummary,
   StageDetail,
+  Streak,
+  Today,
 } from "@/lib/types/practice";
 import { mockTags } from "./problems";
 
@@ -133,3 +139,86 @@ export const mockRoadmapHealth: RoadmapHealth = {
   low_problem_students: 4,
   eligible_problems: 42,
 };
+
+// ─── Lửa cá nhân và bài hôm nay ─────────────────────────────────────────────
+
+/** "Hôm nay" của mọi fixture bên dưới; giữa tháng để lịch và lượt đóng băng không vắt qua tháng. */
+const TODAY = "2027-01-15";
+
+/**
+ * Lịch 30 ngày kết thúc ở `TODAY`. Khoá của `marks` là số ngày trước hôm nay (0 = hôm nay);
+ * ngày không ghi là "none".
+ */
+export function makeCalendar(marks: Record<number, CalendarStatus> = {}): CalendarDay[] {
+  return Array.from({ length: 30 }, (_, index) => {
+    const ago = 29 - index;
+    const day = new Date(`${TODAY}T00:00:00Z`);
+    day.setUTCDate(day.getUTCDate() - ago);
+    return { day: day.toISOString().slice(0, 10), status: marks[ago] ?? "none" };
+  });
+}
+
+/** Mỗi lý do chọn bài một bài. */
+export const mockDailyProblems: Record<DailySource, DailyProblem> = {
+  stage: { problem_id: 102, title: "Đếm nguyên âm", level: "easy", source: "stage", done: false },
+  extra: { problem_id: 107, title: "Hứng nước mưa", level: "hard", source: "extra", done: false },
+  bank: { problem_id: 301, title: "Số đối xứng", level: "medium", source: "bank", done: false },
+  review: { problem_id: 101, title: "Tổng mảng", level: "easy", source: "review", done: false },
+};
+
+/** Chuỗi 3 ngày, hôm nay chưa thắp; đã dùng 1 lượt đóng băng trong tháng. */
+const unlitStreak: Streak = {
+  current: 3,
+  longest: 9,
+  freezes_left: 1,
+  freezes_per_month: 2,
+  lit_today: false,
+  calendar: makeCalendar({ 1: "lit", 2: "frozen", 3: "lit", 4: "lit" }),
+  waiting: null,
+};
+
+/** Chưa thắp (mặc định của MSW). */
+export const mockToday: Today = { date: TODAY, problem: mockDailyProblems.stage, streak: unlitStreak };
+
+/** Đã thắp nhờ một bài khác; bài hôm nay vẫn chưa làm. */
+export const mockTodayLit: Today = {
+  ...mockToday,
+  streak: {
+    ...unlitStreak,
+    current: 4,
+    lit_today: true,
+    calendar: makeCalendar({ 0: "lit", 1: "lit", 2: "frozen", 3: "lit", 4: "lit" }),
+  },
+};
+
+/** Bài hôm nay đã xong (nên cũng đã thắp). */
+export const mockTodayDone: Today = { ...mockTodayLit, problem: { ...mockDailyProblems.stage, done: true } };
+
+/** Bài nộp hôm nay đang chấm. */
+export const mockTodayGrading: Today = {
+  ...mockToday,
+  streak: {
+    ...unlitStreak,
+    calendar: makeCalendar({ 0: "pending", 1: "lit", 2: "frozen", 3: "lit", 4: "lit" }),
+    waiting: "grading",
+  },
+};
+
+/** Bài hôm qua bị máy chấm lỗi: hôm qua trung tính, lửa được giữ tạm. */
+export const mockTodayFailed: Today = {
+  ...mockToday,
+  streak: {
+    ...unlitStreak,
+    calendar: makeCalendar({ 1: "pending", 2: "frozen", 3: "lit", 4: "lit", 5: "lit" }),
+    waiting: "failed",
+  },
+};
+
+/** Người mới: chuỗi 0, chưa có ngày nào có lửa. */
+export const mockTodayNoStreak: Today = {
+  ...mockToday,
+  streak: { ...unlitStreak, current: 0, longest: 0, freezes_left: 2, calendar: makeCalendar() },
+};
+
+/** Không còn bài để giao; lửa vẫn hiện. */
+export const mockTodayNoProblem: Today = { ...mockToday, problem: null };

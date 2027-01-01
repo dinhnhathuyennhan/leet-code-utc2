@@ -8,6 +8,7 @@ import {
   mockRoadmap,
   mockRoadmapHealth,
   mockStageDetail,
+  mockToday,
 } from "../fixtures/practice";
 import { mockTags } from "../fixtures/problems";
 
@@ -125,6 +126,7 @@ export const handlers = [
   // ─── Luyện tập (sinh viên) ──────────────────────────
   // Dữ liệu cố định, không lưu thay đổi. Test cần trạng thái khác thì server.use().
   http.get(`${API}/practice/roadmap`, () => HttpResponse.json(mockRoadmap)),
+  http.get(`${API}/practice/today`, () => HttpResponse.json(mockToday)),
   http.get(`${API}/practice/stages/:stageId`, ({ params }) => {
     const stage = mockRoadmap.stages.find((item) => item.stage_id === Number(params.stageId));
     if (!stage) return notFound();

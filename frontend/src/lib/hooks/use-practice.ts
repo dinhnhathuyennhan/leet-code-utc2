@@ -9,6 +9,7 @@ import {
   getPracticeSubmission,
   getPracticeSubmissions,
   getRoadmap,
+  getToday,
   regradePracticeSubmission,
   runPracticeCode,
   submitPracticeCode,
@@ -19,10 +20,12 @@ import type { PracticeSubmissionDetail, PracticeSubmissionParams } from "@/lib/t
 import type { StudentSubmissionStatus, SubmissionResult, SubmitCodePayload } from "@/lib/types/submission";
 
 const POLL_MS = 1_500;
+const TODAY_POLL_MS = 5_000;
 
 export const practiceKeys = {
   all: ["practice"] as const,
   roadmap: () => [...practiceKeys.all, "roadmap"] as const,
+  today: () => [...practiceKeys.all, "today"] as const,
   stage: (stageId: number | undefined) => [...practiceKeys.all, "stage", stageId] as const,
   problem: (problemId: number | undefined) => [...practiceKeys.all, "problem", problemId] as const,
   submissions: () => [...practiceKeys.all, "submissions"] as const,
@@ -36,6 +39,20 @@ export const practiceKeys = {
  */
 export function useRoadmap() {
   return useQuery({ queryKey: practiceKeys.roadmap(), queryFn: getRoadmap, staleTime: 0 });
+}
+
+/**
+ * Lửa cá nhân và bài hôm nay. Tải lại khi mở trang và khi quay lại tab (tab để qua nửa đêm
+ * phải hiện ngày mới); còn bài đang chấm thì tự tải lại mỗi 5 giây.
+ */
+export function useToday() {
+  return useQuery({
+    queryKey: practiceKeys.today(),
+    queryFn: getToday,
+    staleTime: 0,
+    refetchOnWindowFocus: "always",
+    refetchInterval: (query) => (query.state.data?.streak.waiting === "grading" ? TODAY_POLL_MS : false),
+  });
 }
 
 /** Một chặng kèm bài đọc và danh sách bài. Chặng còn khoá: `error` là ApiError 403. */

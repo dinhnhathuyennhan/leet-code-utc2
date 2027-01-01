@@ -203,6 +203,8 @@ cd backend && python -m tools.live_judge_check
 
 ### Chấm lời giải tham khảo của lộ trình
 
+> Bài tập, lời giải mẫu và testcase ẩn **không nằm trong repo này** vì repo công khai. Chép thư mục nội dung vào `content/roadmap/` (đã có trong `.gitignore`), hoặc thêm `--content-dir <đường dẫn>` vào các lệnh bên dưới.
+
 `tools.roadmap_judge_check` chấm lời giải trong `content/roadmap/` trên Judge0 thật, bằng đúng hàm chấm bài nộp của backend. Chạy trước khi nạp bài mới vào hệ thống. Python lấy từ `solutions.json`, JavaScript/C/C++/Java từ `reference/NN.{js,c,cpp,java}` (NN là thứ tự trong `problems.json`).
 
 Công cụ không đọc `.env` và không dùng DB, nên phải đặt hai biến môi trường trong terminal:

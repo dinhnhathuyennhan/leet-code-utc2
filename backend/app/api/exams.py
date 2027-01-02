@@ -136,13 +136,13 @@ def get_attempt_detail_route(
     )
 
 
-@router.put(BASE + "/{exam_id}/students/{student_id}/allowance", response_model=ExamAttemptsResponse)
-def set_allowance_route(
+@router.post(BASE + "/{exam_id}/students/{student_id}/allowance", response_model=ExamAttemptsResponse)
+def grant_attempts_route(
     course_id: str, exam_id: int, student_id: str, data: ExamAllowanceRequest,
     session: Session = Depends(get_session),
     current_user: User = Depends(require_role(Role.TEACHER)),
 ) -> ExamAttemptsResponse:
-    return exam_service.set_allowance(session, course_id, exam_id, student_id, data, current_user)
+    return exam_service.grant_attempts(session, course_id, exam_id, student_id, data, current_user)
 
 
 # ---------- sinh viên ----------

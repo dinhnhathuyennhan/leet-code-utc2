@@ -18,7 +18,7 @@ from sqlmodel import Session, func, select
 
 from app.core import config
 from app.core.dependencies import Role
-from app.core.exceptions import ConflictError, ForbiddenError, InvalidFormatError, NotFoundError
+from app.core.exceptions import ConflictError, ForbiddenError, NotFoundError
 from app.core.utils.datetime_utils import as_utc, now_utc
 from app.models import (
     Course,
@@ -54,6 +54,7 @@ from app.modules.exams.schemas import (
     ExamUpdateRequest,
     StudentExamResponse,
     TeacherAttemptDetailResponse,
+    assert_valid_window,
 )
 from app.modules.problems import service as problem_service
 from app.modules.problems.schemas import ProblemCreateRequest
@@ -133,6 +134,32 @@ def _attempt_count(session: Session, exam_id: int) -> int:
 def _assert_no_attempts(session: Session, exam: Exam, message: str) -> None:
     if _attempt_count(session, exam.exam_id):
         raise ConflictError(message)
+
+
+def _used_attempts(session: Session, exam_id: int) -> dict[UUID, int]:
+    """student_id -> số lượt đã bắt đầu (kể cả lượt đang làm)."""
+    return dict(session.exec(
+        select(ExamAttempt.student_id, func.count())
+        .where(ExamAttempt.exam_id == exam_id)
+        .group_by(ExamAttempt.student_id)
+    ).all())
+
+
+def _extra_by_student(session: Session, exam_id: int) -> dict[UUID, int]:
+    """student_id -> số lượt được cấp thêm."""
+    return {
+        row.student_id: row.extra_attempts
+        for row in session.exec(select(ExamAllowance).where(ExamAllowance.exam_id == exam_id)).all()
+    }
+
+
+def _assert_max_attempts_covers_used(session: Session, exam_id: int, max_attempts: int) -> None:
+    extra = _extra_by_student(session, exam_id)
+    for student_id, used in _used_attempts(session, exam_id).items():
+        if used > max_attempts + extra.get(student_id, 0):
+            raise ConflictError(
+                f"Có sinh viên đã làm {used} lượt, không giảm số lượt tối đa xuống {max_attempts} được"
+            )
 
 
 def _extra_attempts(session: Session, exam_id: int, student_id: UUID) -> int:
@@ -221,13 +248,14 @@ def update_exam(
 ) -> ExamResponse:
     """Sửa thông tin bài kiểm tra. Đổi thời lượng/khung giờ chỉ áp dụng cho lượt bắt đầu sau đó."""
     get_manageable_course(course_id, session, current_user, TEACHER_FORBIDDEN)
-    exam = _get_exam_in_course(session, course_id, exam_id)
+    exam = _lock_exam(session, course_id, exam_id)
     updates = data.model_dump(exclude_unset=True)
+    if data.max_attempts is not None and data.max_attempts < exam.max_attempts:
+        _assert_max_attempts_covers_used(session, exam_id, data.max_attempts)
     for field, value in updates.items():
         if value is not None or field == "description":
             setattr(exam, field, value)
-    if as_utc(exam.open_at) >= as_utc(exam.close_at):
-        raise InvalidFormatError("open_at phải trước close_at")
+    assert_valid_window(as_utc(exam.open_at), as_utc(exam.close_at), exam.duration_minutes)
     # Lịch của bài trong đề luôn theo khung giờ bài kiểm tra
     for problem in _exam_problems(session, exam_id):
         problem.start_datetime = exam.open_at
@@ -338,10 +366,7 @@ def list_exam_attempts(
     scores = grade_service.exam_attempt_scores(
         session, attempts, {exam_id: _exam_problems(session, exam_id)}
     )
-    allowances = {
-        row.student_id: row.extra_attempts
-        for row in session.exec(select(ExamAllowance).where(ExamAllowance.exam_id == exam_id)).all()
-    }
+    allowances = _extra_by_student(session, exam_id)
     by_student: dict[UUID, list[ExamAttempt]] = {}
     for attempt in attempts:
         by_student.setdefault(attempt.student_id, []).append(attempt)
@@ -362,23 +387,34 @@ def list_exam_attempts(
     return ExamAttemptsResponse(exam_id=exam_id, students=rows)
 
 
-def set_allowance(
+def grant_attempts(
     session: Session, course_id: str, exam_id: int, student_id: str,
     data: ExamAllowanceRequest, current_user: User,
 ) -> ExamAttemptsResponse:
-    """Cấp thêm lượt cho một sinh viên (ghi đè số lượt cấp thêm trước đó)."""
+    """Cấp thêm lượt cho một sinh viên, cộng dồn vào số lượt đã cấp trước đó."""
     get_manageable_course(course_id, session, current_user, TEACHER_FORBIDDEN)
-    _get_exam_in_course(session, course_id, exam_id)
     try:
         student_uuid = UUID(student_id)
     except ValueError:
         raise NotFoundError("Không tìm thấy sinh viên") from None
-    if find_enrollment(session, course_id, student_uuid) is None:
+    # Cùng thứ tự khoá với start_attempt (đề rồi ghi danh): hai lần cấp cùng lúc đều được cộng
+    exam = _lock_exam(session, course_id, exam_id, shared=True)
+    enrollment = session.exec(
+        select(Enrollment)
+        .where(Enrollment.course_id == course_id, Enrollment.student_id == student_uuid)
+        .with_for_update()
+    ).first()
+    if enrollment is None:
         raise NotFoundError("Sinh viên không thuộc lớp học này")
-    allowance = session.get(ExamAllowance, (exam_id, student_uuid))
+    allowance = session.get(ExamAllowance, (exam_id, student_uuid), populate_existing=True)
     if allowance is None:
-        allowance = ExamAllowance(exam_id=exam_id, student_id=student_uuid)
-    allowance.extra_attempts = data.extra_attempts
+        allowance = ExamAllowance(exam_id=exam_id, student_id=student_uuid, extra_attempts=0)
+    allowance.extra_attempts += data.additional_attempts
+    used = _used_attempts(session, exam_id).get(student_uuid, 0)
+    total = exam.max_attempts + allowance.extra_attempts
+    if total < used:
+        session.rollback()
+        raise ConflictError(f"Sinh viên đã làm {used} lượt, tổng số lượt không được thấp hơn ({total})")
     session.add(allowance)
     session.commit()
     return list_exam_attempts(session, course_id, exam_id, current_user)
@@ -439,6 +475,7 @@ def _student_exam_response(session: Session, exam: Exam, student: User) -> Stude
         attempts_used=len(attempts),
         best_score=_best(attempts, scores),
         attempts=[_summary(attempt, scores) for attempt in attempts],
+        server_now=now_utc(),
     )
 
 

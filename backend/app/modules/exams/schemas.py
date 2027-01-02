@@ -219,7 +219,32 @@ class ExamRunRequest(CodeRequest):
     problem_id: int
 
 
+class ProblemSubmitResponse(BaseModel):
+    """Đã nhận bài nộp của một bài trong lượt; kết quả chấm xem ở ``/result``."""
+
+    submission_id: int
+    status: str
+    # Phải chờ từng này giây (và chấm xong) mới được nộp lại bài này
+    cooldown_seconds: int
+
+
+class AttemptSubmission(BaseModel):
+    """Một lần nộp của một bài trong lượt."""
+
+    submission_id: int
+    submitted_datetime: datetime
+    language: str
+    status: str
+    passed_count: int
+    score: float | None
+    compile_output: str | None = None
+    # Chỉ có trong response của giáo viên
+    submitted_code: str | None = None
+
+
 class AttemptProblemResult(BaseModel):
+    """Kết quả một bài; các field của bài nộp là của lần nộp được tính điểm."""
+
     problem_id: int
     code: str | None
     title: str
@@ -233,6 +258,8 @@ class AttemptProblemResult(BaseModel):
     compile_output: str | None = None
     # Chỉ có trong response của giáo viên
     submitted_code: str | None = None
+    # Mọi lần nộp trong lượt, cũ trước mới sau
+    submissions: list[AttemptSubmission] = Field(default_factory=list)
 
 
 class AttemptResultResponse(BaseModel):

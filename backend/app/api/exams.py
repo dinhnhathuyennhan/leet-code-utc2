@@ -18,11 +18,12 @@ from app.modules.exams.schemas import (
     ExamResponse,
     ExamRunRequest,
     ExamUpdateRequest,
+    ProblemSubmitResponse,
     StudentExamResponse,
     TeacherAttemptDetailResponse,
 )
 from app.modules.problems.schemas import ProblemCreateRequest, ProblemDetailResponse
-from app.modules.submissions.judge0.schemas import RunResponse
+from app.modules.submissions.judge0.schemas import CodeRequest, RunResponse
 
 router = APIRouter(tags=["exam"])
 
@@ -194,6 +195,19 @@ def run_in_attempt_route(
     current_user: User = Depends(get_current_user),
 ) -> RunResponse:
     return exam_service.run_in_attempt(session, attempt_id, data, current_user)
+
+
+@router.post(
+    "/exam-attempts/{attempt_id}/problems/{problem_id}/submit",
+    response_model=ProblemSubmitResponse,
+    status_code=status.HTTP_202_ACCEPTED,
+)
+def submit_problem_route(
+    attempt_id: int, problem_id: int, data: CodeRequest,
+    session: Session = Depends(get_session),
+    current_user: User = Depends(get_current_user),
+) -> ProblemSubmitResponse:
+    return exam_service.submit_problem(session, attempt_id, problem_id, data, current_user)
 
 
 @router.post("/exam-attempts/{attempt_id}/submit", response_model=AttemptResultResponse)

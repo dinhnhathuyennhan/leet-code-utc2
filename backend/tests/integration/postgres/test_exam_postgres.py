@@ -18,9 +18,10 @@ from app.core.database import engine
 from app.core.dependencies import Role
 from app.core.exceptions import ConflictError
 from app.core.utils.datetime_utils import now_utc
-from app.models import Course, Exam, ExamAllowance, ExamAttempt, ExamDraft, Problem, User
+from app.models import Course, Exam, ExamAllowance, ExamAttempt, ExamDraft, Problem, Submission, User
 from app.modules.exams import service as exam_service
 from app.modules.exams.schemas import DraftItem, ExamAllowanceRequest
+from app.modules.submissions.judge0.schemas import CodeRequest
 from tests.support.fixtures.builders import (
     make_course,
     make_enrollment,
@@ -225,3 +226,78 @@ def test_concurrent_grants_are_both_added(exam_ids):
     with Session(engine) as session:
         allowance = session.get(ExamAllowance, (exam_ids["exam"], exam_ids["student"]))
         assert allowance.extra_attempts == 3
+
+
+def _run_both_after_reading(table, actions):
+    """Chạy hai việc song song; cả hai cùng đọc xong ``table`` rồi mới được ghi (nếu không bị khoá)."""
+    barrier = threading.Barrier(2)
+
+    def meet_after_reading(conn, cursor, statement, parameters, context, executemany):
+        if statement.startswith("SELECT") and f"FROM {table}" in statement:
+            with contextlib.suppress(threading.BrokenBarrierError):
+                barrier.wait(timeout=GAP_SECONDS)
+
+    threads = [_Background(action) for action in actions]
+    event.listen(engine, "after_cursor_execute", meet_after_reading)
+    try:
+        for thread in threads:
+            thread.start()
+        for thread in threads:
+            thread.join(30)
+    finally:
+        event.remove(engine, "after_cursor_execute", meet_after_reading)
+    return threads
+
+
+def test_double_click_submits_problem_once(exam_ids, monkeypatch):
+    monkeypatch.setattr(exam_service.grading_queue, "enqueue", lambda *args: None)
+    started = _start(exam_ids)
+    attempt_id, problem_id = started.attempt.attempt_id, started.problems[0].id
+
+    def submit():
+        with Session(engine) as session:
+            return exam_service.submit_problem(
+                session, attempt_id, problem_id, CodeRequest(language="python", code="a = 1"),
+                session.get(User, exam_ids["student"]),
+            )
+
+    threads = _run_both_after_reading("submission", [submit, submit])
+    errors = [thread.error for thread in threads if thread.error]
+    assert len(errors) == 1 and isinstance(errors[0], ConflictError)
+    with Session(engine) as session:
+        assert len(session.exec(
+            select(Submission).where(Submission.exam_attempt_id == attempt_id)
+        ).all()) == 1
+
+
+def test_submit_problem_never_lands_after_attempt_ends(exam_ids, monkeypatch):
+    monkeypatch.setattr(exam_service.grading_queue, "enqueue", lambda *args: None)
+    started = _start(exam_ids)
+    attempt_id, problem_id = started.attempt.attempt_id, started.problems[0].id
+    original = exam_service._save_drafts
+
+    def finalize():
+        with Session(engine) as session:
+            exam_service.finalize_attempt(session, attempt_id, "manual")
+
+    ending = _Background(finalize)
+
+    def end_while_saving(*args, **kwargs):
+        # Khe hở sau khi đã kiểm tra lượt còn mở
+        ending.start()
+        ending.join(GAP_SECONDS)
+        return original(*args, **kwargs)
+
+    monkeypatch.setattr(exam_service, "_save_drafts", end_while_saving)
+    with Session(engine) as session:
+        exam_service.submit_problem(
+            session, attempt_id, problem_id, CodeRequest(language="python", code="a = 1"),
+            session.get(User, exam_ids["student"]),
+        )
+    ending.join(30)
+    assert ending.error is None
+    with Session(engine) as session:
+        attempt = session.get(ExamAttempt, attempt_id)
+        rows = session.exec(select(Submission).where(Submission.exam_attempt_id == attempt_id)).all()
+    # Chốt lượt phải chờ bài nộp riêng lưu xong, và thấy code đó nên không nộp lại
+    assert attempt.status == "submitted" and len(rows) == 1

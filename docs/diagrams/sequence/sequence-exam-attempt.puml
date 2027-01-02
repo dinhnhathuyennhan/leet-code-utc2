@@ -40,9 +40,19 @@ loop Trong lúc làm bài
   R --> FE : RunResponse
   FE -> R : PUT /exam-attempts/{aid}/drafts (khoảng 15s/lần)
   R -> DB : UPSERT exam_draft
+  opt Bấm "Nộp bài này"
+    FE -> R : POST /exam-attempts/{aid}/problems/{pid}/submit
+    R -> S : submit_problem()
+    S -> DB : SELECT exam_attempt FOR UPDATE,\nkiểm tra lần trước đã chấm xong và đủ 30s
+    S -> DB : UPSERT exam_draft, INSERT submission (pending)
+    S -> Q : enqueue(submission_id)
+    S --> FE : 202 {submission_id, cooldown_seconds}
+    FE -> R : GET /exam-attempts/{aid}/result (2s/lần tới khi chấm xong)
+    R --> FE : số test đúng, điểm cao nhất (không có nội dung test ẩn)
+  end
 end
 
-alt SV bấm "Nộp bài" (manual) / đồng hồ về 0 (timeout)
+alt SV bấm "Kết thúc bài thi" (manual) / đồng hồ về 0 (timeout)
   FE -> R : POST /exam-attempts/{aid}/submit {reason, items}
 else Thoát toàn màn hình
   BR -> FE : fullscreenchange
@@ -70,7 +80,7 @@ R -> S : submit_attempt()
 S -> DB : SELECT exam_attempt FOR UPDATE\nlưu items (nếu chưa quá deadline + 30s)
 S -> DB : UPDATE exam_attempt SET status = submitted\nWHERE status = 'in_progress'
 note right : Chỉ một bên chốt được (idempotent)
-S -> DB : INSERT submission (exam_attempt_id, pending)\ncho mỗi bài có code
+S -> DB : INSERT submission (exam_attempt_id, pending)\ncho mỗi bài có code chưa nộp riêng
 S -> Q : enqueue(submission_id)
 S --> FE : 200 AttemptResultResponse
 FE -> BR : exitFullscreen()

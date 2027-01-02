@@ -136,8 +136,23 @@ def overall_score(
     return round((1 - weight) * lesson_average + weight * exam_total, 1)
 
 
+def counted_submission(submissions: list):
+    """Bài nộp được tính điểm trong các lần nộp của một bài ở một lượt thi; ``None`` nếu chưa nộp.
+
+    Cùng thứ tự ưu tiên với ``best_grade_scores``: có điểm tay > passed_count cao hơn >
+    nộp muộn hơn > submission_id lớn hơn.
+    """
+    return max(
+        submissions,
+        key=lambda sub: (
+            sub.manual_score is not None, sub.passed_count, sub.submitted_datetime, sub.submission_id,
+        ),
+        default=None,
+    )
+
+
 def exam_attempt_score(problems: list[Problem], submissions_by_problem: dict[int, object]) -> float | None:
-    """Điểm một lượt thi = TB điểm các bài của đề (bài không nộp tính 0)."""
+    """Điểm một lượt thi = TB điểm các bài của đề, mỗi bài lấy lần nộp được tính (bài không nộp tính 0)."""
     if not problems:
         return None
     return session_total([
@@ -159,17 +174,23 @@ def exam_attempt_scores(
         select(
             Submission.submission_id, Submission.exam_attempt_id, Submission.problem_id,
             Submission.passed_count, Submission.manual_score, Submission.status,
+            Submission.submitted_datetime,
         ).where(Submission.exam_attempt_id.in_([attempt.attempt_id for attempt in submitted]))
     ).all()
-    by_attempt: dict[int, dict[int, Row]] = {}
+    by_attempt: dict[int, dict[int, list[Row]]] = {}
     for row in rows:
-        by_attempt.setdefault(row.exam_attempt_id, {})[row.problem_id] = row
+        by_attempt.setdefault(row.exam_attempt_id, {}).setdefault(row.problem_id, []).append(row)
     result = {}
     for attempt in submitted:
         subs = by_attempt.get(attempt.attempt_id, {})
         result[attempt.attempt_id] = {
-            "score": exam_attempt_score(problems_by_exam.get(attempt.exam_id, []), subs),
-            "grading": any(row.status in ("pending", "processing") for row in subs.values()),
+            "score": exam_attempt_score(
+                problems_by_exam.get(attempt.exam_id, []),
+                {problem_id: counted_submission(own) for problem_id, own in subs.items()},
+            ),
+            "grading": any(
+                row.status in ("pending", "processing") for own in subs.values() for row in own
+            ),
         }
     return result
 

@@ -6,7 +6,7 @@
 - Điểm bài kiểm tra vào bảng điểm theo trọng số; AI review bị chặn; ngân hàng không lộ bài của đề.
 """
 
-from datetime import timedelta
+from datetime import datetime, timedelta
 
 import pytest
 from fastapi.testclient import TestClient
@@ -16,7 +16,7 @@ from app.core.database import get_session
 from app.core.dependencies import Role, get_current_user
 from app.core.utils.datetime_utils import now_utc
 from app.main import app
-from app.models import ExamAttempt, ExamDraft, Problem, Submission, Testcase
+from app.models import Exam, ExamAttempt, ExamDraft, Problem, Submission, Testcase
 from app.modules.exams import service as exam_service
 from tests.support.fixtures.builders import (
     make_course,
@@ -100,6 +100,28 @@ def start(client, world, exam):
     return client.post(f"/student/courses/{world['course'].course_id}/exams/{exam['exam_id']}/attempts")
 
 
+def grant(client, world, exam, count):
+    act_as(world["teacher"])
+    return client.post(
+        f"/courses/{world['course'].course_id}/exams/{exam['exam_id']}"
+        f"/students/{world['student'].user_id}/allowance",
+        json={"additional_attempts": count},
+    )
+
+
+def use_attempts(client, world, exam, count):
+    for _ in range(count):
+        response = start(client, world, exam)
+        assert response.status_code == 201, response.text
+        attempt_id = response.json()["attempt"]["attempt_id"]
+        client.post(f"/exam-attempts/{attempt_id}/submit", json={"reason": "manual"})
+
+
+def patch_exam(client, world, exam, **changes):
+    act_as(world["teacher"])
+    return client.patch(f"/courses/{world['course'].course_id}/exams/{exam['exam_id']}", json=changes)
+
+
 class TestTeacherManagement:
     def test_copies_bank_problems_into_exam(self, client, session, world):
         exam = create_exam(client, world)
@@ -166,12 +188,10 @@ class TestStartAttempt:
         assert "python" in first["starter_codes"]
 
     def test_deadline_is_capped_by_close_at(self, client, world):
-        exam = create_exam(client, world, duration=120, close_delta=10)
+        exam = create_exam(client, world, duration=120, open_delta=-120, close_delta=10)
         body = start(client, world, exam).json()
         started = body["attempt"]["started_at"]
         deadline = body["attempt"]["deadline_at"]
-        from datetime import datetime
-
         span = datetime.fromisoformat(deadline) - datetime.fromisoformat(started)
         assert span <= timedelta(minutes=10, seconds=1)
 
@@ -195,12 +215,7 @@ class TestStartAttempt:
         client.post(f"/exam-attempts/{attempt['attempt_id']}/submit", json={"reason": "manual"})
         assert start(client, world, exam).status_code == 409
 
-        act_as(world["teacher"])
-        response = client.put(
-            f"/courses/{world['course'].course_id}/exams/{exam['exam_id']}"
-            f"/students/{world['student'].user_id}/allowance",
-            json={"extra_attempts": 1},
-        )
+        response = grant(client, world, exam, 1)
         assert response.status_code == 200, response.text
         assert response.json()["students"][0]["attempts_allowed"] == 2
         assert start(client, world, exam).status_code == 201
@@ -505,3 +520,235 @@ class TestReviewFixes:
         response = client.post(f"/exam-attempts/{attempt_id}/submit", json={"reason": "window_blur"})
         assert response.status_code == 200
         assert response.json()["attempt"]["end_reason"] == "window_blur"
+
+
+class TestAllowance:
+    """Issue #90, #91: cấp thêm lượt được cộng dồn và không bao giờ thấp hơn số lượt đã làm."""
+
+    def test_each_grant_adds_to_current_total(self, client, world, queued):
+        exam = create_exam(client, world, max_attempts=2)
+        totals = []
+        for count in (1, 1, 2, 1):
+            response = grant(client, world, exam, count)
+            assert response.status_code == 200, response.text
+            totals.append(response.json()["students"][0]["attempts_allowed"])
+        assert totals == [3, 4, 6, 7]
+
+    @pytest.mark.parametrize("count", [0, -1, 21, "", "a", None])
+    def test_rejects_invalid_count_and_keeps_total(self, client, world, count):
+        exam = create_exam(client, world, max_attempts=2)
+        grant(client, world, exam, 1)
+        assert grant(client, world, exam, count).status_code == 422
+        row = client.get(
+            f"/courses/{world['course'].course_id}/exams/{exam['exam_id']}/attempts"
+        ).json()["students"][0]
+        assert row["attempts_allowed"] == 3
+
+    def test_rejects_total_below_used_attempts(self, client, session, world, queued):
+        """Dữ liệu hỏng từ trước (3/1): cấp 1 vẫn thiếu thì từ chối, cấp đủ thì nhận."""
+        exam = create_exam(client, world, max_attempts=3)
+        use_attempts(client, world, exam, 3)
+        session.get(Exam, exam["exam_id"]).max_attempts = 1
+        session.commit()
+        assert grant(client, world, exam, 1).status_code == 409
+        response = grant(client, world, exam, 2)
+        assert response.status_code == 200, response.text
+        assert response.json()["students"][0]["attempts_allowed"] == 3
+
+    def test_cannot_lower_max_attempts_below_used(self, client, world, queued):
+        exam = create_exam(client, world, max_attempts=2)
+        grant(client, world, exam, 1)
+        use_attempts(client, world, exam, 3)
+        assert patch_exam(client, world, exam, max_attempts=1).status_code == 409
+        assert patch_exam(client, world, exam, max_attempts=2, title="Tên mới").status_code == 200
+        assert patch_exam(client, world, exam, max_attempts=3).status_code == 200
+
+
+class TestDurationFitsWindow:
+    """Issue #92: thời lượng không được dài hơn khung giờ mở đề."""
+
+    def _create(self, client, world, duration):
+        act_as(world["teacher"])
+        opened = now_utc()
+        return client.post(f"/courses/{world['course'].course_id}/exams", json={
+            "title": "X", "duration_minutes": duration,
+            "open_at": _iso(opened), "close_at": _iso(opened + timedelta(minutes=30)),
+        })
+
+    @pytest.mark.parametrize(("duration", "status"), [(29, 201), (30, 201), (31, 422)])
+    def test_create(self, client, world, duration, status):
+        assert self._create(client, world, duration).status_code == status
+
+    @pytest.mark.parametrize(("duration", "status"), [(29, 200), (30, 200), (31, 422)])
+    def test_update_duration_only(self, client, world, duration, status):
+        exam = self._create(client, world, 10).json()
+        assert patch_exam(client, world, exam, duration_minutes=duration).status_code == status
+
+    def test_update_window_only(self, client, world):
+        exam = self._create(client, world, 30).json()
+        opened = now_utc()
+        response = patch_exam(
+            client, world, exam, open_at=_iso(opened), close_at=_iso(opened + timedelta(minutes=5)),
+        )
+        assert response.status_code == 422
+
+    def test_student_gets_server_time(self, client, world):
+        exam = create_exam(client, world)
+        act_as(world["student"])
+        body = client.get(
+            f"/student/courses/{world['course'].course_id}/exams/{exam['exam_id']}"
+        ).json()
+        assert abs(datetime.fromisoformat(body["server_now"]) - now_utc()) < timedelta(seconds=30)
+
+
+class TestSubmitSingleProblem:
+    """Issue #94: nộp riêng từng bài nhiều lần trong lượt, lấy điểm cao nhất."""
+
+    @pytest.fixture
+    def attempt(self, client, world, queued):
+        exam = create_exam(client, world)
+        started = start(client, world, exam).json()
+        return {
+            "exam": exam, "id": started["attempt"]["attempt_id"],
+            "starter": started["problems"][0]["starter_codes"]["python"],
+            "problems": [p["id"] for p in started["problems"]],  # Bank A (2 test), Bank B (1 test)
+        }
+
+    def _submit(self, client, attempt, index=0, code=STARTER + "# v1\n", language="python"):
+        return client.post(
+            f"/exam-attempts/{attempt['id']}/problems/{attempt['problems'][index]}/submit",
+            json={"language": language, "code": code},
+        )
+
+    def _graded(self, session, submission_id, *, passed, status="wrong_answer", seconds_ago=31, **values):
+        """Giả lập đã chấm xong và đã qua thời gian chờ."""
+        submission = session.get(Submission, submission_id)
+        submission.status, submission.passed_count = status, passed
+        submission.submitted_datetime = now_utc() - timedelta(seconds=seconds_ago)
+        for name, value in values.items():
+            setattr(submission, name, value)
+        session.add(submission)
+        session.commit()
+
+    def _finish(self, client, attempt, items=None):
+        response = client.post(
+            f"/exam-attempts/{attempt['id']}/submit", json={"reason": "manual", "items": items}
+        )
+        assert response.status_code == 200, response.text
+        return response.json()
+
+    def _result(self, client, attempt):
+        return client.get(f"/exam-attempts/{attempt['id']}/result").json()
+
+    def _submissions(self, session, attempt):
+        return session.exec(
+            select(Submission).where(Submission.exam_attempt_id == attempt["id"])
+            .order_by(Submission.submission_id)
+        ).all()
+
+    def test_grades_one_problem_without_ending_attempt(self, client, session, attempt, queued):
+        response = self._submit(client, attempt)
+        assert response.status_code == 202, response.text
+        body = response.json()
+        assert body["status"] == "pending" and body["cooldown_seconds"] == 30
+        assert queued == [body["submission_id"]]
+        assert session.get(ExamAttempt, attempt["id"]).status == "in_progress"
+
+        self._graded(session, body["submission_id"], passed=1)
+        result = self._result(client, attempt)
+        assert result["attempt"]["status"] == "in_progress"
+        first, second = result["problems"]
+        assert (first["passed_count"], first["total_testcases"], first["score"]) == (1, 2, 5.0)
+        assert second["submitted"] is False and second["submissions"] == []
+
+    def test_student_never_sees_hidden_tests_or_code(self, client, session, attempt):
+        submission_id = self._submit(client, attempt).json()["submission_id"]
+        self._graded(session, submission_id, passed=1, testcase_results=[
+            {"testcase_id": 987654, "status": "wrong_answer", "time": 0.1},
+        ])
+        response = client.get(f"/exam-attempts/{attempt['id']}/result")
+        assert "987654" not in response.text and "[[3,3],6]" not in response.text
+        problem = response.json()["problems"][0]
+        assert problem["submitted_code"] is None
+        assert problem["submissions"][0]["submitted_code"] is None
+
+    def test_must_wait_for_grading_then_cooldown(self, client, session, attempt):
+        submission_id = self._submit(client, attempt).json()["submission_id"]
+        self._graded(session, submission_id, passed=0, status="processing")
+        assert self._submit(client, attempt, code=STARTER + "# v2\n").status_code == 409
+
+        self._graded(session, submission_id, passed=0, seconds_ago=10)
+        response = self._submit(client, attempt, code=STARTER + "# v2\n")
+        assert response.status_code == 429
+        assert response.json()["error_code"] == "EXAM_SUBMIT_TOO_SOON"
+
+        # Bài khác không bị ảnh hưởng
+        assert self._submit(client, attempt, index=1).status_code == 202
+
+        self._graded(session, submission_id, passed=0, seconds_ago=31)
+        assert self._submit(client, attempt, code=STARTER + "# v2\n").status_code == 202
+
+    def test_best_submission_counts(self, client, session, attempt):
+        ids = []
+        for version, passed in ((1, 1), (2, 2), (3, 0)):
+            ids.append(self._submit(client, attempt, code=f"{STARTER}# v{version}\n").json()["submission_id"])
+            self._graded(session, ids[-1], passed=passed, seconds_ago=40 - version)
+        problem = self._result(client, attempt)["problems"][0]
+        assert (problem["submission_id"], problem["score"]) == (ids[1], 10.0)
+        assert [s["submission_id"] for s in problem["submissions"]] == ids
+        assert [s["score"] for s in problem["submissions"]] == [5.0, 10.0, 0.0]
+
+    def test_ending_with_worse_code_keeps_best_score(self, client, session, world, attempt):
+        best = self._submit(client, attempt).json()["submission_id"]
+        self._graded(session, best, passed=2, status="accepted")
+        self._finish(client, attempt, [{
+            "problem_id": attempt["problems"][0], "language": "python", "code": STARTER + "# hỏng\n",
+        }])
+        last = self._submissions(session, attempt)[-1]
+        assert last.submission_id != best and last.submitted_code.endswith("# hỏng\n")
+        self._graded(session, last.submission_id, passed=0, seconds_ago=0)
+
+        result = self._result(client, attempt)
+        assert result["problems"][0]["score"] == 10.0
+        assert result["attempt"]["score"] == 5.0  # (10 + 0) / 2
+        act_as(world["teacher"])
+        base = f"/courses/{world['course'].course_id}/exams/{attempt['exam']['exam_id']}/attempts"
+        assert client.get(base).json()["students"][0]["best_score"] == 5.0
+        detail = client.get(f"{base}/{attempt['id']}").json()["problems"][0]
+        assert detail["submission_id"] == best
+        assert [s["submitted_code"] for s in detail["submissions"]] == [
+            STARTER + "# v1\n", STARTER + "# hỏng\n",
+        ]
+
+    def test_ending_does_not_regrade_identical_code(self, client, session, attempt, queued):
+        submission_id = self._submit(client, attempt).json()["submission_id"]
+        self._finish(client, attempt)
+        assert queued == [submission_id]
+        assert len(self._submissions(session, attempt)) == 1
+
+    def test_ending_resubmits_identical_code_after_judge_error(self, client, session, attempt):
+        submission_id = self._submit(client, attempt).json()["submission_id"]
+        self._graded(session, submission_id, passed=0, status="internal_error")
+        self._finish(client, attempt)
+        assert len(self._submissions(session, attempt)) == 2
+
+    def test_manual_score_wins_over_other_submissions(self, client, session, attempt):
+        first = self._submit(client, attempt).json()["submission_id"]
+        self._graded(session, first, passed=2, status="accepted")
+        second = self._submit(client, attempt, code=STARTER + "# v2\n").json()["submission_id"]
+        self._graded(session, second, passed=1, manual_score=3.0)
+        assert self._result(client, attempt)["problems"][0]["score"] == 3.0
+        self._finish(client, attempt)
+        assert self._result(client, attempt)["attempt"]["score"] == 1.5
+
+    def test_rejects_invalid_requests(self, client, session, world, attempt, queued):
+        assert self._submit(client, attempt, code="  ").status_code == 422
+        assert self._submit(client, attempt, code=attempt["starter"]).status_code == 422
+        bank = {**attempt, "problems": [world["bank"][0].problem_id]}
+        assert self._submit(client, bank).status_code == 404
+        assert queued == []
+        self._finish(client, attempt)
+        response = self._submit(client, attempt)
+        assert (response.status_code, response.json()["error_code"]) == (409, "EXAM_ATTEMPT_ENDED")
+        act_as(world["outsider"])
+        assert self._submit(client, attempt).status_code == 404

@@ -12,13 +12,14 @@
 
 - Mỗi lần bấm "Bắt đầu" tạo một lượt có `attempt_no` tăng dần. Số lượt được phép = `max_attempts` + `extra_attempts`, trong đó `extra_attempts` là số lượt GV cấp thêm cho riêng SV đó.
 - `deadline_at = min(started_at + duration_minutes, close_at)`. Server giữ đồng hồ, nên tải lại trang không đặt lại được thời gian.
-- Trong lượt, SV chỉ được **chạy thử** với test mẫu. Code được lưu nháp (`exam_draft`, mỗi bài một bản). Khi lượt kết thúc, server tạo một Submission (`exam_attempt_id`, `status = pending`) cho mỗi bài sinh viên đã làm rồi đưa vào hàng đợi chấm như bài nộp thường. Bài để trống hoặc còn nguyên starter code (so sau khi bỏ khoảng trắng đầu/cuối) được coi là chưa làm: không tạo Submission, không tốn lượt chấm, và tính 0 điểm.
+- Trong lượt, SV **chạy thử** với test mẫu và **nộp riêng từng bài** để chấm với mọi testcase. Nộp riêng được nhiều lần, không kết thúc lượt và không ảnh hưởng bài khác; mỗi bài phải chấm xong và cách lần nộp trước ít nhất 30 giây mới nộp lại được. SV chỉ thấy số test đúng, không thấy nội dung test ẩn.
+- Code được lưu nháp (`exam_draft`, mỗi bài một bản). Khi lượt kết thúc, server tạo một Submission (`exam_attempt_id`, `status = pending`) từ bản nháp cuối của mỗi bài sinh viên đã làm rồi đưa vào hàng đợi chấm như bài nộp thường. Code và ngôn ngữ giống hệt một lần đã nộp riêng trong lượt thì không nộp lại, trừ khi lần đó bị `internal_error`. Bài để trống hoặc còn nguyên starter code (so sau khi bỏ khoảng trắng đầu/cuối) được coi là chưa làm: không tạo Submission, không tốn lượt chấm, và tính 0 điểm.
 - Chốt lượt là thao tác idempotent: một câu `UPDATE ... WHERE status = 'in_progress'` bảo đảm mỗi lượt chỉ được chốt một lần, kể cả khi client và server cùng chốt.
 - `end_reason` cho biết vì sao lượt kết thúc:
 
 | Giá trị | Ai ghi | Khi nào |
 |---|---|---|
-| `manual` | client | SV bấm "Nộp bài" |
+| `manual` | client | SV bấm "Kết thúc bài thi" |
 | `timeout` | client | Đồng hồ phía client về 0 |
 | `fullscreen_exit` | client | SV thoát toàn màn hình và không quay lại trong 10 giây (hoặc bấm "Thoát và nộp bài") |
 | `tab_hidden` | client | SV chuyển tab hoặc thu nhỏ cửa sổ |
@@ -31,6 +32,7 @@
 ### Điểm
 
 - Điểm một bài trong lượt dùng `problem_score` như bài thường (thang 10: `manual_score` nếu có, nếu không `10 × passed_count / total_number_testcase`).
+- Một bài có nhiều lần nộp trong lượt thì lấy một lần để tính điểm, ưu tiên: có `manual_score` > `passed_count` cao hơn > nộp muộn hơn (giống bài thường). Vì vậy code nộp lúc kết thúc lượt không làm giảm điểm đã có; còn khi GV sửa điểm tay một lần nộp thì điểm đó được dùng dù lần khác cao hơn.
 - Điểm lượt = trung bình điểm các bài của Exam, bài không nộp tính 0. Khi còn bài đang chấm, lượt trả `grading = true` và `score` là điểm tạm (bài chưa chấm xong tính 0); frontend hiển thị "Đang chấm" thay cho điểm. Lượt đang làm (`in_progress`) có `score = null`.
 - Điểm Exam của SV = điểm cao nhất trong các lượt đã nộp (lượt đang chấm dùng điểm tạm, chỉ có thể tăng khi chấm xong). SV chưa làm lượt nào: `null` ở API exam, tính 0 trong bảng điểm.
 - Điểm tổng của khoá theo `Course.exam_weight_percent` (w) được mô tả ở `api-design-course.md`. Mọi công thức nằm trong `modules/courses/grade_service.py`.
@@ -67,14 +69,14 @@ Tiền tố: `/courses/{course_id}/exams`. Teacher phải là chủ Course. Admi
 |---|---|---|---|
 | title | string | có | 1–255 ký tự, trim |
 | description | string \| null | không | tối đa 10000 ký tự |
-| duration_minutes | int | có | 1–600 |
+| duration_minutes | int | có | 1–600, không dài hơn `close_at - open_at` |
 | open_at | datetime | có | phải trước `close_at` |
 | close_at | datetime | có | |
 | max_attempts | int | không | 1–20, mặc định 1 |
 
 **Response 201 Created**: `ExamResponse`.
 
-**Response lỗi**: 403 không phải Teacher chủ Course; 404 Course không tồn tại; 422 dữ liệu sai (tiêu đề rỗng, `open_at >= close_at`, thiếu offset).
+**Response lỗi**: 403 không phải Teacher chủ Course; 404 Course không tồn tại; 422 dữ liệu sai (tiêu đề rỗng, `open_at >= close_at`, thời lượng dài hơn khung giờ, thiếu offset).
 
 ### GET /courses/{course_id}/exams/{exam_id} — Chi tiết
 
@@ -82,9 +84,9 @@ Tiền tố: `/courses/{course_id}/exams`. Teacher phải là chủ Course. Admi
 
 ### PATCH /courses/{course_id}/exams/{exam_id} — Sửa
 
-Body giống POST nhưng mọi field đều tuỳ chọn. Field không gửi hoặc gửi `null` được giữ nguyên, riêng `description: null` sẽ xoá mô tả. `start_datetime`/`end_datetime` của các bài trong đề được đồng bộ theo `open_at`/`close_at`. Đổi thời lượng hoặc khung giờ chỉ áp dụng cho các lượt bắt đầu sau đó; `deadline_at` của lượt đang làm không đổi.
+Body giống POST nhưng mọi field đều tuỳ chọn. Field không gửi hoặc gửi `null` được giữ nguyên, riêng `description: null` sẽ xoá mô tả. `start_datetime`/`end_datetime` của các bài trong đề được đồng bộ theo `open_at`/`close_at`. Đổi thời lượng hoặc khung giờ chỉ áp dụng cho các lượt bắt đầu sau đó; `deadline_at` của lượt đang làm không đổi. Thời lượng và khung giờ sau khi sửa phải thoả điều kiện như khi tạo, kể cả khi chỉ gửi một trong các field đó.
 
-**Response 200 OK**: `ExamResponse` kèm `problems`. **Lỗi**: 403, 404, 422.
+**Response 200 OK**: `ExamResponse` kèm `problems`. **Lỗi**: 403, 404, **409** khi giảm `max_attempts` làm tổng số lượt của một SV thấp hơn số lượt SV đó đã làm, 422.
 
 ### DELETE /courses/{course_id}/exams/{exam_id} — Xoá
 
@@ -135,13 +137,13 @@ Danh sách gồm mọi SV đang ghi danh, kể cả SV chưa làm bài (`attempt
 
 ### GET /courses/{course_id}/exams/{exam_id}/attempts/{attempt_id} — Chi tiết một lượt
 
-**Response 200 OK**: `TeacherAttemptDetailResponse` = `AttemptResultResponse` (xem bên dưới) cộng thêm `student_id`, `student_code`, `full_name`. Mỗi bài có thêm `submitted_code`, tức code SV đã nộp.
+**Response 200 OK**: `TeacherAttemptDetailResponse` = `AttemptResultResponse` (xem bên dưới) cộng thêm `student_id`, `student_code`, `full_name`. Mỗi bài và mỗi phần tử của `submissions` có thêm `submitted_code`, tức code SV đã nộp.
 
-### PUT /courses/{course_id}/exams/{exam_id}/students/{student_id}/allowance — Cấp thêm lượt
+### POST /courses/{course_id}/exams/{exam_id}/students/{student_id}/allowance — Cấp thêm lượt
 
-**Request body**: `{ "extra_attempts": 1 }` (0–20). Giá trị này **thay thế** giá trị cũ, không cộng dồn.
+**Request body**: `{ "additional_attempts": 1 }` (1–20). Giá trị này được **cộng dồn** vào `extra_attempts` hiện có, nên tổng số lượt tăng đúng bằng số đã gửi. Ví dụ đề có 2 lượt, cấp lần lượt 1, 1, 2, 1 thì tổng là 3, 4, 6, 7. Không có API giảm số lượt đã cấp. Hai lần cấp cùng lúc đều được cộng. API không idempotent: gửi lại là cấp thêm lần nữa.
 
-**Response 200 OK**: `ExamAttemptsResponse`. **Lỗi**: 403; 404 khi SV không tồn tại hoặc không thuộc Course; 422.
+**Response 200 OK**: `ExamAttemptsResponse`. **Lỗi**: 403; 404 khi SV không tồn tại hoặc không thuộc Course; **409** khi tổng sau khi cấp vẫn thấp hơn số lượt SV đã làm; 422 khi `additional_attempts` không phải số nguyên từ 1 đến 20.
 
 ## API cho Student
 
@@ -156,6 +158,7 @@ Danh sách gồm mọi SV đang ghi danh, kể cả SV chưa làm bài (`attempt
 | attempts_used | int | |
 | best_score | float \| null | |
 | attempts | `AttemptSummary[]` | theo `attempt_no` tăng dần |
+| server_now | datetime | Giờ server lúc trả lời. Frontend dùng để báo thời gian thực còn lại khi SV vào muộn |
 
 **Lỗi**: 403 không phải Student hoặc chưa ghi danh; 404 Course không tồn tại.
 
@@ -196,6 +199,24 @@ Không có body. Nếu SV còn một lượt `in_progress` (trang cũ bị đón
 
 **Response 200 OK**: `RunResponse`. **Lỗi**: 404, 422, và 409 với hai loại mã: `EXAM_ATTEMPT_ENDED` khi lượt đã kết thúc hoặc hết giờ (frontend rời phòng thi); mã khác khi chưa chạy thử được, vd đang có lượt chạy thử khác hoặc bài không có testcase mẫu (frontend chỉ báo lỗi, lượt thi vẫn tiếp tục).
 
+### POST /exam-attempts/{attempt_id}/problems/{problem_id}/submit — Nộp riêng một bài
+
+**Request body**: `{ "language": "python", "code": "..." }`. Tạo một Submission chấm với mọi testcase (kể cả test ẩn) và lưu code làm bản nháp của bài. Lượt vẫn tiếp tục.
+
+**Response 202 Accepted**: `{ "submission_id": 120, "status": "pending", "cooldown_seconds": 30 }`. Frontend poll `GET .../result` mỗi 2 giây tới khi chấm xong.
+
+**Response lỗi**
+
+| Status | Khi nào |
+|---|---|
+| 404 | Lượt không phải của SV hoặc bài không thuộc đề |
+| 409 `EXAM_ATTEMPT_ENDED` | Lượt đã kết thúc hoặc hết giờ |
+| 409 `CONFLICT` | Lần nộp trước của bài này đang chấm; bài chưa có testcase |
+| 422 | Code rỗng, quá dài hoặc còn nguyên starter code; ngôn ngữ sai hoặc không được bài hỗ trợ |
+| 429 `EXAM_SUBMIT_TOO_SOON` | Chưa đủ 30 giây từ lần nộp trước của bài này |
+
+Server khoá dòng `exam_attempt` trong lúc nhận bài, nên bấm nộp hai lần cùng lúc chỉ tạo một Submission và không có bài nộp riêng nào được tạo sau khi lượt đã chốt.
+
 ### POST /exam-attempts/{attempt_id}/submit — Nộp bài / kết thúc lượt
 
 **Request body**
@@ -225,11 +246,17 @@ Gọi lại API này khi lượt đã nộp vẫn nhận 200 kèm kết quả hi
     {
       "problem_id": 9, "code": "SUM2", "title": "Tổng hai số",
       "submitted": true, "submission_id": 120, "language": "python", "status": "wrong_answer",
-      "passed_count": 3, "total_testcases": 4, "score": 7.5, "compile_output": null
+      "passed_count": 3, "total_testcases": 4, "score": 7.5, "compile_output": null,
+      "submissions": [
+        { "submission_id": 118, "submitted_datetime": "...", "language": "python", "status": "compile_error", "passed_count": 0, "score": 0.0, "compile_output": "..." },
+        { "submission_id": 120, "submitted_datetime": "...", "language": "python", "status": "wrong_answer", "passed_count": 3, "score": 7.5, "compile_output": null }
+      ]
     }
   ]
 }
 ```
+
+Các field của bài nộp (`submission_id`, `status`, `score`...) là của lần nộp được tính điểm; `submissions` liệt kê mọi lần nộp trong lượt theo thứ tự cũ trước mới sau. Gọi được cả khi lượt đang làm (`attempt.score = null`).
 
 SV thấy điểm và số test đúng ngay khi chấm xong, nhưng không thấy nội dung testcase ẩn. Frontend poll API này khi `attempt.grading = true`.
 

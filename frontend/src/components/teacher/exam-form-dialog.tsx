@@ -49,6 +49,10 @@ export function ExamFormDialog({
     if (!closeAt) next.closeAt = t("exam.teacher.required");
     if (openAt && closeAt && openAt >= closeAt) next.closeAt = t("exam.teacher.windowOrder");
     if (!Number.isInteger(durationValue) || durationValue < 1 || durationValue > 600) next.duration = t("exam.teacher.durationRange");
+    if (openAt && closeAt && openAt < closeAt && !next.duration) {
+      const windowMs = new Date(fromDateTimeInput(closeAt)).getTime() - new Date(fromDateTimeInput(openAt)).getTime();
+      if (durationValue * 60_000 > windowMs) next.duration = t("exam.teacher.durationOverWindow", { n: windowMs / 60_000 });
+    }
     if (!Number.isInteger(attemptsValue) || attemptsValue < 1 || attemptsValue > 20) next.maxAttempts = t("exam.teacher.attemptsRange");
     setErrors(next);
     if (Object.keys(next).length) return;

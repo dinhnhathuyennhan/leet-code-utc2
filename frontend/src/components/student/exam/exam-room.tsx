@@ -1,11 +1,13 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Clock, Loader2, Maximize, PlayCircle, Send, ShieldAlert } from "lucide-react";
+import { useQueryClient } from "@tanstack/react-query";
+import { Clock, Flag, Loader2, Maximize, PlayCircle, Send, ShieldAlert } from "lucide-react";
 import { toast } from "sonner";
 
 import { CheckAnswerPanel } from "@/components/student/check-answer-panel";
 import { CodeEditor } from "@/components/student/code-editor";
+import { SubmissionStatusBadge } from "@/components/student/submission-status-badge";
 import { ProblemTagBadges } from "@/components/shared/problem-tags";
 import { Button } from "@/components/ui/button";
 import {
@@ -14,15 +16,24 @@ import {
   saveExamDrafts,
   submitExamAttempt,
   submitExamAttemptKeepalive,
+  submitExamProblem,
 } from "@/lib/api/endpoints/exams";
 import type { RunCodeResponse } from "@/lib/api/endpoints/submissions";
 import { ApiError } from "@/lib/api/error";
 import { getErrorMessage } from "@/lib/helpers/error-message";
 import { formatRemaining, useExamTimer } from "@/lib/hooks/use-exam-timer";
 import { exitFullscreen, useExamProctor } from "@/lib/hooks/use-exam-proctor";
+import { examKeys, useExamRoomResult } from "@/lib/hooks/use-exams";
 import { useLocale, type TranslationKey } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
-import type { AttemptStartResponse, ClientEndReason, DraftItem, ExamProblemForStudent } from "@/lib/types/exam";
+import type {
+  AttemptProblemResult,
+  AttemptStartResponse,
+  ClientEndReason,
+  DraftItem,
+  ExamProblemForStudent,
+} from "@/lib/types/exam";
+import { formatScore } from "./exam-shared";
 
 /** Chu kỳ tự lưu nháp lên server. */
 export const AUTOSAVE_INTERVAL_MS = 15_000;
@@ -73,18 +84,24 @@ export interface ExamRoomProps {
 /**
  * Phòng thi: lớp phủ toàn trang hiển thị trong chế độ toàn màn hình.
  *
- * Kết thúc lượt khi: sinh viên bấm Nộp bài, hết giờ, chuyển tab/thu nhỏ cửa sổ, rời trang,
+ * "Nộp bài này" chấm riêng một bài và không kết thúc lượt, nộp lại được nhiều lần.
+ *
+ * Kết thúc lượt khi: sinh viên bấm Kết thúc bài thi, hết giờ, chuyển tab/thu nhỏ cửa sổ, rời trang,
  * hoặc thoát toàn màn hình / sang cửa sổ khác mà không quay lại trong thời gian đếm ngược.
  * Chỉ rời phòng thi khi server đã nhận bài: nộp lỗi thì giữ nguyên code và thử lại.
  */
 export function ExamRoom({ examTitle, start, clockOffsetMs, onFinished }: ExamRoomProps) {
   const { t } = useLocale();
+  const queryClient = useQueryClient();
   const attemptId = start.attempt.attempt_id;
   const problems = start.problems;
   const [codes, setCodes] = useState<Record<number, CodeState>>(() => initialCodes(problems));
   const [activeId, setActiveId] = useState<number>(problems[0]?.id ?? 0);
   const [runResults, setRunResults] = useState<Record<number, RunCodeResponse | null>>({});
   const [running, setRunning] = useState(false);
+  const [submittingId, setSubmittingId] = useState<number | null>(null);
+  /** Lần nộp mới nhất của từng bài; được nộp lại khi đồng hồ còn không quá `resubmitAtMs`. */
+  const [latest, setLatest] = useState<Record<number, { submissionId: number; resubmitAtMs: number }>>({});
   const [confirmSubmit, setConfirmSubmit] = useState(false);
   const [phase, setPhase] = useState<Phase>({ name: "working" });
   const finishing = phase.name !== "working";
@@ -182,6 +199,14 @@ export function ExamRoom({ examTitle, start, clockOffsetMs, onFinished }: ExamRo
     onExpire: () => finish("timeout"),
   });
 
+  const { data: roomResult } = useExamRoomResult(
+    attemptId,
+    Object.values(latest).map((item) => item.submissionId),
+    !finishing,
+  );
+  const resultOf = (problemId: number) =>
+    roomResult?.problems.find((problem) => problem.problem_id === problemId);
+
   const { exitCountdown, blurCountdown, returnToFullscreen } = useExamProctor({
     active: !finishing,
     // Cả lúc đang nộp hay nộp lỗi: code chỉ còn ở trang này cho tới khi server nhận
@@ -237,12 +262,45 @@ export function ExamRoom({ examTitle, start, clockOffsetMs, onFinished }: ExamRo
     }
   }
 
+  async function submitActive() {
+    const problemId = activeId;
+    const state = codes[problemId];
+    if (!state?.code.trim()) {
+      toast.error(t("student.assignment.emptySource"));
+      return;
+    }
+    setSubmittingId(problemId);
+    try {
+      const { submission_id, cooldown_seconds } = await submitExamProblem(
+        attemptId, problemId, state.language, state.code,
+      );
+      const leftMs = new Date(start.attempt.deadline_at).getTime() - (Date.now() + clockOffsetMs);
+      const resubmitAtMs = leftMs - cooldown_seconds * 1000;
+      setLatest((current) => ({ ...current, [problemId]: { submissionId: submission_id, resubmitAtMs } }));
+      void queryClient.invalidateQueries({ queryKey: examKeys.roomResult(attemptId) });
+    } catch (error) {
+      if (isAttemptEndedError(error)) {
+        finish("timeout");
+        return;
+      }
+      toast.error(getErrorMessage(error));
+    } finally {
+      setSubmittingId(null);
+    }
+  }
+
   function blockClipboard(event: React.SyntheticEvent) {
     event.preventDefault();
     toast.info(t("exam.student.pasteBlocked"), { id: "exam-paste-blocked" });
   }
 
   const active = useMemo(() => problems.find((problem) => problem.id === activeId), [activeId, problems]);
+  const activeResult = resultOf(activeId);
+  const activeLatest = latest[activeId];
+  const activeGrading = Boolean(activeLatest) && !isGraded(activeResult, activeLatest.submissionId);
+  const waitSeconds = activeLatest && remainingMs !== null
+    ? Math.max(0, Math.ceil((remainingMs - activeLatest.resubmitAtMs) / 1000))
+    : 0;
   const lowTime = remainingMs !== null && remainingMs <= LOW_TIME_MS;
 
   return (
@@ -280,7 +338,7 @@ export function ExamRoom({ examTitle, start, clockOffsetMs, onFinished }: ExamRo
             disabled={finishing}
             className="bg-[#352078] font-semibold text-white hover:bg-[#2b1a63]"
           >
-            <Send className="size-4" /> {t("exam.student.submit")}
+            <Flag className="size-4" /> {t("exam.student.submit")}
           </Button>
         </div>
       </header>
@@ -299,6 +357,9 @@ export function ExamRoom({ examTitle, start, clockOffsetMs, onFinished }: ExamRo
             )}
           >
             {t("exam.student.problemN", { n: index + 1 })}: {problem.title}
+            {hasGraded(resultOf(problem.id)) && (
+              <strong className="ml-2">{formatScore(resultOf(problem.id)?.score)}</strong>
+            )}
           </button>
         ))}
       </nav>
@@ -365,7 +426,20 @@ export function ExamRoom({ examTitle, start, clockOffsetMs, onFinished }: ExamRo
               {running ? <Loader2 className="size-4 animate-spin" /> : <PlayCircle className="size-4" />}
               {running ? t("student.assignment.checking") : t("student.assignment.checkAnswer")}
             </Button>
+            <Button
+              onClick={() => void submitActive()}
+              disabled={finishing || submittingId !== null || activeGrading || waitSeconds > 0}
+              className="bg-[#352078] text-white hover:bg-[#2b1a63]"
+            >
+              {submittingId !== null || activeGrading ? <Loader2 className="size-4 animate-spin" /> : <Send className="size-4" />}
+              {activeGrading
+                ? t("exam.grading")
+                : waitSeconds > 0
+                  ? t("exam.student.submitProblemWait", { seconds: waitSeconds })
+                  : t("exam.student.submitProblem")}
+            </Button>
           </div>
+          {activeResult && <ProblemSubmissions result={activeResult} />}
           {runResults[activeId] && (
             <div className="max-h-[35vh] overflow-y-auto">
               <CheckAnswerPanel result={runResults[activeId] as RunCodeResponse} />
@@ -382,7 +456,7 @@ export function ExamRoom({ examTitle, start, clockOffsetMs, onFinished }: ExamRo
           <div className="flex justify-end gap-2">
             <Button variant="outline" onClick={() => setConfirmSubmit(false)}>{t("action.cancel")}</Button>
             <Button onClick={() => finish("manual")} className="bg-[#352078] text-white hover:bg-[#2b1a63]">
-              <Send className="size-4" /> {t("exam.student.submit")}
+              <Send className="size-4" /> {t("exam.student.submitConfirm")}
             </Button>
           </div>
         </Overlay>
@@ -458,6 +532,46 @@ export function ExamRoom({ examTitle, start, clockOffsetMs, onFinished }: ExamRo
             <Loader2 className="size-4 animate-spin" /> {t("exam.student.submitting")}
           </p>
         </Overlay>
+      )}
+    </div>
+  );
+}
+
+const GRADING_STATUSES = ["pending", "processing"];
+
+function isGraded(result: AttemptProblemResult | undefined, submissionId: number): boolean {
+  const item = result?.submissions.find((submission) => submission.submission_id === submissionId);
+  return item !== undefined && !GRADING_STATUSES.includes(item.status);
+}
+
+function hasGraded(result: AttemptProblemResult | undefined): boolean {
+  return result?.submissions.some((item) => !GRADING_STATUSES.includes(item.status)) ?? false;
+}
+
+/** Lần nộp mới nhất của bài đang chọn và điểm cao nhất tới giờ. */
+function ProblemSubmissions({ result }: { result: AttemptProblemResult }) {
+  const { t } = useLocale();
+  const last = result.submissions.at(-1);
+  if (!last) return null;
+  return (
+    <div role="status" className="space-y-2 rounded-xl border bg-card p-3 text-sm">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <p>
+          {t("exam.student.submissionN", { n: result.submissions.length })}:{" "}
+          <SubmissionStatusBadge status={last.status} />{" "}
+          {!GRADING_STATUSES.includes(last.status) &&
+            t("exam.passed", { passed: last.passed_count, total: result.total_testcases })}
+        </p>
+        {hasGraded(result) && (
+          <p>
+            {t("exam.student.bestScore")}: <strong>{formatScore(result.score)}</strong>
+          </p>
+        )}
+      </div>
+      {last.compile_output && (
+        <pre className="max-h-40 overflow-auto whitespace-pre-wrap rounded bg-red-50 p-2 text-xs text-red-800 dark:bg-red-500/10 dark:text-red-200">
+          {last.compile_output}
+        </pre>
       )}
     </div>
   );

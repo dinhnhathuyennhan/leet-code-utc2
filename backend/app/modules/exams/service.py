@@ -1,6 +1,7 @@
 """Bài kiểm tra có giờ (docs/api-design-exam.md).
 
-Luồng của sinh viên: bắt đầu lượt → làm bài (chạy thử testcase mẫu, code tự lưu nháp)
+Luồng của sinh viên: bắt đầu lượt → làm bài (chạy thử testcase mẫu, code tự lưu nháp; có thể
+nộp riêng từng bài nhiều lần bằng ``submit_problem``, lấy điểm cao nhất)
 → kết thúc lượt (tự nộp / hết giờ / vi phạm giám sát) → ``finalize_attempt`` tạo một
 ``Submission`` cho mỗi bài có code và đưa vào hàng đợi chấm như bài nộp thường.
 
@@ -9,7 +10,8 @@ mà client chưa nộp thì server tự chốt bằng bản nháp cuối (``expi
 """
 
 import logging
-from datetime import timedelta
+import math
+from datetime import datetime, timedelta
 from uuid import UUID
 
 from sqlalchemy import update
@@ -18,7 +20,13 @@ from sqlmodel import Session, func, select
 
 from app.core import config
 from app.core.dependencies import Role
-from app.core.exceptions import ConflictError, ForbiddenError, InvalidFormatError, NotFoundError
+from app.core.exceptions import (
+    AppError,
+    ConflictError,
+    ForbiddenError,
+    InvalidFormatError,
+    NotFoundError,
+)
 from app.core.utils.datetime_utils import as_utc, now_utc
 from app.models import (
     Course,
@@ -39,6 +47,7 @@ from app.modules.exams.schemas import (
     AttemptResultResponse,
     AttemptStartResponse,
     AttemptSubmitRequest,
+    AttemptSubmission,
     AttemptSummary,
     SubmitItem,
     DraftItem,
@@ -52,8 +61,10 @@ from app.modules.exams.schemas import (
     ExamSampleResponse,
     ExamStudentRow,
     ExamUpdateRequest,
+    ProblemSubmitResponse,
     StudentExamResponse,
     TeacherAttemptDetailResponse,
+    assert_valid_window,
 )
 from app.modules.problems import service as problem_service
 from app.modules.problems.schemas import ProblemCreateRequest
@@ -71,6 +82,8 @@ logger = logging.getLogger(__name__)
 
 # Client gửi nộp bài trễ hơn deadline trong khoảng này (độ trễ mạng) vẫn được nhận code kèm theo
 SUBMIT_GRACE = timedelta(seconds=30)
+# Chờ giữa hai lần nộp cùng một bài trong lượt: hạn chế dò test ẩn và giữ tải cho Judge0
+SUBMIT_COOLDOWN = timedelta(seconds=30)
 
 IN_PROGRESS = "in_progress"
 SUBMITTED = "submitted"
@@ -82,6 +95,12 @@ TEACHER_FORBIDDEN = "Bạn không có quyền quản lý bài kiểm tra của l
 class AttemptEndedError(ConflictError):
     """Lượt đã nộp hoặc đã hết giờ. Mã riêng để client phân biệt với các 409 khác của "Chạy thử"."""
     error_code = "EXAM_ATTEMPT_ENDED"
+
+
+class SubmitTooSoonError(AppError):
+    """Nộp lại một bài khi chưa hết thời gian chờ."""
+    status_code = 429
+    error_code = "EXAM_SUBMIT_TOO_SOON"
 
 
 # ==================== helpers chung ====================
@@ -133,6 +152,32 @@ def _attempt_count(session: Session, exam_id: int) -> int:
 def _assert_no_attempts(session: Session, exam: Exam, message: str) -> None:
     if _attempt_count(session, exam.exam_id):
         raise ConflictError(message)
+
+
+def _used_attempts(session: Session, exam_id: int) -> dict[UUID, int]:
+    """student_id -> số lượt đã bắt đầu (kể cả lượt đang làm)."""
+    return dict(session.exec(
+        select(ExamAttempt.student_id, func.count())
+        .where(ExamAttempt.exam_id == exam_id)
+        .group_by(ExamAttempt.student_id)
+    ).all())
+
+
+def _extra_by_student(session: Session, exam_id: int) -> dict[UUID, int]:
+    """student_id -> số lượt được cấp thêm."""
+    return {
+        row.student_id: row.extra_attempts
+        for row in session.exec(select(ExamAllowance).where(ExamAllowance.exam_id == exam_id)).all()
+    }
+
+
+def _assert_max_attempts_covers_used(session: Session, exam_id: int, max_attempts: int) -> None:
+    extra = _extra_by_student(session, exam_id)
+    for student_id, used in _used_attempts(session, exam_id).items():
+        if used > max_attempts + extra.get(student_id, 0):
+            raise ConflictError(
+                f"Có sinh viên đã làm {used} lượt, không giảm số lượt tối đa xuống {max_attempts} được"
+            )
 
 
 def _extra_attempts(session: Session, exam_id: int, student_id: UUID) -> int:
@@ -221,13 +266,14 @@ def update_exam(
 ) -> ExamResponse:
     """Sửa thông tin bài kiểm tra. Đổi thời lượng/khung giờ chỉ áp dụng cho lượt bắt đầu sau đó."""
     get_manageable_course(course_id, session, current_user, TEACHER_FORBIDDEN)
-    exam = _get_exam_in_course(session, course_id, exam_id)
+    exam = _lock_exam(session, course_id, exam_id)
     updates = data.model_dump(exclude_unset=True)
+    if data.max_attempts is not None and data.max_attempts < exam.max_attempts:
+        _assert_max_attempts_covers_used(session, exam_id, data.max_attempts)
     for field, value in updates.items():
         if value is not None or field == "description":
             setattr(exam, field, value)
-    if as_utc(exam.open_at) >= as_utc(exam.close_at):
-        raise InvalidFormatError("open_at phải trước close_at")
+    assert_valid_window(as_utc(exam.open_at), as_utc(exam.close_at), exam.duration_minutes)
     # Lịch của bài trong đề luôn theo khung giờ bài kiểm tra
     for problem in _exam_problems(session, exam_id):
         problem.start_datetime = exam.open_at
@@ -338,10 +384,7 @@ def list_exam_attempts(
     scores = grade_service.exam_attempt_scores(
         session, attempts, {exam_id: _exam_problems(session, exam_id)}
     )
-    allowances = {
-        row.student_id: row.extra_attempts
-        for row in session.exec(select(ExamAllowance).where(ExamAllowance.exam_id == exam_id)).all()
-    }
+    allowances = _extra_by_student(session, exam_id)
     by_student: dict[UUID, list[ExamAttempt]] = {}
     for attempt in attempts:
         by_student.setdefault(attempt.student_id, []).append(attempt)
@@ -362,23 +405,34 @@ def list_exam_attempts(
     return ExamAttemptsResponse(exam_id=exam_id, students=rows)
 
 
-def set_allowance(
+def grant_attempts(
     session: Session, course_id: str, exam_id: int, student_id: str,
     data: ExamAllowanceRequest, current_user: User,
 ) -> ExamAttemptsResponse:
-    """Cấp thêm lượt cho một sinh viên (ghi đè số lượt cấp thêm trước đó)."""
+    """Cấp thêm lượt cho một sinh viên, cộng dồn vào số lượt đã cấp trước đó."""
     get_manageable_course(course_id, session, current_user, TEACHER_FORBIDDEN)
-    _get_exam_in_course(session, course_id, exam_id)
     try:
         student_uuid = UUID(student_id)
     except ValueError:
         raise NotFoundError("Không tìm thấy sinh viên") from None
-    if find_enrollment(session, course_id, student_uuid) is None:
+    # Cùng thứ tự khoá với start_attempt (đề rồi ghi danh): hai lần cấp cùng lúc đều được cộng
+    exam = _lock_exam(session, course_id, exam_id, shared=True)
+    enrollment = session.exec(
+        select(Enrollment)
+        .where(Enrollment.course_id == course_id, Enrollment.student_id == student_uuid)
+        .with_for_update()
+    ).first()
+    if enrollment is None:
         raise NotFoundError("Sinh viên không thuộc lớp học này")
-    allowance = session.get(ExamAllowance, (exam_id, student_uuid))
+    allowance = session.get(ExamAllowance, (exam_id, student_uuid), populate_existing=True)
     if allowance is None:
-        allowance = ExamAllowance(exam_id=exam_id, student_id=student_uuid)
-    allowance.extra_attempts = data.extra_attempts
+        allowance = ExamAllowance(exam_id=exam_id, student_id=student_uuid, extra_attempts=0)
+    allowance.extra_attempts += data.additional_attempts
+    used = _used_attempts(session, exam_id).get(student_uuid, 0)
+    total = exam.max_attempts + allowance.extra_attempts
+    if total < used:
+        session.rollback()
+        raise ConflictError(f"Sinh viên đã làm {used} lượt, tổng số lượt không được thấp hơn ({total})")
     session.add(allowance)
     session.commit()
     return list_exam_attempts(session, course_id, exam_id, current_user)
@@ -439,6 +493,7 @@ def _student_exam_response(session: Session, exam: Exam, student: User) -> Stude
         attempts_used=len(attempts),
         best_score=_best(attempts, scores),
         attempts=[_summary(attempt, scores) for attempt in attempts],
+        server_now=now_utc(),
     )
 
 
@@ -662,6 +717,60 @@ def run_in_attempt(
     )
 
 
+def submit_problem(
+    session: Session, attempt_id: int, problem_id: int, data: CodeRequest, current_user: User
+) -> ProblemSubmitResponse:
+    """Nộp một bài để chấm bằng mọi testcase mà không kết thúc lượt; nộp lại được nhiều lần."""
+    attempt = _active_attempt(session, attempt_id, current_user)
+    # Giữ khoá dòng lượt tới khi lưu: hai lần bấm nộp cùng lúc, hoặc nộp đúng lúc chốt lượt,
+    # không tạo bài nộp thừa hay bài nộp sau khi lượt đã kết thúc
+    if not _lock_in_progress(session, attempt):
+        session.rollback()
+        raise AttemptEndedError("Lượt làm bài đã kết thúc")
+    draft = DraftItem(problem_id=problem_id, language=data.language, code=data.code)
+    _save_drafts(session, attempt, [draft])
+    problem = session.get(Problem, problem_id)
+    if _is_untouched(problem, draft):
+        raise InvalidFormatError("Bạn chưa làm bài này: code còn nguyên như code mẫu")
+    if not problem.total_number_testcase:
+        raise ConflictError("Bài tập chưa có testcase để chấm")
+    now = now_utc()
+    last = session.exec(
+        select(Submission)
+        .where(Submission.exam_attempt_id == attempt_id, Submission.problem_id == problem_id)
+        .order_by(Submission.submission_id.desc())
+        .limit(1)
+    ).first()
+    if last is not None:
+        elapsed = now - as_utc(last.submitted_datetime)
+        if last.status in judge_service.ACTIVE_STATUSES and elapsed < judge_service.PENDING_TTL:
+            raise ConflictError("Lần nộp trước của bài này đang được chấm, vui lòng đợi kết quả")
+        if elapsed < SUBMIT_COOLDOWN:
+            wait = math.ceil((SUBMIT_COOLDOWN - elapsed).total_seconds())
+            raise SubmitTooSoonError(f"Vui lòng đợi {wait} giây nữa rồi nộp lại bài này")
+    submission = _new_submission(attempt, draft, now)
+    session.add(submission)
+    session.commit()
+    grading_queue.enqueue(submission.submission_id)
+    return ProblemSubmitResponse(
+        submission_id=submission.submission_id,
+        status="pending",
+        cooldown_seconds=int(SUBMIT_COOLDOWN.total_seconds()),
+    )
+
+
+def _new_submission(attempt: ExamAttempt, draft: ExamDraft | DraftItem, now: datetime) -> Submission:
+    return Submission(
+        problem_id=draft.problem_id,
+        student_id=attempt.student_id,
+        language=draft.language,
+        submitted_code=draft.code,
+        status="pending",
+        submitted_datetime=now,
+        exam_attempt_id=attempt.attempt_id,
+    )
+
+
 def submit_attempt(
     session: Session, attempt_id: int, data: AttemptSubmitRequest, current_user: User
 ) -> AttemptResultResponse:
@@ -701,16 +810,17 @@ def _attempt_result(
     session: Session, attempt: ExamAttempt, include_code: bool = False
 ) -> AttemptResultResponse:
     problems = _exam_problems(session, attempt.exam_id)
-    submissions = {
-        sub.problem_id: sub
-        for sub in session.exec(
-            select(Submission).where(Submission.exam_attempt_id == attempt.attempt_id)
-        ).all()
-    }
+    submissions: dict[int, list[Submission]] = {}
+    for sub in session.exec(
+        select(Submission).where(Submission.exam_attempt_id == attempt.attempt_id)
+        .order_by(Submission.submission_id)
+    ).all():
+        submissions.setdefault(sub.problem_id, []).append(sub)
     scores = grade_service.exam_attempt_scores(session, [attempt], {attempt.exam_id: problems})
     results = []
     for problem in problems:
-        sub = submissions.get(problem.problem_id)
+        own = submissions.get(problem.problem_id, [])
+        sub = grade_service.counted_submission(own)
         results.append(AttemptProblemResult(
             problem_id=problem.problem_id,
             code=problem.report,
@@ -727,6 +837,19 @@ def _attempt_result(
             ),
             compile_output=sub.compile_output if sub else None,
             submitted_code=sub.submitted_code if (sub and include_code) else None,
+            submissions=[
+                AttemptSubmission(
+                    submission_id=item.submission_id,
+                    submitted_datetime=item.submitted_datetime,
+                    language=item.language,
+                    status=item.status,
+                    passed_count=item.passed_count,
+                    score=grade_service.graded_score(problem, item),
+                    compile_output=item.compile_output,
+                    submitted_code=item.submitted_code if include_code else None,
+                )
+                for item in own
+            ],
         ))
     return AttemptResultResponse(
         exam_id=attempt.exam_id, attempt=_summary(attempt, scores), problems=results,
@@ -735,7 +858,7 @@ def _attempt_result(
 
 # ==================== chốt lượt ====================
 
-def _is_untouched(problem: Problem, draft: ExamDraft) -> bool:
+def _is_untouched(problem: Problem, draft: ExamDraft | DraftItem) -> bool:
     """Bản nháp trống hoặc còn nguyên starter code: sinh viên chưa làm bài này."""
     code = draft.code.strip()
     if not code:
@@ -748,8 +871,8 @@ def finalize_attempt(session: Session, attempt_id: int, reason: str) -> bool:
     """Kết thúc lượt và nộp bản nháp của mọi bài; commit. ``False`` nếu lượt đã được chốt trước đó.
 
     Chỉ một nơi chốt được nhờ ``UPDATE ... WHERE status = 'in_progress'`` (an toàn khi client
-    nộp cùng lúc với sweeper hay với request khác). Bài nộp chỉ được tạo trong cùng
-    transaction với lần chốt thành công, nên mỗi lượt có tối đa một bài nộp cho mỗi bài.
+    nộp cùng lúc với sweeper hay với request khác). Bài nộp cuối của mỗi bài được tạo trong
+    cùng transaction với lần chốt; code đã nộp riêng trước đó (``submit_problem``) không chấm lại.
     """
     now = now_utc()
     result = session.execute(
@@ -764,6 +887,14 @@ def finalize_attempt(session: Session, attempt_id: int, reason: str) -> bool:
     session.refresh(attempt)
     problems = {p.problem_id: p for p in _exam_problems(session, attempt.exam_id)}
     drafts = session.exec(select(ExamDraft).where(ExamDraft.attempt_id == attempt_id)).all()
+    # Lần nộp lỗi hệ thống chấm thì không tính: nộp lại để có kết quả
+    already_submitted = {
+        (sub.problem_id, sub.language, sub.submitted_code)
+        for sub in session.exec(
+            select(Submission).where(Submission.exam_attempt_id == attempt_id)
+        ).all()
+        if sub.status != "internal_error"
+    }
     created: list[Submission] = []
     for draft in drafts:
         problem = problems.get(draft.problem_id)
@@ -772,15 +903,9 @@ def finalize_attempt(session: Session, attempt_id: int, reason: str) -> bool:
             continue
         if draft.language not in problem_languages(problem) or not problem.total_number_testcase:
             continue
-        submission = Submission(
-            problem_id=draft.problem_id,
-            student_id=attempt.student_id,
-            language=draft.language,
-            submitted_code=draft.code,
-            status="pending",
-            submitted_datetime=now,
-            exam_attempt_id=attempt_id,
-        )
+        if (draft.problem_id, draft.language, draft.code) in already_submitted:
+            continue
+        submission = _new_submission(attempt, draft, now)
         session.add(submission)
         created.append(submission)
     session.commit()

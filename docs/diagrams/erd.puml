@@ -215,7 +215,7 @@ e_exam ||--o{ e_exam_attempt : "có"
 e_user ||--o{ e_exam_attempt : "làm"
 e_exam_attempt ||--o{ e_exam_draft : "lưu nháp"
 e_problem ||--o{ e_exam_draft : "của bài"
-e_exam_attempt |o--o{ e_submission : "tạo khi chốt"
+e_exam_attempt |o--o{ e_submission : "nộp riêng / khi chốt"
 e_exam ||--o{ e_exam_allowance : "cấp thêm"
 e_user ||--o{ e_exam_allowance : "được cấp"
 

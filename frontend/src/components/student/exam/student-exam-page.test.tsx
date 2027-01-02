@@ -43,6 +43,7 @@ function examPayload(attempts: unknown[] = []) {
     attempts_used: attempts.length,
     best_score: null,
     attempts,
+    server_now: new Date(now).toISOString(),
   };
 }
 
@@ -121,6 +122,41 @@ async function startExam(user: ReturnType<typeof userEvent.setup>) {
   await user.click(await screen.findByRole("button", { name: /Bắt đầu làm bài/ }));
   await user.click(screen.getByRole("button", { name: /Tôi đồng ý, bắt đầu/ }));
 }
+
+describe("Thời gian còn lại khi vào muộn", () => {
+  beforeEach(() => resetLocaleStore());
+
+  function serve(closeInMs: number, clockSkewMs = 0) {
+    const serverNow = Date.now() + clockSkewMs;
+    server.use(http.get(`${API}/student/courses/CS101/exams/3`, () => HttpResponse.json({
+      ...examPayload(),
+      close_at: new Date(serverNow + closeInMs).toISOString(),
+      server_now: new Date(serverNow).toISOString(),
+    })));
+  }
+
+  it("còn ít hơn thời lượng thì báo trước và ghi đúng số phút trong quy định", async () => {
+    serve(10.5 * 60_000);
+    renderWithProviders(<StudentExamPage courseId="CS101" examId={3} />);
+    expect(await screen.findByText(/Bắt đầu lúc này bạn chỉ còn khoảng 10 phút/)).toBeInTheDocument();
+    await userEvent.setup().click(screen.getByRole("button", { name: /Bắt đầu làm bài/ }));
+    expect(screen.getByRole("alertdialog")).toHaveTextContent(/10 phút/);
+    expect(screen.getByRole("alertdialog")).not.toHaveTextContent(/30 phút/);
+  });
+
+  it("tính theo giờ server dù đồng hồ máy lệch 1 tiếng", async () => {
+    serve(10.5 * 60_000, 3_600_000);
+    renderWithProviders(<StudentExamPage courseId="CS101" examId={3} />);
+    expect(await screen.findByText(/chỉ còn khoảng 10 phút/)).toBeInTheDocument();
+  });
+
+  it("còn đủ thời lượng thì không báo", async () => {
+    serve(40 * 60_000);
+    renderWithProviders(<StudentExamPage courseId="CS101" examId={3} />);
+    await screen.findByRole("button", { name: /Bắt đầu làm bài/ });
+    expect(screen.queryByText(/chỉ còn khoảng/)).not.toBeInTheDocument();
+  });
+});
 
 describe("StudentExamPage", () => {
   let fullscreen: ReturnType<typeof installFullscreenMock>;

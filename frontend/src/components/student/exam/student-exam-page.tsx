@@ -25,6 +25,25 @@ interface RoomState {
   clockOffsetMs: number;
 }
 
+const CLOCK_TICK_MS = 15_000;
+
+/**
+ * Số phút thực còn lại nếu bắt đầu ngay, khi đề sắp đóng nên không đủ trọn thời lượng;
+ * `null` nếu còn đủ hoặc đề không mở. Tính theo giờ server: `fetchedAt` là giờ máy lúc nhận `exam`.
+ */
+function useShortenedMinutes(exam: StudentExam | undefined, fetchedAt: number): number | null {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const id = window.setInterval(() => setNow(Date.now()), CLOCK_TICK_MS);
+    return () => window.clearInterval(id);
+  }, []);
+  if (!exam || exam.status !== "open") return null;
+  const serverNow = new Date(exam.server_now).getTime() + Math.max(0, now - fetchedAt);
+  const leftMs = new Date(exam.close_at).getTime() - serverNow;
+  if (leftMs <= 0 || leftMs >= exam.duration_minutes * 60_000) return null;
+  return Math.max(1, Math.floor(leftMs / 60_000));
+}
+
 export function StudentExamPage({ courseId, examId }: { courseId: string; examId: number }) {
   const { t } = useLocale();
   const queryClient = useQueryClient();
@@ -34,6 +53,7 @@ export function StudentExamPage({ courseId, examId }: { courseId: string; examId
   const examQuery = useStudentExam(courseId, examId, !starting && !room);
   const [selectedAttemptId, setSelectedAttemptId] = useState<number | null>(null);
   const resultQuery = useAttemptResult(selectedAttemptId);
+  const shortenedMinutes = useShortenedMinutes(examQuery.data, examQuery.dataUpdatedAt);
   const closedLeftover = useRef<number | null>(null);
 
   useBreadcrumbLabel(examQuery.data?.title ?? "exam.tab");
@@ -130,6 +150,11 @@ export function StudentExamPage({ courseId, examId }: { courseId: string; examId
           <Info icon={<Repeat />} label={t("exam.col.attempts")} value={`${exam.attempts_used}/${exam.attempts_allowed}`} />
           <Info icon={<Trophy />} label={t("exam.col.best")} value={formatScore(exam.best_score)} />
         </div>
+        {!blocked && shortenedMinutes !== null && (
+          <p className="rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900 dark:border-amber-500/40 dark:bg-amber-500/10 dark:text-amber-200">
+            {t("exam.student.lateStart", { n: shortenedMinutes, time: formatDateTime(exam.close_at) })}
+          </p>
+        )}
         <div className="flex flex-wrap items-center justify-end gap-3">
           {blocked && <p className="text-sm text-muted-foreground">{t(blocked)}</p>}
           <Button
@@ -199,7 +224,7 @@ export function StudentExamPage({ courseId, examId }: { courseId: string; examId
               <li>{t("exam.student.rule.exit", { seconds: EXIT_COUNTDOWN_SECONDS })}</li>
               <li>{t("exam.student.rule.tab")}</li>
               <li>{t("exam.student.rule.blur", { seconds: BLUR_COUNTDOWN_SECONDS })}</li>
-              <li>{t("exam.student.rule.timer", { minutes: exam.duration_minutes })}</li>
+              <li>{t("exam.student.rule.timer", { minutes: shortenedMinutes ?? exam.duration_minutes })}</li>
               <li>{t("exam.student.rule.paste")}</li>
               <li>{t("exam.student.rule.attempt", { used: exam.attempts_used + 1, allowed: exam.attempts_allowed })}</li>
             </ul>

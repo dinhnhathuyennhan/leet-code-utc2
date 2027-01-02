@@ -65,10 +65,11 @@ export const getExamAttempts = (courseId: string, examId: number) =>
 export const getTeacherAttemptDetail = (courseId: string, examId: number, attemptId: number) =>
   call(() => axiosInstance.get<TeacherAttemptDetail>(`${course(courseId)}/${examId}/attempts/${attemptId}`));
 
-export const setExamAllowance = (courseId: string, examId: number, studentId: string, extraAttempts: number) =>
+/** Cộng thêm `additionalAttempts` lượt vào tổng hiện tại của sinh viên. */
+export const grantExamAttempts = (courseId: string, examId: number, studentId: string, additionalAttempts: number) =>
   call(() =>
-    axiosInstance.put<ExamAttempts>(`${course(courseId)}/${examId}/students/${studentId}/allowance`, {
-      extra_attempts: extraAttempts,
+    axiosInstance.post<ExamAttempts>(`${course(courseId)}/${examId}/students/${studentId}/allowance`, {
+      additional_attempts: additionalAttempts,
     }),
   );
 

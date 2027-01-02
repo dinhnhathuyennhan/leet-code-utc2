@@ -73,6 +73,8 @@ export interface StudentExam {
   attempts_used: number;
   best_score: number | null;
   attempts: AttemptSummary[];
+  /** Giờ server lúc trả lời; client tính thời gian còn lại theo giờ này. */
+  server_now: string;
 }
 
 export interface ExamProblemForStudent {

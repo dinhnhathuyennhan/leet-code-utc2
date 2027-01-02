@@ -34,6 +34,13 @@ describe("localizeErrorDetail", () => {
     ).toContain("Bài đã có bài nộp");
   });
 
+  it("bài luyện tập bị khoá khi đang thi có câu tiếng Anh riêng", () => {
+    setStoredLocale("en");
+    expect(localizeErrorDetail("PROBLEM_IN_EXAM", "Bài này nằm trong bài kiểm tra", 409)).toBe(
+      "This problem is in the exam you are taking. Submit the exam to open it again.",
+    );
+  });
+
   it("lỗi máy chủ và mã lạ giữ nguyên message", () => {
     setStoredLocale("en");
     expect(localizeErrorDetail("INTERNAL_ERROR", "server", 500)).toBe("server");

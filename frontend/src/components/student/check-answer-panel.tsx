@@ -2,6 +2,7 @@
 
 import { CheckCircle2, CircleSlash, XCircle } from "lucide-react";
 
+import { submissionStatusMeta } from "@/lib/helpers/submission-status";
 import { useLocale } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 import type { RunCodeResponse } from "@/lib/api/endpoints/submissions";
@@ -90,7 +91,11 @@ export function CheckAnswerPanel({
                   Test #{item.index + 1}
                 </span>
                 <span className="shrink-0 text-xs text-muted-foreground">
-                  {passed ? t("result.correct") : item.status}
+                  {passed
+                    ? t("result.correct")
+                    : item.status === "skipped"
+                      ? t("result.skipped")
+                      : t(submissionStatusMeta(item.status).labelKey)}
                   {item.time != null ? ` · ${item.time}s` : ""}
                 </span>
               </summary>

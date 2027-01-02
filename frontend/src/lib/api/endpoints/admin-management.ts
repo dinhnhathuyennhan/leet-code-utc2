@@ -5,7 +5,7 @@ import type { AccountResponse } from "@/lib/api/types";
 import { problemListQuery, type ProblemListParams } from "@/lib/api/endpoints/problems";
 import type {
   AdminClass, AdminCourse, AdminEnrollment, AdminLesson,
-  AdminAIConnection, AdminAIReview, AdminPreviewResult, AdminProblem, AdminProblemList, AdminProblemPayload, AdminTestcasePayload, JudgeResult,
+  AdminAIConnection, AdminAIReview, AdminPreviewResult, AdminProblem, AdminProblemList, AdminProblemPayload, AdminProblemUpdate, AdminTestcasePayload, JudgeResult,
 } from "@/lib/types/admin";
 
 const segment = encodeURIComponent;
@@ -38,7 +38,7 @@ export const getAdminProblems = (params: Omit<ProblemListParams, "level"> & { le
   request<AdminProblemList>({ url: "/problems", params: problemListQuery(params as ProblemListParams) });
 export const createAdminProblem = (data: AdminProblemPayload) => request<AdminProblem>({ method: "POST", url: "/problems", data });
 export const getAdminBankProblem = (problemId: number) => request<AdminProblem>({ url: `/problems/${problemId}` });
-export const updateAdminBankProblem = (problemId: number, data: Partial<AdminProblemPayload>) => request<AdminProblem>({ method: "PATCH", url: `/problems/${problemId}`, data });
+export const updateAdminBankProblem = (problemId: number, data: AdminProblemUpdate) => request<AdminProblem>({ method: "PATCH", url: `/problems/${problemId}`, data });
 export const deleteAdminBankProblem = (problemId: number) => request<void>({ method: "DELETE", url: `/problems/${problemId}` });
 export const addAdminTestcase = (problemId: number, data: AdminTestcasePayload) =>
   request<AdminProblem>({ method: "POST", url: `/problems/${problemId}/testcases`, data });

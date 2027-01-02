@@ -168,6 +168,7 @@ export function ProblemBankPicker({
             <span className={cn("rounded px-1.5 py-0.5 font-medium", LEVEL_CLASS[problem.level] ?? "bg-slate-100 text-slate-700")}>{LEVEL_LABEL[problem.level] ? t(LEVEL_LABEL[problem.level]) : problem.level}</span>
             <ProblemReimportBadge supportedLanguages={problem.supported_languages} />
             <ProblemTagBadges tags={problem.tags} />
+            {problem.in_roadmap && <span className="rounded bg-amber-50 px-1.5 py-0.5 font-medium text-amber-800">{t("adminRoadmap.inRoadmap")}</span>}
             {lessonText && <span className="rounded bg-violet-50 px-1.5 py-0.5 font-medium text-violet-700">{lessonText}</span>}
             <span className="break-words">{problem.total_number_testcase} test cases{deadlineLabel ? t("teacher.problemBankPicker.dueLabel", { deadlineLabel }) : ""}</span>
             {blocked && <span className="font-medium text-slate-600">· {blocked}</span>}

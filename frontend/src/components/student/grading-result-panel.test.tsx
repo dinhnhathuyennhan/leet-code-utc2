@@ -120,10 +120,41 @@ describe("GradingResultPanel", () => {
     expect(screen.queryByText("/10")).toBeNull();
   });
 
+  it.each(["pending", "processing", "internal_error"] as const)("hides the score and test count while there is no real result (%s)", (status) => {
+    renderPanel({ status, passed_count: 0, total_testcases: 13 });
+
+    expect(screen.queryByText("/10")).toBeNull();
+    expect(screen.queryByText(/0\/13/)).toBeNull();
+  });
+
+  it("still shows a real zero score", () => {
+    renderPanel({ status: "wrong_answer", passed_count: 0, total_testcases: 13 });
+
+    expect(screen.getByText("0.0")).toBeInTheDocument();
+    expect(screen.getByText(/Đạt 0\/13 test/)).toBeInTheDocument();
+  });
+
   it("shows the submission time and language", () => {
     renderPanel();
 
     expect(screen.getByText(/Nộp lúc/)).toBeInTheDocument();
     expect(screen.getByText(/Ngôn ngữ python/)).toBeInTheDocument();
+  });
+
+  it("hides the problem line when the result has no problem info (polling result)", () => {
+    render(
+      <GradingResultPanel
+        submission={{ status: "accepted", passed_count: 2, total_testcases: 2, compile_output: null }}
+      />,
+    );
+
+    expect(screen.getByText("Đạt")).toBeInTheDocument();
+    expect(screen.queryByText(/^Bài/)).toBeNull();
+  });
+
+  it("still shows the problem line when only part of the problem info is known", () => {
+    renderPanel({ problem_code: null });
+
+    expect(screen.getByText("Bài 10 · Tổng hai số")).toBeInTheDocument();
   });
 });

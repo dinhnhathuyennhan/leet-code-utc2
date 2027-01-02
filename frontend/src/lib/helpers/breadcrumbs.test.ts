@@ -112,4 +112,22 @@ describe("buildBreadcrumbs", () => {
       { label: "Kết quả #22" },
     ]);
   });
+
+  it("nối các trang luyện tập của sinh viên về trang lộ trình", () => {
+    const practice = { label: "Luyện tập", href: "/student/practice" };
+    expect(buildBreadcrumbs("/student/practice")).toEqual([{ label: "Luyện tập" }]);
+    expect(buildBreadcrumbs("/student/practice/stages/2", page("Mảng và chuỗi"))).toEqual([practice, { label: "Mảng và chuỗi" }]);
+    expect(buildBreadcrumbs("/student/practice/stages/2")).toEqual([practice, { label: "Chặng" }]);
+    expect(buildBreadcrumbs("/student/practice/problems/5", page("Tổng mảng"))).toEqual([practice, { label: "Tổng mảng" }]);
+    expect(buildBreadcrumbs("/student/practice/problems/5")).toEqual([practice, { label: "Bài tập" }]);
+    expect(buildBreadcrumbs("/student/practice/history")).toEqual([practice, { label: "Lịch sử luyện tập" }]);
+  });
+
+  it("đặt nhãn cho trang quản lý lộ trình của Admin", () => {
+    expect(buildBreadcrumbs("/admin/roadmap")).toEqual([{ label: "Lộ trình luyện tập", href: undefined }]);
+    expect(buildBreadcrumbs("/admin/roadmap/2", { course: null, session: null, page: "Mảng và chuỗi" })).toEqual([
+      { label: "Lộ trình luyện tập", href: "/admin/roadmap" },
+      { label: "Mảng và chuỗi", href: undefined },
+    ]);
+  });
 });

@@ -123,23 +123,27 @@ export function AdminProblemEditor({
       );
       return;
     }
-    const sampleCount = testcases.filter((test) => test.is_sample).length;
-    const hiddenCount = testcases.length - sampleCount;
-    if (testcases.length < 10) {
-      toast.error(t("admin.adminProblemEditor.minTotal"));
-      return;
-    }
-    if (testcases.length > 50) {
-      toast.error(t("admin.adminProblemEditor.maxTotal"));
-      return;
-    }
-    if (sampleCount < 3) {
-      toast.error(t("admin.adminProblemEditor.minSamples"));
-      return;
-    }
-    if (hiddenCount < 5) {
-      toast.error(t("admin.adminProblemEditor.minHidden"));
-      return;
+    // Ẩn phần testcase thì form không sửa và không gửi testcase: số lượng do nơi quản lý testcase lo,
+    // còn bản trong form có thể đã cũ.
+    if (!hideTestcases) {
+      const sampleCount = testcases.filter((test) => test.is_sample).length;
+      const hiddenCount = testcases.length - sampleCount;
+      if (testcases.length < 10) {
+        toast.error(t("admin.adminProblemEditor.minTotal"));
+        return;
+      }
+      if (testcases.length > 50) {
+        toast.error(t("admin.adminProblemEditor.maxTotal"));
+        return;
+      }
+      if (sampleCount < 3) {
+        toast.error(t("admin.adminProblemEditor.minSamples"));
+        return;
+      }
+      if (hiddenCount < 5) {
+        toast.error(t("admin.adminProblemEditor.minHidden"));
+        return;
+      }
     }
     markBusy(true);
     try {

@@ -14,6 +14,10 @@ export interface ProblemListItem {
   tags: ProblemTag[];
   /** Rỗng với đề cũ chưa có chữ ký (cần import lại). */
   supported_languages: string[];
+  /** Đang bật cho khu luyện tập; `null` với Sinh viên. */
+  practice_enabled: boolean | null;
+  /** `true` khi bài thuộc chặng ĐÃ công bố, tính cả bản sao trên lớp còn liên kết với bài đó; `null` với Sinh viên. */
+  in_roadmap: boolean | null;
 }
 export interface ProblemListResponse { items: ProblemListItem[]; total: number; page: number; page_size: number; }
 export interface ProblemListParams {

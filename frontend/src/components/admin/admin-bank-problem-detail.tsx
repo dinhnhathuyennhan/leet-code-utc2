@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useRouter } from "next/navigation";
 import { ArrowLeft } from "lucide-react";
@@ -18,12 +18,14 @@ import {
   deleteAdminBankProblem,
 } from "@/lib/api/endpoints/admin-management";
 import { adminKeys } from "@/lib/hooks/use-admin";
+import { adminRoadmapKeys } from "@/lib/hooks/use-admin-roadmap";
 import type { AdminProblem, AdminProblemPayload } from "@/lib/types/admin";
 import { sameSignature } from "@/components/shared/problem-signature-editor";
 import { ProblemLanguageBadges, ProblemTagBadges } from "@/components/shared/problem-tags";
 import { AdminProblemEditor } from "./admin-problem-editor";
 import { AdminProblemTestcases } from "./admin-problem-testcases";
 import { AdminProblemPreview } from "./admin-problem-preview";
+import { ProblemPracticeCard } from "./roadmap/problem-practice-card";
 import {
   AdminConfirm,
   AdminHeading,
@@ -103,9 +105,12 @@ function problemPreviewKey(problem: AdminProblem): string {
 function LegacyProblemEditor({
   problem,
   onSave,
+  onUnchanged,
 }: {
   problem: AdminProblem;
   onSave: (data: Partial<AdminProblemPayload>) => Promise<void>;
+  /** Bấm lưu khi không có gì thay đổi. */
+  onUnchanged: () => void;
 }) {
   const { t } = useLocale();
   const [title, setTitle] = useState(problem.title);
@@ -136,6 +141,7 @@ function LegacyProblemEditor({
       }),
     };
     if (!Object.keys(data).length) {
+      onUnchanged();
       toast.info(t("admin.adminBankProblemDetail.noChanges"));
       return;
     }
@@ -225,19 +231,55 @@ function LegacyProblemEditor({
   );
 }
 
+/**
+ * Giữ nguyên form trong lúc Admin đang sửa, kể cả khi bài được tải lại (bật/tắt luyện tập, sửa testcase...).
+ *
+ * Chưa đụng vào form thì form dựng lại theo dữ liệu mới. Đã đụng vào thì `baseline` là bài tại lúc bắt đầu
+ * sửa: phải so thay đổi với bản này, nếu so với bản mới thì field cũ trong form sẽ bị gửi lên và ghi đè.
+ * Tính cả focus và click vì tag và chữ ký sửa bằng nút, không phát sinh sự kiện `change`.
+ */
+function KeepDraft({
+  problem,
+  version,
+  children,
+}: {
+  problem: AdminProblem;
+  version: number;
+  children: (baseline: AdminProblem, key: number, release: () => void) => ReactNode;
+}) {
+  const [held, setHeld] = useState<{ problem: AdminProblem; version: number } | null>(null);
+  const hold = () => setHeld((current) => current ?? { problem, version });
+  const baseline = held ?? { problem, version };
+  return (
+    <div onFocusCapture={hold} onChangeCapture={hold} onClickCapture={hold}>
+      {children(baseline.problem, baseline.version, () => setHeld(null))}
+    </div>
+  );
+}
+
 export function AdminBankProblemDetail({ id }: { id: number }) {
   const { t } = useLocale();
   const client = useQueryClient();
   const router = useRouter();
+  const detailKey = [...adminKeys.problems, "detail", id];
+  // Dùng ngay bài server vừa trả về, để lần tải lại chậm hoặc lỗi không làm form hiện nội dung cũ.
+  const showSaved = (saved: AdminProblem) => client.setQueryData(detailKey, saved);
+  // Lộ trình hiện tên, mức độ và số testcase của bài nên phải làm mới cùng.
+  const refresh = () =>
+    Promise.all([
+      client.invalidateQueries({ queryKey: adminKeys.problems }),
+      client.invalidateQueries({ queryKey: adminRoadmapKeys.all }),
+    ]);
   const query = useQuery({
-    queryKey: [...adminKeys.problems, "detail", id],
+    queryKey: detailKey,
     queryFn: () => getAdminBankProblem(id),
     retry: (count, error) =>
       !(error instanceof ApiError && [403, 404].includes(error.status)) &&
       count < 3,
   });
   if (query.isPending) return <AdminLoading />;
-  if (query.error || !query.data)
+  // Tải lại ngầm bị lỗi thì vẫn giữ trang, nếu không nội dung đang sửa sẽ mất.
+  if (!query.data)
     return (
       <ErrorState error={query.error} onRetry={() => void query.refetch()} />
     );
@@ -314,40 +356,53 @@ export function AdminBankProblemDetail({ id }: { id: number }) {
           {t("admin.adminBankProblemDetail.copyNote1")}
           {" "}{t("admin.adminBankProblemDetail.copyNote2")}
         </p>
-      ) : legacy ? (
-        <LegacyProblemEditor
-          key={`legacy-editor-${query.dataUpdatedAt}`}
-          problem={problem}
-          onSave={async (data) => {
-            await updateAdminBankProblem(id, data);
-            await client.invalidateQueries({ queryKey: adminKeys.problems });
-            toast.success(t("admin.adminBankProblemDetail.contentSaved"));
-          }}
-        />
       ) : (
-        <section className="rounded-2xl border bg-card p-4 shadow-sm sm:p-6">
-          <AdminProblemEditor
-            key={`problem-editor-${query.dataUpdatedAt}`}
-            problem={problem}
-            hideTestcases
-            onSave={async (payload) => {
-              const changes = changedFields(problem, payload);
-              if (!Object.keys(changes).length) {
-                toast.info(t("admin.adminBankProblemDetail.noChanges"));
-                return;
-              }
-              await updateAdminBankProblem(id, changes);
-              await client.invalidateQueries({ queryKey: adminKeys.problems });
-              toast.success(t("admin.adminBankProblemDetail.saved"));
-            }}
-          />
-        </section>
+        <>
+          <ProblemPracticeCard problem={problem} onUpdated={showSaved} />
+          <KeepDraft problem={problem} version={query.dataUpdatedAt}>
+            {(baseline, key, release) =>
+              legacy ? (
+                <LegacyProblemEditor
+                  key={`legacy-editor-${key}`}
+                  problem={baseline}
+                  onUnchanged={release}
+                  onSave={async (data) => {
+                    showSaved(await updateAdminBankProblem(id, data));
+                    release();
+                    void refresh();
+                    toast.success(t("admin.adminBankProblemDetail.contentSaved"));
+                  }}
+                />
+              ) : (
+                <section className="rounded-2xl border bg-card p-4 shadow-sm sm:p-6">
+                  <AdminProblemEditor
+                    key={`problem-editor-${key}`}
+                    problem={baseline}
+                    hideTestcases
+                    onSave={async (payload) => {
+                      const changes = changedFields(baseline, payload);
+                      if (!Object.keys(changes).length) {
+                        release();
+                        toast.info(t("admin.adminBankProblemDetail.noChanges"));
+                        return;
+                      }
+                      showSaved(await updateAdminBankProblem(id, changes));
+                      release();
+                      void refresh();
+                      toast.success(t("admin.adminBankProblemDetail.saved"));
+                    }}
+                  />
+                </section>
+              )
+            }
+          </KeepDraft>
+        </>
       )}
       {!attached && (
         <AdminProblemTestcases
           problem={problem}
           onChanged={async () => {
-            await client.invalidateQueries({ queryKey: adminKeys.problems });
+            await refresh();
           }}
         />
       )}

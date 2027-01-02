@@ -190,6 +190,7 @@ export const uiMessages = {
   "apiError.LOGIN_UNAVAILABLE": { vi: "Không thể đăng nhập lúc này. Vui lòng thử lại sau.", en: "Sign-in isn't available right now. Try again later." },
   "apiError.LOGIN_RATE_LIMITED": { vi: "Đăng nhập sai quá nhiều lần. Vui lòng thử lại sau.", en: "Too many failed sign-ins. Try again later." },
   "apiError.JUDGE_UNAVAILABLE": { vi: "Máy chấm đang không khả dụng. Vui lòng thử lại sau.", en: "The judge is unavailable. Try again later." },
+  "apiError.PROBLEM_IN_EXAM": { vi: "Bài này nằm trong bài kiểm tra bạn đang làm, hãy quay lại sau khi nộp bài", en: "This problem is in the exam you are taking. Submit the exam to open it again." },
   "apiError.JUDGE_BUSY": { vi: "Máy chấm đang bận. Vui lòng thử lại sau.", en: "The judge is busy. Try again later." },
   "apiError.INVALID_TOKEN": { vi: "Phiên đăng nhập không hợp lệ. Vui lòng đăng nhập lại.", en: "Your session is invalid. Please sign in again." },
   "apiError.INVALID_FORMAT": { vi: "Dữ liệu sai định dạng.", en: "The data has an invalid format." },

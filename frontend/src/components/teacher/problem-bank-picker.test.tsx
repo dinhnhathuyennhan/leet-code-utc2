@@ -17,7 +17,7 @@ import { ALL_LANGUAGES, mockTags } from "@/test/fixtures/problems";
 const PROBLEMS_URL = "http://localhost:8000/problems";
 
 function item(id: number, overrides: Partial<ProblemListItem> = {}): ProblemListItem {
-  return { id, code: `BT-${id}`, title: `Bank ${id}`, level: "easy", lesson_id: null, total_number_testcase: 10, tags: [], supported_languages: ALL_LANGUAGES, ...overrides };
+  return { id, code: `BT-${id}`, title: `Bank ${id}`, level: "easy", lesson_id: null, total_number_testcase: 10, tags: [], supported_languages: ALL_LANGUAGES, practice_enabled: true, in_roadmap: false, ...overrides };
 }
 
 function mockProblems(requests: URLSearchParams[], courseItems: ProblemListItem[] = [item(50, { title: "Course Sum", code: "C-01", lesson_id: 1 })]) {
@@ -123,6 +123,19 @@ describe("ProblemBankPicker", () => {
     expect(screen.getByText("Đề cũ, cần import lại", { exact: false })).toBeInTheDocument();
     expect(screen.getByText("Legacy").closest("button")).toBeDisabled();
     expect(screen.getByText("Bank 2").closest("button")).toBeEnabled();
+  });
+
+  it("labels only problems that are open for practice, and still lets the teacher pick them", async () => {
+    mockProblems([], [
+      item(70, { title: "In roadmap", lesson_id: 1, in_roadmap: true }),
+      item(71, { title: "Not in roadmap", lesson_id: 1 }),
+    ]);
+    renderWithProviders(<ProblemBankPicker courseId="CS101" enabled selected={[]} onToggle={vi.fn()} />);
+
+    const open = (await screen.findByText("In roadmap")).closest("button")!;
+    expect(open).toHaveTextContent("Đang mở cho luyện tập");
+    expect(open).toBeEnabled();
+    expect(screen.getAllByText("Đang mở cho luyện tập")).toHaveLength(1);
   });
 
   it("still shows the bank group when loading more course problems fails, and retries that page", async () => {

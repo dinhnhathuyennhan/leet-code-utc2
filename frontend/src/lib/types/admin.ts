@@ -101,6 +101,10 @@ export interface AdminProblem {
   starter_codes: Record<string, string>;
   testcases: AdminTestcase[];
   supported_languages: string[];
+  /** Đang bật cho khu luyện tập; `null` với Sinh viên. */
+  practice_enabled: boolean | null;
+  /** `true` khi bài thuộc chặng ĐÃ công bố, tính cả bản sao trên lớp còn liên kết với bài đó; `null` với Sinh viên. */
+  in_roadmap: boolean | null;
 }
 
 export interface AdminProblemItem {
@@ -112,6 +116,10 @@ export interface AdminProblemItem {
   total_number_testcase: number;
   tags: ProblemTag[];
   supported_languages: string[];
+  /** Đang bật cho khu luyện tập; `null` với Sinh viên. */
+  practice_enabled: boolean | null;
+  /** `true` khi bài thuộc chặng ĐÃ công bố, tính cả bản sao trên lớp còn liên kết với bài đó; `null` với Sinh viên. */
+  in_roadmap: boolean | null;
 }
 
 export interface AdminProblemList {
@@ -137,6 +145,9 @@ export interface AdminProblemPayload {
   testcases: Array<{ input: unknown; expected_output: unknown; is_sample: boolean }>;
 }
 
+/** Body PATCH bài ngân hàng: chỉ gửi field thay đổi. */
+export type AdminProblemUpdate = Partial<AdminProblemPayload> & { practice_enabled?: boolean };
+
 export interface AdminLesson {
   id: number;
   order: number;
@@ -149,7 +160,7 @@ export interface AdminLesson {
   submitted_students: number | null;
   total_students: number | null;
   stats: { submission_rate: number; completed_students: number; avg_score: number } | null;
-  exercises: Array<Omit<AdminProblem, "lesson_id" | "course_id" | "code" | "start_datetime" | "end_datetime"> & {
+  exercises: Array<Omit<AdminProblem, "lesson_id" | "course_id" | "code" | "start_datetime" | "end_datetime" | "practice_enabled" | "in_roadmap"> & {
     order: number; report: string | null; submitted_count: number | null;
   }>;
 }

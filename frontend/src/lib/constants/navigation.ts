@@ -2,9 +2,11 @@ import {
   FileCheck2,
   BookOpenCheck,
   BookOpen,
+  Dumbbell,
   GraduationCap,
   History,
   LayoutDashboard,
+  Route,
   Settings,
   Users,
   type LucideIcon,
@@ -77,6 +79,12 @@ export const STUDENT_NAV: NavItem[] = [
     icon: BookOpenCheck,
   },
   {
+    label: "Luyện tập",
+    labelKey: "nav.practice",
+    href: "/student/practice",
+    icon: Dumbbell,
+  },
+  {
     label: "Lịch sử nộp bài",
     labelKey: "nav.history",
     href: "/student/history",
@@ -106,6 +114,7 @@ export const ADMIN_NAV: NavItem[] = [
     icon: Users,
   },
   { label: "Ngân hàng đề", labelKey: "nav.problemBank", href: "/admin/problem-bank", icon: BookOpenCheck },
+  { label: "Lộ trình luyện tập", labelKey: "nav.roadmap", href: "/admin/roadmap", icon: Route },
   {
     label: "Cấu hình",
     labelKey: "nav.settings",

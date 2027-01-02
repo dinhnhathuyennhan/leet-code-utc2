@@ -3,7 +3,7 @@
 import { CheckCircle2, CircleSlash, Clock, Gauge, XCircle } from "lucide-react";
 
 import { SubmissionStatusBadge } from "@/components/student/submission-status-badge";
-import { scoreOutOfTen, submissionStatusMeta } from "@/lib/helpers/submission-status";
+import { hasGradingResult, scoreOutOfTen, submissionStatusMeta } from "@/lib/helpers/submission-status";
 import { formatDate } from "@/lib/helpers/datetime";
 import { useLocale } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
@@ -30,10 +30,15 @@ export function GradingResultPanel({
   className?: string;
 }) {
   const meta = submissionStatusMeta(submission.status);
-  const score = scoreOutOfTen(submission.passed_count, submission.total_testcases);
+  const hasResult = hasGradingResult(submission.status);
+  const score = hasResult ? scoreOutOfTen(submission.passed_count, submission.total_testcases) : null;
   const errorOutput = submission.compile_output?.trim();
   const { t } = useLocale();
   const results = submission.testcase_results ?? [];
+  const problemName =
+    submission.problem_code ??
+    (submission.problem_id === undefined ? null : `${t("history.problemFallback")} ${submission.problem_id}`);
+  const problemLabel = [problemName, submission.problem_title].filter(Boolean).join(" · ");
 
   return (
     <div className={cn("space-y-4", className)}>
@@ -54,10 +59,8 @@ export function GradingResultPanel({
               {t("result.heading")}
             </p>
             <SubmissionStatusBadge status={submission.status} />
-            <p className="text-sm text-muted-foreground">
-              {submission.problem_code ?? `${t("history.problemFallback")} ${submission.problem_id ?? ""}`}
-              {submission.problem_title ? ` · ${submission.problem_title}` : ""}
-            </p>
+            {/* Bản rút gọn khi poll không có thông tin bài: ẩn dòng này thay vì hiện nhãn trống. */}
+            {problemLabel && <p className="text-sm text-muted-foreground">{problemLabel}</p>}
           </div>
 
           {score !== null && (
@@ -74,10 +77,12 @@ export function GradingResultPanel({
         </div>
 
         <div className="mt-4 flex flex-wrap items-center gap-x-5 gap-y-2 text-xs text-muted-foreground">
-          <span className="inline-flex items-center gap-1.5">
-            <CheckCircle2 className="size-3.5" />
-            {t("result.passed")} {submission.passed_count}/{submission.total_testcases} {t("history.testSuffix")}
-          </span>
+          {hasResult && (
+            <span className="inline-flex items-center gap-1.5">
+              <CheckCircle2 className="size-3.5" />
+              {t("result.passed")} {submission.passed_count}/{submission.total_testcases} {t("history.testSuffix")}
+            </span>
+          )}
           {submission.submitted_datetime && (
             <span className="inline-flex items-center gap-1.5">
               <Clock className="size-3.5" />

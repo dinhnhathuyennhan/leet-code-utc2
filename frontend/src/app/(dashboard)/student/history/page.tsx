@@ -9,7 +9,7 @@ import { useBreadcrumbLabel } from "@/components/shared/breadcrumb-context";
 import { EmptyState, ErrorState } from "@/components/shared/page-state";
 import { Skeleton } from "@/components/ui/skeleton";
 import { formatDate } from "@/lib/helpers/datetime";
-import { scoreOutOfTen } from "@/lib/helpers/submission-status";
+import { hasGradingResult, scoreOutOfTen } from "@/lib/helpers/submission-status";
 import { useMySubmissions } from "@/lib/hooks/use-submissions";
 import { useLocale } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
@@ -153,7 +153,8 @@ export default function SubmissionHistoryPage() {
 
 function SubmissionRow({ item }: { item: StudentSubmission }) {
   const { t } = useLocale();
-  const score = scoreOutOfTen(item.passed_count, item.total_testcases);
+  const hasResult = hasGradingResult(item.status);
+  const score = hasResult ? scoreOutOfTen(item.passed_count, item.total_testcases) : null;
   return (
     <li>
       <Link
@@ -174,9 +175,11 @@ function SubmissionRow({ item }: { item: StudentSubmission }) {
 
         <div className="flex items-center gap-4 text-xs text-muted-foreground">
           <span className="hidden sm:inline">{formatDate(item.submitted_datetime)}</span>
-          <span className="tabular-nums">
-            {item.passed_count}/{item.total_testcases} {t("history.testSuffix")}
-          </span>
+          {hasResult && (
+            <span className="tabular-nums">
+              {item.passed_count}/{item.total_testcases} {t("history.testSuffix")}
+            </span>
+          )}
           {score !== null && (
             <span className="font-semibold tabular-nums text-foreground">{score.toFixed(1)}/10</span>
           )}

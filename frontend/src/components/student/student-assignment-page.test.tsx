@@ -8,6 +8,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { QueryClient } from "@tanstack/react-query";
 import { http, HttpResponse } from "msw";
 
 import StudentAssignmentDetailPage from "@/app/(dashboard)/student/classes/[id]/assignments/[assignmentId]/page";
@@ -288,5 +289,24 @@ describe("StudentAssignmentDetailPage — nộp bài", () => {
     await waitFor(() => expect(toast.error).toHaveBeenCalledWith("Bài tập đã hết hạn nộp"));
     expect(screen.queryByText("Kết quả bài nộp")).not.toBeInTheDocument();
     expect(submitButton()).toBeEnabled();
+  });
+
+  it("tải lại ngầm bị lỗi thì vẫn giữ trang và code đang soạn", async () => {
+    mockApi();
+    const user = userEvent.setup();
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    renderWithProviders(<StudentAssignmentDetailPage />, { queryClient });
+    await screen.findByText(PROBLEM.description);
+    await replaceCode(user, SOLUTION);
+
+    server.use(
+      http.get(`${API}/courses/CS101`, () => new HttpResponse(null, { status: 500 })),
+      http.get(PROBLEM_URL, () => new HttpResponse(null, { status: 500 })),
+    );
+    await queryClient.refetchQueries();
+
+    await waitFor(() =>
+      expect(queryClient.getQueryCache().getAll().filter((query) => query.state.status === "error")).toHaveLength(2));
+    expect(editor()).toHaveValue(SOLUTION);
   });
 });

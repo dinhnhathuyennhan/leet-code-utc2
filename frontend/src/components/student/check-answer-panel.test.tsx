@@ -65,7 +65,19 @@ describe("CheckAnswerPanel", () => {
     expect(screen.getByText("Test #2")).toBeInTheDocument();
     // Nhãn nằm chung thẻ với thời gian chạy nên dùng regex.
     expect(screen.getByText(/Đúng/)).toBeInTheDocument();
-    expect(screen.getByText(/wrong_answer/)).toBeInTheDocument();
+    expect(screen.getByText(/Sai kết quả/)).toBeInTheDocument();
+  });
+
+  it.each([
+    ["wrong_answer", "Sai kết quả"],
+    ["compile_error", "Lỗi biên dịch"],
+    ["skipped", "Bỏ qua"],
+    ["ma_la", "Không rõ"],
+  ])("translates the status %s instead of showing the raw code", (status, label) => {
+    renderPanel({ cases: [{ ...baseResult.cases[1], status }] });
+
+    expect(screen.getByText(new RegExp(label))).toBeInTheDocument();
+    expect(screen.queryByText(new RegExp(status))).not.toBeInTheDocument();
   });
 
   it("shows the expected and the actual output of a test case", () => {

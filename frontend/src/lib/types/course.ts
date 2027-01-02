@@ -329,6 +329,10 @@ export interface ProblemDetailData {
   /** Mã mẫu sinh từ chữ ký, theo ngôn ngữ hỗ trợ. */
   starter_codes: Record<string, string>;
   supported_languages: string[];
+  /** Đang bật cho khu luyện tập; `null` với Sinh viên. */
+  practice_enabled: boolean | null;
+  /** `true` khi bài thuộc chặng ĐÃ công bố, tính cả bản sao trên lớp còn liên kết với bài đó; `null` với Sinh viên. */
+  in_roadmap: boolean | null;
   testcases: Array<{ id: number; input: unknown; expected_output: unknown; is_sample: boolean }>;
   submitted_count?: number;
 }

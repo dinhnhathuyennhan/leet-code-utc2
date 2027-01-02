@@ -42,7 +42,7 @@ export function ProblemTagPicker({
               className={cn(
                 "inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-xs transition-colors disabled:cursor-not-allowed disabled:opacity-50",
                 selected
-                  ? "border-indigo-300 bg-indigo-50 font-medium text-indigo-800"
+                  ? "border-indigo-300 bg-indigo-50 font-medium text-indigo-800 dark:border-indigo-500/50 dark:bg-indigo-500/20 dark:text-indigo-200"
                   : "bg-background hover:bg-accent/40",
               )}
             >
@@ -62,7 +62,7 @@ export function ProblemTagBadges({ tags, className }: { tags: ProblemTag[]; clas
   return (
     <span className={cn("inline-flex flex-wrap gap-1", className)}>
       {tags.map((tag) => (
-        <span key={tag.slug} className="rounded bg-indigo-50 px-1.5 py-0.5 text-[11px] font-medium text-indigo-700">
+        <span key={tag.slug} className="rounded bg-indigo-50 px-1.5 py-0.5 text-[11px] font-medium text-indigo-700 dark:bg-indigo-500/20 dark:text-indigo-300">
           {locale === "en" ? tag.name_en : tag.name_vi}
         </span>
       ))}
@@ -75,7 +75,7 @@ export function ProblemReimportBadge({ supportedLanguages, className }: { suppor
   const { t } = useLocale();
   if (supportedLanguages.length) return null;
   return (
-    <span className={cn("rounded bg-amber-50 px-1.5 py-0.5 text-[11px] font-medium text-amber-800", className)}>
+    <span className={cn("rounded bg-amber-50 px-1.5 py-0.5 text-[11px] font-medium text-amber-800 dark:bg-amber-500/20 dark:text-amber-300", className)}>
       {t("problem.needsReimport")}
     </span>
   );
@@ -86,7 +86,7 @@ export function ProblemLanguageBadges({ languages, className }: { languages: str
   const { t } = useLocale();
   if (!languages.length) {
     return (
-      <span className={cn("rounded bg-amber-50 px-1.5 py-0.5 text-[11px] font-medium text-amber-800", className)}>
+      <span className={cn("rounded bg-amber-50 px-1.5 py-0.5 text-[11px] font-medium text-amber-800 dark:bg-amber-500/20 dark:text-amber-300", className)}>
         {t("problem.needsReimport")}
       </span>
     );
@@ -94,7 +94,7 @@ export function ProblemLanguageBadges({ languages, className }: { languages: str
   return (
     <span className={cn("inline-flex flex-wrap gap-1", className)}>
       {languages.map((language) => (
-        <span key={language} className="rounded bg-slate-100 px-1.5 py-0.5 text-[11px] font-medium text-slate-700">
+        <span key={language} className="rounded bg-slate-100 px-1.5 py-0.5 text-[11px] font-medium text-slate-700 dark:bg-slate-500/20 dark:text-slate-300">
           {findLanguageOption(language)?.label ?? language}
         </span>
       ))}

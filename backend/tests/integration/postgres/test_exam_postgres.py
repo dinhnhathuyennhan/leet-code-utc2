@@ -18,9 +18,9 @@ from app.core.database import engine
 from app.core.dependencies import Role
 from app.core.exceptions import ConflictError
 from app.core.utils.datetime_utils import now_utc
-from app.models import Course, Exam, ExamAttempt, ExamDraft, Problem, User
+from app.models import Course, Exam, ExamAllowance, ExamAttempt, ExamDraft, Problem, User
 from app.modules.exams import service as exam_service
-from app.modules.exams.schemas import DraftItem
+from app.modules.exams.schemas import DraftItem, ExamAllowanceRequest
 from tests.support.fixtures.builders import (
     make_course,
     make_enrollment,
@@ -194,3 +194,34 @@ def test_start_waits_for_course_deletion(exam_ids, monkeypatch):
     assert student.result is None and student.error is not None
     with Session(engine) as session:
         assert session.get(Course, exam_ids["course"]) is None
+
+
+def test_concurrent_grants_are_both_added(exam_ids):
+    barrier = threading.Barrier(2)
+
+    def meet_after_reading(conn, cursor, statement, parameters, context, executemany):
+        # Cả hai cùng đọc xong số lượt đã cấp rồi mới được ghi
+        if statement.startswith("SELECT") and "FROM exam_allowance" in statement:
+            with contextlib.suppress(threading.BrokenBarrierError):
+                barrier.wait(timeout=GAP_SECONDS)
+
+    def grant(count):
+        with Session(engine) as session:
+            exam_service.grant_attempts(
+                session, exam_ids["course"], exam_ids["exam"], str(exam_ids["student"]),
+                ExamAllowanceRequest(additional_attempts=count), session.get(User, exam_ids["teacher"]),
+            )
+
+    threads = [_Background(lambda count=count: grant(count)) for count in (1, 2)]
+    event.listen(engine, "after_cursor_execute", meet_after_reading)
+    try:
+        for thread in threads:
+            thread.start()
+        for thread in threads:
+            thread.join(30)
+    finally:
+        event.remove(engine, "after_cursor_execute", meet_after_reading)
+    assert [thread.error for thread in threads] == [None, None]
+    with Session(engine) as session:
+        allowance = session.get(ExamAllowance, (exam_ids["exam"], exam_ids["student"]))
+        assert allowance.extra_attempts == 3

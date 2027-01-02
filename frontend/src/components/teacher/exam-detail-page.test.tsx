@@ -3,8 +3,8 @@
  * sinh viên, xem đề (kể cả testcase ẩn), xem code một lượt làm; danh sách bài kiểm tra bấm
  * cả dòng để mở chi tiết. Gọi API thật qua axios + MSW.
  */
-import { beforeEach, describe, expect, it, vi } from "vitest";
-import { screen, waitFor, within } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { QueryClient } from "@tanstack/react-query";
 import { http, HttpResponse } from "msw";
@@ -223,6 +223,159 @@ describe("TeacherExamDetailPage", () => {
     const before = fetched;
     renderWithProviders(<TeacherExamDetailPage courseId="KT" examId={1} />, { queryClient });
     await waitFor(() => expect(fetched).toBeGreaterThan(before));
+  });
+});
+
+describe("Cấp thêm lượt", () => {
+  // Đã dùng 2 lượt, tổng hiện tại 4 (3 theo đề + 1 đã cấp)
+  const row = (allowed: number) => ({
+    ...student("6751071001", "Nguyễn Văn An", ATTEMPTS.students[0].attempts, 8),
+    attempts_allowed: allowed, extra_attempts: allowed - 3,
+  });
+  let allowed: number;
+  let bodies: unknown[];
+
+  beforeEach(() => {
+    resetLocaleStore();
+    installHandlers();
+    allowed = 4;
+    bodies = [];
+    server.use(
+      http.get(`${BASE}/1/attempts`, () => HttpResponse.json({ exam_id: 1, students: [row(allowed)] })),
+      http.post(`${BASE}/1/students/uuid-6751071001/allowance`, async ({ request }) => {
+        const body = (await request.json()) as { additional_attempts: number };
+        bodies.push(body);
+        allowed += body.additional_attempts;
+        return HttpResponse.json({ exam_id: 1, students: [row(allowed)] });
+      }),
+    );
+  });
+
+  async function openDialog(user: ReturnType<typeof userEvent.setup>) {
+    await user.click(await screen.findByRole("button", { name: /Cấp thêm lượt/ }));
+    return screen.findByRole("dialog");
+  }
+
+  it("hiện số lượt đã dùng, tổng hiện tại và tổng sau khi cấp", async () => {
+    const user = userEvent.setup();
+    renderWithProviders(<TeacherExamDetailPage courseId="KT" examId={1} />);
+    const dialog = await openDialog(user);
+    const input = within(dialog).getByRole("spinbutton");
+    await user.clear(input);
+    await user.type(input, "2");
+    expect(within(dialog).getByText("Đã dùng").nextElementSibling).toHaveTextContent("2");
+    expect(within(dialog).getByText("Tổng hiện tại").nextElementSibling).toHaveTextContent("4");
+    expect(within(dialog).getByText("Tổng sau khi cấp").nextElementSibling).toHaveTextContent("6");
+  });
+
+  it("cấp nhiều lần liên tiếp thì mỗi lần gửi đúng số lượt cộng thêm", async () => {
+    const user = userEvent.setup();
+    renderWithProviders(<TeacherExamDetailPage courseId="KT" examId={1} />);
+    for (const count of ["1", "2"]) {
+      const dialog = await openDialog(user);
+      const input = within(dialog).getByRole("spinbutton");
+      await user.clear(input);
+      await user.type(input, count);
+      await user.click(within(dialog).getByRole("button", { name: "Cấp thêm" }));
+      await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    }
+    expect(bodies).toEqual([{ additional_attempts: 1 }, { additional_attempts: 2 }]);
+    expect(rowOf("Nguyễn Văn An")).toHaveTextContent("2/7");
+  });
+
+  it.each([["để trống", ""], ["nhập chữ", "a"], ["số 0", "0"], ["số lẻ", "1.5"], ["quá 20", "21"]])(
+    "%s thì báo lỗi và không gửi request",
+    async (_name, value) => {
+      const user = userEvent.setup();
+      renderWithProviders(<TeacherExamDetailPage courseId="KT" examId={1} />);
+      const dialog = await openDialog(user);
+      const input = within(dialog).getByRole("spinbutton");
+      await user.clear(input);
+      if (value) await user.type(input, value);
+      expect(within(dialog).getByText("Nhập số nguyên từ 1 đến 20")).toBeInTheDocument();
+      const save = within(dialog).getByRole("button", { name: "Cấp thêm" });
+      expect(save).toBeDisabled();
+      await user.click(save);
+      expect(bodies).toEqual([]);
+    },
+  );
+});
+
+describe("Thời lượng so với khung giờ mở đề", () => {
+  beforeEach(() => {
+    resetLocaleStore();
+    installHandlers();
+  });
+
+  it.each([["29", true], ["30", true], ["31", false]])(
+    "khung giờ 30 phút, thời lượng %s phút: lưu được = %s",
+    async (duration, accepted) => {
+      const sent: unknown[] = [];
+      server.use(http.patch(`${BASE}/1`, async ({ request }) => {
+        sent.push(await request.json());
+        return HttpResponse.json(EXAM);
+      }));
+      const user = userEvent.setup();
+      renderWithProviders(<TeacherExamDetailPage courseId="KT" examId={1} />);
+      await user.click(await screen.findByRole("button", { name: /Sửa bài kiểm tra/ }));
+      const dialog = await screen.findByRole("dialog");
+      const change = (label: RegExp, value: string) =>
+        fireEvent.change(within(dialog).getByLabelText(label), { target: { value } });
+      change(/Giờ mở đề|Mở đề/, "2027-01-02T10:00");
+      change(/Giờ đóng đề|Đóng đề/, "2027-01-02T10:30");
+      change(/Thời gian làm bài|Thời lượng/, duration);
+      await user.click(within(dialog).getByRole("button", { name: /Lưu/ }));
+      if (accepted) {
+        await waitFor(() => expect(sent).toHaveLength(1));
+      } else {
+        expect(await within(dialog).findByText("Khung giờ mở đề chỉ có 30 phút")).toBeInTheDocument();
+        expect(sent).toEqual([]);
+      }
+    },
+  );
+});
+
+describe("Tự cập nhật lượt làm", () => {
+  beforeEach(() => {
+    resetLocaleStore();
+    installHandlers();
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+  });
+  afterEach(() => vi.useRealTimers());
+
+  /** Trang mở khi chưa ai làm bài; sinh viên vào làm ngay sau đó. */
+  async function openThenStudentStarts(openInMs: number, closeInMs: number) {
+    const now = Date.now();
+    let students = [student("6751071003", "Lê Văn Cường", [], null)];
+    server.use(
+      http.get(`${BASE}/1`, () => HttpResponse.json({
+        ...EXAM,
+        open_at: new Date(now + openInMs).toISOString(),
+        close_at: new Date(now + closeInMs).toISOString(),
+      })),
+      http.get(`${BASE}/1/attempts`, () => HttpResponse.json({ exam_id: 1, students })),
+    );
+    renderWithProviders(<TeacherExamDetailPage courseId="KT" examId={1} />);
+    await screen.findByRole("button", { name: "Đang làm (0)" });
+    students = [student("6751071003", "Lê Văn Cường", [attempt(9, 1, "in_progress", null, null)], null)];
+  }
+
+  it("đề đang mở, ban đầu chưa ai làm: số đang làm tăng sau khoảng 15 giây", async () => {
+    await openThenStudentStarts(-60_000, 3_600_000);
+    await act(() => vi.advanceTimersByTimeAsync(16_000));
+    expect(await screen.findByRole("button", { name: "Đang làm (1)" })).toBeInTheDocument();
+  });
+
+  it("mở trang trước giờ thi: tự cập nhật khi đề mở", async () => {
+    await openThenStudentStarts(60_000, 3_600_000);
+    await act(() => vi.advanceTimersByTimeAsync(62_000));
+    expect(await screen.findByRole("button", { name: "Đang làm (1)" })).toBeInTheDocument();
+  });
+
+  it("đề đã đóng và không còn ai làm: không tải lại nữa", async () => {
+    await openThenStudentStarts(-3_600_000, -60_000);
+    await act(() => vi.advanceTimersByTimeAsync(60_000));
+    expect(screen.getByRole("button", { name: "Đang làm (0)" })).toBeInTheDocument();
   });
 });
 

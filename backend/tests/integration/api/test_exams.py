@@ -6,7 +6,7 @@
 - Điểm bài kiểm tra vào bảng điểm theo trọng số; AI review bị chặn; ngân hàng không lộ bài của đề.
 """
 
-from datetime import timedelta
+from datetime import datetime, timedelta
 
 import pytest
 from fastapi.testclient import TestClient
@@ -16,7 +16,7 @@ from app.core.database import get_session
 from app.core.dependencies import Role, get_current_user
 from app.core.utils.datetime_utils import now_utc
 from app.main import app
-from app.models import ExamAttempt, ExamDraft, Problem, Submission, Testcase
+from app.models import Exam, ExamAttempt, ExamDraft, Problem, Submission, Testcase
 from app.modules.exams import service as exam_service
 from tests.support.fixtures.builders import (
     make_course,
@@ -100,6 +100,28 @@ def start(client, world, exam):
     return client.post(f"/student/courses/{world['course'].course_id}/exams/{exam['exam_id']}/attempts")
 
 
+def grant(client, world, exam, count):
+    act_as(world["teacher"])
+    return client.post(
+        f"/courses/{world['course'].course_id}/exams/{exam['exam_id']}"
+        f"/students/{world['student'].user_id}/allowance",
+        json={"additional_attempts": count},
+    )
+
+
+def use_attempts(client, world, exam, count):
+    for _ in range(count):
+        response = start(client, world, exam)
+        assert response.status_code == 201, response.text
+        attempt_id = response.json()["attempt"]["attempt_id"]
+        client.post(f"/exam-attempts/{attempt_id}/submit", json={"reason": "manual"})
+
+
+def patch_exam(client, world, exam, **changes):
+    act_as(world["teacher"])
+    return client.patch(f"/courses/{world['course'].course_id}/exams/{exam['exam_id']}", json=changes)
+
+
 class TestTeacherManagement:
     def test_copies_bank_problems_into_exam(self, client, session, world):
         exam = create_exam(client, world)
@@ -166,12 +188,10 @@ class TestStartAttempt:
         assert "python" in first["starter_codes"]
 
     def test_deadline_is_capped_by_close_at(self, client, world):
-        exam = create_exam(client, world, duration=120, close_delta=10)
+        exam = create_exam(client, world, duration=120, open_delta=-120, close_delta=10)
         body = start(client, world, exam).json()
         started = body["attempt"]["started_at"]
         deadline = body["attempt"]["deadline_at"]
-        from datetime import datetime
-
         span = datetime.fromisoformat(deadline) - datetime.fromisoformat(started)
         assert span <= timedelta(minutes=10, seconds=1)
 
@@ -195,12 +215,7 @@ class TestStartAttempt:
         client.post(f"/exam-attempts/{attempt['attempt_id']}/submit", json={"reason": "manual"})
         assert start(client, world, exam).status_code == 409
 
-        act_as(world["teacher"])
-        response = client.put(
-            f"/courses/{world['course'].course_id}/exams/{exam['exam_id']}"
-            f"/students/{world['student'].user_id}/allowance",
-            json={"extra_attempts": 1},
-        )
+        response = grant(client, world, exam, 1)
         assert response.status_code == 200, response.text
         assert response.json()["students"][0]["attempts_allowed"] == 2
         assert start(client, world, exam).status_code == 201
@@ -505,3 +520,82 @@ class TestReviewFixes:
         response = client.post(f"/exam-attempts/{attempt_id}/submit", json={"reason": "window_blur"})
         assert response.status_code == 200
         assert response.json()["attempt"]["end_reason"] == "window_blur"
+
+
+class TestAllowance:
+    """Issue #90, #91: cấp thêm lượt được cộng dồn và không bao giờ thấp hơn số lượt đã làm."""
+
+    def test_each_grant_adds_to_current_total(self, client, world, queued):
+        exam = create_exam(client, world, max_attempts=2)
+        totals = []
+        for count in (1, 1, 2, 1):
+            response = grant(client, world, exam, count)
+            assert response.status_code == 200, response.text
+            totals.append(response.json()["students"][0]["attempts_allowed"])
+        assert totals == [3, 4, 6, 7]
+
+    @pytest.mark.parametrize("count", [0, -1, 21, "", "a", None])
+    def test_rejects_invalid_count_and_keeps_total(self, client, world, count):
+        exam = create_exam(client, world, max_attempts=2)
+        grant(client, world, exam, 1)
+        assert grant(client, world, exam, count).status_code == 422
+        row = client.get(
+            f"/courses/{world['course'].course_id}/exams/{exam['exam_id']}/attempts"
+        ).json()["students"][0]
+        assert row["attempts_allowed"] == 3
+
+    def test_rejects_total_below_used_attempts(self, client, session, world, queued):
+        """Dữ liệu hỏng từ trước (3/1): cấp 1 vẫn thiếu thì từ chối, cấp đủ thì nhận."""
+        exam = create_exam(client, world, max_attempts=3)
+        use_attempts(client, world, exam, 3)
+        session.get(Exam, exam["exam_id"]).max_attempts = 1
+        session.commit()
+        assert grant(client, world, exam, 1).status_code == 409
+        response = grant(client, world, exam, 2)
+        assert response.status_code == 200, response.text
+        assert response.json()["students"][0]["attempts_allowed"] == 3
+
+    def test_cannot_lower_max_attempts_below_used(self, client, world, queued):
+        exam = create_exam(client, world, max_attempts=2)
+        grant(client, world, exam, 1)
+        use_attempts(client, world, exam, 3)
+        assert patch_exam(client, world, exam, max_attempts=1).status_code == 409
+        assert patch_exam(client, world, exam, max_attempts=2, title="Tên mới").status_code == 200
+        assert patch_exam(client, world, exam, max_attempts=3).status_code == 200
+
+
+class TestDurationFitsWindow:
+    """Issue #92: thời lượng không được dài hơn khung giờ mở đề."""
+
+    def _create(self, client, world, duration):
+        act_as(world["teacher"])
+        opened = now_utc()
+        return client.post(f"/courses/{world['course'].course_id}/exams", json={
+            "title": "X", "duration_minutes": duration,
+            "open_at": _iso(opened), "close_at": _iso(opened + timedelta(minutes=30)),
+        })
+
+    @pytest.mark.parametrize(("duration", "status"), [(29, 201), (30, 201), (31, 422)])
+    def test_create(self, client, world, duration, status):
+        assert self._create(client, world, duration).status_code == status
+
+    @pytest.mark.parametrize(("duration", "status"), [(29, 200), (30, 200), (31, 422)])
+    def test_update_duration_only(self, client, world, duration, status):
+        exam = self._create(client, world, 10).json()
+        assert patch_exam(client, world, exam, duration_minutes=duration).status_code == status
+
+    def test_update_window_only(self, client, world):
+        exam = self._create(client, world, 30).json()
+        opened = now_utc()
+        response = patch_exam(
+            client, world, exam, open_at=_iso(opened), close_at=_iso(opened + timedelta(minutes=5)),
+        )
+        assert response.status_code == 422
+
+    def test_student_gets_server_time(self, client, world):
+        exam = create_exam(client, world)
+        act_as(world["student"])
+        body = client.get(
+            f"/student/courses/{world['course'].course_id}/exams/{exam['exam_id']}"
+        ).json()
+        assert abs(datetime.fromisoformat(body["server_now"]) - now_utc()) < timedelta(seconds=30)

@@ -12,6 +12,7 @@ import {
   listExams,
   listStudentExams,
 } from "@/lib/api/endpoints/exams";
+import type { Exam, ExamAttempts } from "@/lib/types/exam";
 
 export const examKeys = {
   all: ["exams"] as const,
@@ -29,8 +30,29 @@ export const examKeys = {
 
 /** Poll mỗi 2s khi còn bài đang chấm. */
 const GRADING_POLL_MS = 2_000;
-/** GV theo dõi lớp đang thi: cập nhật mỗi 15s khi còn sinh viên đang làm. */
+/** GV theo dõi lớp đang thi: cập nhật mỗi 15s. */
 const IN_PROGRESS_POLL_MS = 15_000;
+
+/** Mở trang từ trước giờ thi: kiểm tra lại ít nhất mỗi giờ để biết đề đã mở chưa. */
+const MAX_WAIT_OPEN_MS = 3_600_000;
+
+/**
+ * Bao lâu thì tải lại danh sách lượt làm; `false` là dừng. Đề đang mở thì luôn theo dõi, kể cả
+ * khi chưa ai làm. Đề đã đóng thì chỉ tiếp tục khi còn lượt đang làm hoặc đang chấm.
+ */
+function attemptsPollMs(
+  data: ExamAttempts | undefined,
+  exam: Pick<Exam, "open_at" | "close_at"> | undefined,
+): number | false {
+  const attempts = data?.students.flatMap((row) => row.attempts) ?? [];
+  if (attempts.some((a) => a.grading)) return GRADING_POLL_MS;
+  if (attempts.some((a) => a.status === "in_progress")) return IN_PROGRESS_POLL_MS;
+  if (!exam) return false;
+  const now = Date.now();
+  if (now >= new Date(exam.close_at).getTime()) return false;
+  const untilOpen = new Date(exam.open_at).getTime() - now;
+  return Math.min(Math.max(untilOpen, IN_PROGRESS_POLL_MS), MAX_WAIT_OPEN_MS);
+}
 
 export function useExams(courseId: string | undefined, enabled = true) {
   return useQuery({
@@ -48,17 +70,18 @@ export function useExam(courseId: string, examId: number) {
   });
 }
 
-export function useExamAttempts(courseId: string, examId: number) {
+/** `exam` cho biết khung giờ mở đề để tự cập nhật trong suốt thời gian thi. */
+export function useExamAttempts(
+  courseId: string,
+  examId: number,
+  exam: Pick<Exam, "open_at" | "close_at"> | undefined,
+) {
   return useQuery({
     queryKey: examKeys.attempts(courseId, examId),
     queryFn: () => getExamAttempts(courseId, examId),
     staleTime: 0, // sửa điểm ở trang bài nộp rồi quay lại phải thấy điểm mới
     enabled: Boolean(courseId) && Number.isFinite(examId),
-    refetchInterval: (query) => {
-      const attempts = query.state.data?.students.flatMap((row) => row.attempts) ?? [];
-      if (attempts.some((a) => a.grading)) return GRADING_POLL_MS;
-      return attempts.some((a) => a.status === "in_progress") ? IN_PROGRESS_POLL_MS : false;
-    },
+    refetchInterval: (query) => attemptsPollMs(query.state.data, exam),
   });
 }
 

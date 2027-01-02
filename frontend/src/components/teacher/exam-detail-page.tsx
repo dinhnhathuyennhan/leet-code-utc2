@@ -24,7 +24,7 @@ import {
   createExamProblem,
   deleteExam,
   deleteExamProblem,
-  setExamAllowance,
+  grantExamAttempts,
 } from "@/lib/api/endpoints/exams";
 import { ApiError } from "@/lib/api/error";
 import { getErrorMessage } from "@/lib/helpers/error-message";
@@ -57,7 +57,7 @@ export function TeacherExamDetailPage({
   const router = useRouter();
   const queryClient = useQueryClient();
   const examQuery = useExam(courseId, examId);
-  const attemptsQuery = useExamAttempts(courseId, examId);
+  const attemptsQuery = useExamAttempts(courseId, examId, examQuery.data);
   const [editing, setEditing] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [pickerOpen, setPickerOpen] = useState(false);
@@ -66,7 +66,9 @@ export function TeacherExamDetailPage({
   const [creatingProblem, setCreatingProblem] = useState(false);
   const [viewAttemptId, setViewAttemptId] = useState<number | null>(null);
   const [viewProblemId, setViewProblemId] = useState<number | null>(null);
-  const [allowanceFor, setAllowanceFor] = useState<ExamStudentRow | null>(null);
+  const [allowanceForId, setAllowanceForId] = useState<string | null>(null);
+  // Lấy dòng mới nhất: danh sách tự cập nhật trong lúc hộp thoại đang mở
+  const allowanceFor = attemptsQuery.data?.students.find((row) => row.student_id === allowanceForId);
 
   useBreadcrumbLabel(examQuery.data?.title ?? "exam.tab");
   const courseHref = backHref ?? `/teacher/courses/${encodeURIComponent(courseId)}?tab=exams`;
@@ -154,7 +156,7 @@ export function TeacherExamDetailPage({
           <StudentAttemptsTable
             data={attemptsQuery.data}
             onViewAttempt={setViewAttemptId}
-            onAllowance={readOnly ? undefined : setAllowanceFor}
+            onAllowance={readOnly ? undefined : (row) => setAllowanceForId(row.student_id)}
           />
         )}
       </section>
@@ -291,14 +293,13 @@ export function TeacherExamDetailPage({
         <AllowanceDialog
           key={allowanceFor.student_id}
           row={allowanceFor}
-          maxAttempts={exam.max_attempts}
-          onClose={() => setAllowanceFor(null)}
-          onSave={async (extra) => {
+          onClose={() => setAllowanceForId(null)}
+          onSave={async (count) => {
             const ok = await run(async () => {
-              const data = await setExamAllowance(courseId, examId, allowanceFor.student_id, extra);
+              const data = await grantExamAttempts(courseId, examId, allowanceFor.student_id, count);
               queryClient.setQueryData(examKeys.attempts(courseId, examId), data);
             }, "exam.teacher.allowanceSaved");
-            if (ok) setAllowanceFor(null);
+            if (ok) setAllowanceForId(null);
           }}
         />
       )}
@@ -397,24 +398,43 @@ function AttemptDetailModal({ courseId, examId, attemptId, readOnly, onClose }: 
   );
 }
 
-function AllowanceDialog({ row, maxAttempts, onClose, onSave }: { row: ExamStudentRow; maxAttempts: number; onClose: () => void; onSave: (extra: number) => Promise<void> }) {
+const MAX_GRANT = 20;
+
+function AllowanceDialog({ row, onClose, onSave }: { row: ExamStudentRow; onClose: () => void; onSave: (count: number) => Promise<void> }) {
   const { t } = useLocale();
-  const [value, setValue] = useState(String(row.extra_attempts));
+  const [value, setValue] = useState("1");
   const [saving, setSaving] = useState(false);
-  const extra = Number(value);
-  const valid = Number.isInteger(extra) && extra >= 0 && extra <= 20;
+  // Ô số trả chuỗi rỗng khi nhập chữ, mà Number("") là 0: phải kiểm tra chuỗi trước
+  const count = /^\d+$/.test(value) ? Number(value) : 0;
+  const valid = count >= 1 && count <= MAX_GRANT;
   return (
     <Dialog open onOpenChange={(open) => !open && onClose()}>
       <DialogContent className="max-w-sm">
         <DialogHeader>
           <DialogTitle>{t("exam.teacher.allowanceTitle")}</DialogTitle>
-          <DialogDescription>{t("exam.teacher.allowanceDesc", { name: row.full_name, max: maxAttempts })}</DialogDescription>
+          <DialogDescription>{t("exam.teacher.allowanceDesc", { name: row.full_name })}</DialogDescription>
         </DialogHeader>
         <label className="text-sm font-semibold">
           {t("exam.teacher.extraAttempts")}
-          <Input type="number" min={0} max={20} value={value} onChange={(event) => setValue(event.target.value)} className="mt-1" />
+          <Input
+            type="number"
+            min={1}
+            max={MAX_GRANT}
+            value={value}
+            onChange={(event) => setValue(event.target.value)}
+            aria-invalid={!valid}
+            className="mt-1"
+          />
         </label>
-        {!valid && <p className="text-xs text-red-600">{t("exam.teacher.attemptsRangeExtra")}</p>}
+        {!valid && <p role="alert" className="text-xs text-red-600">{t("exam.teacher.grantRange", { max: MAX_GRANT })}</p>}
+        <dl className="grid grid-cols-[1fr_auto] gap-x-4 gap-y-1 rounded-lg border p-3 text-sm">
+          <dt className="text-muted-foreground">{t("exam.teacher.attemptsUsed")}</dt>
+          <dd className="text-right font-semibold">{row.attempts.length}</dd>
+          <dt className="text-muted-foreground">{t("exam.teacher.attemptsTotal")}</dt>
+          <dd className="text-right font-semibold">{row.attempts_allowed}</dd>
+          <dt className="text-muted-foreground">{t("exam.teacher.attemptsAfter")}</dt>
+          <dd className="text-right font-semibold">{valid ? row.attempts_allowed + count : "—"}</dd>
+        </dl>
         <div className="flex justify-end gap-2">
           <Button variant="outline" onClick={onClose}>{t("action.cancel")}</Button>
           <Button
@@ -422,10 +442,10 @@ function AllowanceDialog({ row, maxAttempts, onClose, onSave }: { row: ExamStude
             className="bg-[#2f226b] text-white"
             onClick={() => {
               setSaving(true);
-              void onSave(extra).finally(() => setSaving(false));
+              void onSave(count).finally(() => setSaving(false));
             }}
           >
-            {t("action.saveChanges")}
+            {t("exam.teacher.grant")}
           </Button>
         </div>
       </DialogContent>

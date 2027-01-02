@@ -1,4 +1,4 @@
-from datetime import datetime
+from datetime import datetime, timedelta
 from typing import Any, Literal
 
 from pydantic import BaseModel, Field, field_validator, model_validator
@@ -25,6 +25,14 @@ def _clean_title(value: str | None) -> str | None:
     return value.strip()
 
 
+def assert_valid_window(open_at: datetime, close_at: datetime, duration_minutes: int) -> None:
+    """Giờ mở trước giờ đóng và khung giờ đủ dài cho một lượt làm trọn thời lượng."""
+    if open_at >= close_at:
+        raise InvalidFormatError("open_at phải trước close_at")
+    if timedelta(minutes=duration_minutes) > close_at - open_at:
+        raise InvalidFormatError("Thời lượng làm bài không được dài hơn khung giờ mở đề")
+
+
 class ExamCreateRequest(BaseModel):
     title: str = Field(..., max_length=255)
     description: str | None = Field(default=None, max_length=10000)
@@ -45,8 +53,7 @@ class ExamCreateRequest(BaseModel):
 
     @model_validator(mode="after")
     def validate_window(self) -> "ExamCreateRequest":
-        if self.open_at >= self.close_at:
-            raise InvalidFormatError("open_at phải trước close_at")
+        assert_valid_window(self.open_at, self.close_at, self.duration_minutes)
         return self
 
 
@@ -76,7 +83,9 @@ class ExamProblemAttachRequest(BaseModel):
 
 
 class ExamAllowanceRequest(BaseModel):
-    extra_attempts: int = Field(..., ge=0, le=MAX_ATTEMPTS)
+    """Số lượt cộng thêm vào tổng hiện tại của sinh viên."""
+
+    additional_attempts: int = Field(..., ge=1, le=MAX_ATTEMPTS)
 
 
 class ExamProblemSummary(BaseModel):
@@ -132,6 +141,8 @@ class StudentExamResponse(BaseModel):
     attempts_used: int
     best_score: float | None
     attempts: list[AttemptSummary] = Field(default_factory=list)
+    # Giờ server lúc trả lời, để client tính thời gian còn lại mà không phụ thuộc giờ máy
+    server_now: datetime
 
 
 class ExamSampleResponse(BaseModel):

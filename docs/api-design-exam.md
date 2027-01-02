@@ -67,14 +67,14 @@ Tiền tố: `/courses/{course_id}/exams`. Teacher phải là chủ Course. Admi
 |---|---|---|---|
 | title | string | có | 1–255 ký tự, trim |
 | description | string \| null | không | tối đa 10000 ký tự |
-| duration_minutes | int | có | 1–600 |
+| duration_minutes | int | có | 1–600, không dài hơn `close_at - open_at` |
 | open_at | datetime | có | phải trước `close_at` |
 | close_at | datetime | có | |
 | max_attempts | int | không | 1–20, mặc định 1 |
 
 **Response 201 Created**: `ExamResponse`.
 
-**Response lỗi**: 403 không phải Teacher chủ Course; 404 Course không tồn tại; 422 dữ liệu sai (tiêu đề rỗng, `open_at >= close_at`, thiếu offset).
+**Response lỗi**: 403 không phải Teacher chủ Course; 404 Course không tồn tại; 422 dữ liệu sai (tiêu đề rỗng, `open_at >= close_at`, thời lượng dài hơn khung giờ, thiếu offset).
 
 ### GET /courses/{course_id}/exams/{exam_id} — Chi tiết
 
@@ -82,9 +82,9 @@ Tiền tố: `/courses/{course_id}/exams`. Teacher phải là chủ Course. Admi
 
 ### PATCH /courses/{course_id}/exams/{exam_id} — Sửa
 
-Body giống POST nhưng mọi field đều tuỳ chọn. Field không gửi hoặc gửi `null` được giữ nguyên, riêng `description: null` sẽ xoá mô tả. `start_datetime`/`end_datetime` của các bài trong đề được đồng bộ theo `open_at`/`close_at`. Đổi thời lượng hoặc khung giờ chỉ áp dụng cho các lượt bắt đầu sau đó; `deadline_at` của lượt đang làm không đổi.
+Body giống POST nhưng mọi field đều tuỳ chọn. Field không gửi hoặc gửi `null` được giữ nguyên, riêng `description: null` sẽ xoá mô tả. `start_datetime`/`end_datetime` của các bài trong đề được đồng bộ theo `open_at`/`close_at`. Đổi thời lượng hoặc khung giờ chỉ áp dụng cho các lượt bắt đầu sau đó; `deadline_at` của lượt đang làm không đổi. Thời lượng và khung giờ sau khi sửa phải thoả điều kiện như khi tạo, kể cả khi chỉ gửi một trong các field đó.
 
-**Response 200 OK**: `ExamResponse` kèm `problems`. **Lỗi**: 403, 404, 422.
+**Response 200 OK**: `ExamResponse` kèm `problems`. **Lỗi**: 403, 404, **409** khi giảm `max_attempts` làm tổng số lượt của một SV thấp hơn số lượt SV đó đã làm, 422.
 
 ### DELETE /courses/{course_id}/exams/{exam_id} — Xoá
 
@@ -137,11 +137,11 @@ Danh sách gồm mọi SV đang ghi danh, kể cả SV chưa làm bài (`attempt
 
 **Response 200 OK**: `TeacherAttemptDetailResponse` = `AttemptResultResponse` (xem bên dưới) cộng thêm `student_id`, `student_code`, `full_name`. Mỗi bài có thêm `submitted_code`, tức code SV đã nộp.
 
-### PUT /courses/{course_id}/exams/{exam_id}/students/{student_id}/allowance — Cấp thêm lượt
+### POST /courses/{course_id}/exams/{exam_id}/students/{student_id}/allowance — Cấp thêm lượt
 
-**Request body**: `{ "extra_attempts": 1 }` (0–20). Giá trị này **thay thế** giá trị cũ, không cộng dồn.
+**Request body**: `{ "additional_attempts": 1 }` (1–20). Giá trị này được **cộng dồn** vào `extra_attempts` hiện có, nên tổng số lượt tăng đúng bằng số đã gửi. Ví dụ đề có 2 lượt, cấp lần lượt 1, 1, 2, 1 thì tổng là 3, 4, 6, 7. Không có API giảm số lượt đã cấp. Hai lần cấp cùng lúc đều được cộng. API không idempotent: gửi lại là cấp thêm lần nữa.
 
-**Response 200 OK**: `ExamAttemptsResponse`. **Lỗi**: 403; 404 khi SV không tồn tại hoặc không thuộc Course; 422.
+**Response 200 OK**: `ExamAttemptsResponse`. **Lỗi**: 403; 404 khi SV không tồn tại hoặc không thuộc Course; **409** khi tổng sau khi cấp vẫn thấp hơn số lượt SV đã làm; 422 khi `additional_attempts` không phải số nguyên từ 1 đến 20.
 
 ## API cho Student
 
@@ -156,6 +156,7 @@ Danh sách gồm mọi SV đang ghi danh, kể cả SV chưa làm bài (`attempt
 | attempts_used | int | |
 | best_score | float \| null | |
 | attempts | `AttemptSummary[]` | theo `attempt_no` tăng dần |
+| server_now | datetime | Giờ server lúc trả lời. Frontend dùng để báo thời gian thực còn lại khi SV vào muộn |
 
 **Lỗi**: 403 không phải Student hoặc chưa ghi danh; 404 Course không tồn tại.
 

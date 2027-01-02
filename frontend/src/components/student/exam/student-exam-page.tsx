@@ -225,6 +225,7 @@ export function StudentExamPage({ courseId, examId }: { courseId: string; examId
               <li>{t("exam.student.rule.tab")}</li>
               <li>{t("exam.student.rule.blur", { seconds: BLUR_COUNTDOWN_SECONDS })}</li>
               <li>{t("exam.student.rule.timer", { minutes: shortenedMinutes ?? exam.duration_minutes })}</li>
+              <li>{t("exam.student.rule.submit")}</li>
               <li>{t("exam.student.rule.paste")}</li>
               <li>{t("exam.student.rule.attempt", { used: exam.attempts_used + 1, allowed: exam.attempts_allowed })}</li>
             </ul>

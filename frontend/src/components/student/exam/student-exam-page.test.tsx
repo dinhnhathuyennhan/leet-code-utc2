@@ -309,8 +309,8 @@ describe("StudentExamPage", () => {
         { once: true },
       ),
     );
-    await user.click(screen.getByRole("button", { name: /Nộp bài/ }));
-    await user.click(screen.getAllByRole("button", { name: /Nộp bài/ }).at(-1)!);
+    await user.click(screen.getByRole("button", { name: /Kết thúc bài thi/ }));
+    await user.click(screen.getByRole("button", { name: /Nộp và kết thúc/ }));
 
     const retry = await screen.findByRole("button", { name: /Nộp lại/ });
     expect(failures).toBe(1);
@@ -391,5 +391,93 @@ describe("StudentExamPage", () => {
     fullscreen.focus();
     await waitFor(() => expect(screen.queryByText("Bạn đang ở cửa sổ khác")).not.toBeInTheDocument());
     expect(calls.submits).toHaveLength(0);
+  });
+
+  // ─── Nộp riêng từng bài (#94) ──────────────────────────────────────────────
+
+  function submission(id: number, status: string, passed: number, compileOutput: string | null = null) {
+    return {
+      submission_id: id, submitted_datetime: new Date().toISOString(), language: "python", status,
+      passed_count: passed, score: passed * 2.5, compile_output: compileOutput, submitted_code: null,
+    };
+  }
+
+  /** Server giả: mỗi lần nộp được chấm ngay theo `grades`; bài tính điểm là lần cao nhất. */
+  function installProblemSubmit(grades: Array<ReturnType<typeof submission>>) {
+    const bodies: unknown[] = [];
+    server.use(
+      http.post(`${API}/exam-attempts/${ATTEMPT_ID}/problems/9/submit`, async ({ request }) => {
+        bodies.push(await request.json());
+        return HttpResponse.json({ submission_id: bodies.length, status: "pending", cooldown_seconds: 1 }, { status: 202 });
+      }),
+      http.get(`${API}/exam-attempts/${ATTEMPT_ID}/result`, () => {
+        const own = grades.slice(0, bodies.length);
+        const best = [...own].sort((x, y) => y.passed_count - x.passed_count)[0];
+        return HttpResponse.json({
+          exam_id: 3,
+          attempt: attemptSummary("in_progress"),
+          problems: [{
+            problem_id: 9, code: "SUM2", title: "Tổng hai số", submitted: own.length > 0, total_testcases: 4,
+            ...(best ?? { submission_id: null, language: null, status: null, passed_count: 0, score: null, compile_output: null }),
+            submitted_code: null, submissions: own,
+          }],
+        });
+      }),
+    );
+    return bodies;
+  }
+
+  it("nộp riêng một bài: thấy số test đạt, vẫn ở phòng thi và chưa kết thúc lượt", async () => {
+    const { calls, user } = await openRoom();
+    const bodies = installProblemSubmit([submission(1, "wrong_answer", 3)]);
+    await user.click(screen.getByRole("button", { name: /Nộp bài này/ }));
+
+    expect(await screen.findByText(/Lần nộp 1/)).toHaveTextContent("3/4 test đúng");
+    expect(screen.getByText(/Điểm cao nhất/)).toHaveTextContent("7.5");
+    expect(bodies).toEqual([{ language: "python", code: "def add(a, b):\n    pass\n" }]);
+    expect(screen.getByText("Trả về a + b.")).toBeInTheDocument();
+    expect(calls.submits).toHaveLength(0);
+  });
+
+  it("phải chờ rồi mới nộp lại được; nộp lần sau kém hơn vẫn giữ điểm cao nhất", async () => {
+    const { user } = await openRoom();
+    installProblemSubmit([submission(1, "wrong_answer", 3), submission(2, "compile_error", 0, "SyntaxError: lỗi dòng 1")]);
+    await user.click(screen.getByRole("button", { name: /Nộp bài này/ }));
+    await screen.findByText(/Lần nộp 1/);
+    expect(await screen.findByRole("button", { name: /Nộp lại sau 1s/ })).toBeDisabled();
+
+    const again = await screen.findByRole("button", { name: /Nộp bài này/ }, { timeout: 3_000 });
+    await waitFor(() => expect(again).toBeEnabled());
+    await user.click(again);
+    expect(await screen.findByText(/Lần nộp 2/)).toHaveTextContent("0/4 test đúng");
+    expect(screen.getByText("SyntaxError: lỗi dòng 1")).toBeInTheDocument();
+    expect(screen.getByText(/Điểm cao nhất/)).toHaveTextContent("7.5");
+  });
+
+  it("đang chấm thì chưa nộp lại được, chấm xong thì tự hiện kết quả", async () => {
+    const { user } = await openRoom();
+    const grades = [submission(1, "pending", 0)];
+    installProblemSubmit(grades);
+    await user.click(screen.getByRole("button", { name: /Nộp bài này/ }));
+    await screen.findByText(/Lần nộp 1/);
+    await new Promise((resolve) => setTimeout(resolve, 1_300)); // đã hết thời gian chờ
+    expect(screen.getByRole("button", { name: /Đang chấm/ })).toBeDisabled();
+    grades[0] = submission(1, "accepted", 4);
+    await waitFor(() => expect(screen.getByText(/Lần nộp 1/)).toHaveTextContent("4/4 test đúng"), { timeout: 4_000 });
+  }, 10_000);
+
+  it("server báo phải chờ thì chỉ báo lỗi; báo lượt đã kết thúc thì rời phòng thi", async () => {
+    const { calls, user } = await openRoom();
+    const reply = (status: number, error_code: string) =>
+      server.use(http.post(`${API}/exam-attempts/${ATTEMPT_ID}/problems/9/submit`, () =>
+        HttpResponse.json({ error_code, message: "Vui lòng đợi" }, { status })));
+    reply(429, "EXAM_SUBMIT_TOO_SOON");
+    await user.click(screen.getByRole("button", { name: /Nộp bài này/ }));
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith("Vui lòng đợi"));
+    expect(calls.submits).toHaveLength(0);
+
+    reply(409, "EXAM_ATTEMPT_ENDED");
+    await user.click(screen.getByRole("button", { name: /Nộp bài này/ }));
+    await waitFor(() => expect(calls.submits).toHaveLength(1));
   });
 });

@@ -104,6 +104,27 @@ export interface DraftItem {
   code: string;
 }
 
+/** Một lần nộp của một bài trong lượt. */
+export interface AttemptSubmission {
+  submission_id: number;
+  submitted_datetime: string;
+  language: string;
+  status: string;
+  passed_count: number;
+  score: number | null;
+  compile_output: string | null;
+  /** Chỉ giáo viên thấy. */
+  submitted_code: string | null;
+}
+
+export interface ProblemSubmitResponse {
+  submission_id: number;
+  status: string;
+  /** Phải chờ từng này giây (và chấm xong) mới được nộp lại bài này. */
+  cooldown_seconds: number;
+}
+
+/** Kết quả một bài; các field của bài nộp là của lần nộp được tính điểm. */
 export interface AttemptProblemResult {
   problem_id: number;
   code: string | null;
@@ -117,6 +138,8 @@ export interface AttemptProblemResult {
   score: number | null;
   compile_output: string | null;
   submitted_code: string | null;
+  /** Mọi lần nộp trong lượt, cũ trước mới sau. */
+  submissions: AttemptSubmission[];
 }
 
 export interface AttemptResult {

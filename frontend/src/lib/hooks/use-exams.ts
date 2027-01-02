@@ -25,6 +25,7 @@ export const examKeys = {
   studentList: (courseId: string) => [...examKeys.all, "student-list", courseId] as const,
   studentDetail: (courseId: string, examId: number) =>
     [...examKeys.all, "student-detail", courseId, examId] as const,
+  roomResult: (attemptId: number) => [...examKeys.all, "room-result", attemptId] as const,
   result: (attemptId: number) => [...examKeys.all, "result", attemptId] as const,
 };
 
@@ -124,6 +125,31 @@ export function useStudentExam(courseId: string, examId: number, poll = true) {
     refetchOnWindowFocus: false,
     refetchInterval: (query) =>
       poll && query.state.data?.attempts.some((attempt) => attempt.grading) ? GRADING_POLL_MS : false,
+  });
+}
+
+const isGrading = (status: string) => status === "pending" || status === "processing";
+
+/**
+ * Kết quả các bài đã nộp riêng trong lúc thi. `latestIds`: lần nộp mới nhất của từng bài đã nộp;
+ * poll tới khi mọi lần đó đều có kết quả chấm. Key riêng để trang kết quả sau khi kết thúc lượt
+ * không dùng lại dữ liệu lúc lượt còn đang làm.
+ */
+export function useExamRoomResult(attemptId: number, latestIds: number[], enabled: boolean) {
+  return useQuery({
+    queryKey: examKeys.roomResult(attemptId),
+    queryFn: () => getAttemptResult(attemptId),
+    enabled: enabled && latestIds.length > 0,
+    staleTime: 0,
+    refetchInterval: (query) => {
+      const done = new Set(
+        query.state.data?.problems
+          .flatMap((problem) => problem.submissions)
+          .filter((item) => !isGrading(item.status))
+          .map((item) => item.submission_id),
+      );
+      return latestIds.every((id) => done.has(id)) ? false : GRADING_POLL_MS;
+    },
   });
 }
 

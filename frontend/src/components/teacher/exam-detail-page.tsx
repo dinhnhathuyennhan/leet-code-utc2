@@ -371,20 +371,20 @@ function AttemptDetailModal({ courseId, examId, attemptId, readOnly, onClose }: 
           <AttemptResultPanel
             result={detail}
             showCode
-            renderActions={readOnly ? undefined : (problem) => (
+            renderActions={readOnly ? undefined : (submission) => (
               <>
-                {problem.status === "internal_error" && (
+                {submission.status === "internal_error" && (
                   <Button
                     variant="outline"
                     size="sm"
                     disabled={regradingId !== null}
-                    onClick={() => void regrade(problem.submission_id as number)}
+                    onClick={() => void regrade(submission.submission_id)}
                   >
                     {t("teacher.teacherSubmissions.regrade")}
                   </Button>
                 )}
                 <Link
-                  href={`/teacher/submissions/${problem.submission_id}?returnTo=${encodeURIComponent(returnTo)}`}
+                  href={`/teacher/submissions/${submission.submission_id}?returnTo=${encodeURIComponent(returnTo)}`}
                   className={buttonVariants({ variant: "outline", size: "sm" })}
                 >
                   {t("exam.teacher.editScore")}

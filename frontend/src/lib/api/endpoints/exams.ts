@@ -12,6 +12,7 @@ import type {
   DraftItem,
   Exam,
   ExamAttempts,
+  ProblemSubmitResponse,
   ExamMutationRequest,
   StudentExam,
   TeacherAttemptDetail,
@@ -95,6 +96,15 @@ export const runExamCode = (attemptId: number, problemId: number, language: stri
       // Chạy thử chờ Judge0, lâu hơn timeout mặc định của axios
       { timeout: 60_000 },
     ),
+  );
+
+/** Nộp một bài để chấm bằng mọi testcase, không kết thúc lượt. */
+export const submitExamProblem = (attemptId: number, problemId: number, language: string, code: string) =>
+  call(() =>
+    axiosInstance.post<ProblemSubmitResponse>(`/exam-attempts/${attemptId}/problems/${problemId}/submit`, {
+      language,
+      code,
+    }),
   );
 
 export const submitExamAttempt = (attemptId: number, reason: ClientEndReason, items?: DraftItem[]) =>

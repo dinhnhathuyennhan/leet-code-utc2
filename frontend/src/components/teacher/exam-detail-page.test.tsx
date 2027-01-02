@@ -89,6 +89,11 @@ const PROBLEM = {
   ],
 };
 
+const SUBMISSION = {
+  submission_id: 50, submitted_datetime: "2026-12-31T20:42:00+07:00", language: "python", status: "wrong_answer",
+  passed_count: 3, score: 7.5, compile_output: null, submitted_code: "def add(a, b):\n    return a + b + 0\n",
+};
+
 const ATTEMPT_DETAIL = {
   exam_id: 1,
   student_id: "uuid-6751071001", student_code: "6751071001", full_name: "Nguyễn Văn An",
@@ -97,6 +102,7 @@ const ATTEMPT_DETAIL = {
     problem_id: 18, code: "KT_SUM2", title: "Tổng hai số", submitted: true, submission_id: 50,
     language: "python", status: "wrong_answer", passed_count: 3, total_testcases: 4, score: 7.5,
     compile_output: null, submitted_code: "def add(a, b):\n    return a + b + 0\n",
+    submissions: [SUBMISSION],
   }],
 };
 
@@ -207,6 +213,37 @@ describe("TeacherExamDetailPage", () => {
 
     await waitFor(() => expect(screen.queryByRole("button", { name: /Chấm lại/ })).not.toBeInTheDocument());
     expect(regraded).toBe(1);
+  });
+
+  it("nộp một bài nhiều lần: xem được từng lần, biết lần nào tính điểm, chấm lại được lần bị lỗi", async () => {
+    const broken = {
+      ...SUBMISSION, submission_id: 51, status: "internal_error", passed_count: 0, score: 0,
+      submitted_datetime: "2026-12-31T20:45:00+07:00", submitted_code: "def add(a, b):\n    return 51\n",
+    };
+    const regraded: string[] = [];
+    server.use(
+      http.get(`${BASE}/1/attempts/2`, () => HttpResponse.json({
+        ...ATTEMPT_DETAIL, problems: [{ ...ATTEMPT_DETAIL.problems[0], submissions: [SUBMISSION, broken] }],
+      })),
+      http.post(`${API}/submissions/:id/regrade`, ({ params }) => {
+        regraded.push(String(params.id));
+        return HttpResponse.json({ submission_id: 51, status: "pending" }, { status: 202 });
+      }),
+    );
+    const user = userEvent.setup();
+    renderWithProviders(<TeacherExamDetailPage courseId="KT" examId={1} />);
+    await screen.findByText("Nguyễn Văn An");
+    await user.click(within(rowOf("Nguyễn Văn An")).getByRole("button", { name: /#2/ }));
+    const dialog = await screen.findByRole("dialog");
+
+    // Có lần bị lỗi chấm: danh sách mở sẵn
+    expect((await within(dialog).findByText("Các lần nộp (2)")).closest("details")).toHaveAttribute("open");
+    expect(within(dialog).getByText("Lần 1").closest("li")).toHaveTextContent("Tính điểm");
+    const second = within(dialog).getByText("Lần 2").closest("li") as HTMLElement;
+    expect(second).not.toHaveTextContent("Tính điểm");
+    expect(within(second).getByText(/return 51/)).toBeInTheDocument();
+    await user.click(within(second).getByRole("button", { name: /Chấm lại/ }));
+    await waitFor(() => expect(regraded).toEqual(["51"]));
   });
 
   it("quay lại trang sau khi sửa điểm thì tải lại lượt làm, không dùng cache", async () => {

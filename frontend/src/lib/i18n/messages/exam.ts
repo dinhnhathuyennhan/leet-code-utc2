@@ -8,6 +8,10 @@ export const examMessages = {
   "exam.passed": { vi: "{passed}/{total} test đúng", en: "{passed}/{total} tests passed" },
   "exam.attemptScore": { vi: "Điểm lượt #{n}", en: "Attempt #{n} score" },
 
+  "exam.submissions": { vi: "Các lần nộp ({n})", en: "Submissions ({n})" },
+  "exam.submissionNo": { vi: "Lần {n}", en: "#{n}" },
+  "exam.counted": { vi: "Tính điểm", en: "Counted" },
+
   "exam.status.upcoming": { vi: "Chưa mở", en: "Upcoming" },
   "exam.status.open": { vi: "Đang mở", en: "Open" },
   "exam.status.closed": { vi: "Đã đóng", en: "Closed" },
@@ -156,6 +160,10 @@ export const examMessages = {
     vi: "Thời gian làm bài {minutes} phút, hết giờ bài tự nộp. Code được tự lưu định kỳ.",
     en: "You have {minutes} minutes; the exam is submitted when time runs out. Code is saved automatically.",
   },
+  "exam.student.rule.submit": {
+    vi: "Nộp riêng từng bài được nhiều lần để xem số test đạt, mỗi bài lấy điểm cao nhất.",
+    en: "You can submit each problem several times to see how many tests pass; the best score counts.",
+  },
   "exam.student.rule.paste": { vi: "Không dán được code từ bên ngoài vào ô làm bài.", en: "Pasting code into the editor is disabled." },
   "exam.student.rule.attempt": { vi: "Đây là lượt {used}/{allowed}.", en: "This is attempt {used}/{allowed}." },
   "exam.student.confirmStart": { vi: "Tôi đồng ý, bắt đầu", en: "I agree, start" },
@@ -173,12 +181,17 @@ export const examMessages = {
   "exam.student.timeWarning": { vi: "Còn khoảng {minutes} phút", en: "About {minutes} minutes left" },
   "exam.student.problemList": { vi: "Danh sách bài", en: "Problems" },
   "exam.student.problemN": { vi: "Bài {n}", en: "Problem {n}" },
-  "exam.student.submit": { vi: "Nộp bài", en: "Submit" },
+  "exam.student.submit": { vi: "Kết thúc bài thi", en: "Finish exam" },
+  "exam.student.submitConfirm": { vi: "Nộp và kết thúc", en: "Submit and finish" },
+  "exam.student.submitProblem": { vi: "Nộp bài này", en: "Submit this problem" },
+  "exam.student.submitProblemWait": { vi: "Nộp lại sau {seconds}s", en: "Resubmit in {seconds}s" },
+  "exam.student.submissionN": { vi: "Lần nộp {n}", en: "Submission {n}" },
+  "exam.student.bestScore": { vi: "Điểm cao nhất", en: "Best score" },
   "exam.student.submitting": { vi: "Đang nộp bài...", en: "Submitting..." },
   "exam.student.submitConfirmTitle": { vi: "Nộp bài và kết thúc lượt?", en: "Submit and end this attempt?" },
   "exam.student.submitConfirmDesc": {
-    vi: "Code hiện tại của mọi bài sẽ được nộp để chấm. Sau khi nộp không sửa được nữa.",
-    en: "The current code of every problem will be submitted for grading. You cannot change it afterwards.",
+    vi: "Code hiện tại của mọi bài sẽ được nộp để chấm, mỗi bài lấy điểm cao nhất trong các lần nộp. Sau khi kết thúc không sửa được nữa.",
+    en: "The current code of every problem will be submitted for grading; each problem keeps its best score. You cannot change anything afterwards.",
   },
   "exam.student.submitted": { vi: "Đã nộp bài, đang chấm", en: "Submitted, grading in progress" },
   "exam.student.submitFailed": {

@@ -71,6 +71,7 @@ entity "problem\n(Bài tập)" as e_problem {
   * <b>problem_id</b> : int <<PK>>
   --
   lesson_id : int <<FK>>
+  source_problem_id : int <<FK>>
   exam_id : int <<FK>>
   * title : varchar
   function_name : varchar
@@ -85,6 +86,8 @@ entity "problem\n(Bài tập)" as e_problem {
   * end_datetime : timestamptz
   * total_number_testcase : int
   report : text
+  * practice_enabled : bool
+  testcases_updated_at : timestamptz
 }
 
 entity "tag\n(Chủ đề, 16 tag cố định)" as e_tag {
@@ -122,7 +125,9 @@ entity "submission\n(Bài nộp)" as e_submission {
   feedback : text
   manual_score : float
   * passed_count : int
+  total_testcases : int
   * submitted_datetime : timestamptz
+  queued_at : timestamptz
   judge_tokens : json
   result_marker : varchar(64)
   testcase_results : json
@@ -194,13 +199,53 @@ entity "ai_review_usage\n(Lượt AI review)" as e_ai_review_usage {
   (student_id, problem_id, attempt_no) <<UNIQUE>>
 }
 
+entity "roadmap_stage\n(Chặng luyện tập)" as e_roadmap_stage {
+  * <b>stage_id</b> : int <<PK>>
+  --
+  * position : int
+  * title_vi : varchar(255)
+  * title_en : varchar(255)
+  * summary_vi : varchar
+  * summary_en : varchar
+  * reading_vi : varchar
+  * reading_en : varchar
+  * status : varchar(20)
+}
+
+entity "roadmap_item\n(Bài trong chặng)" as e_roadmap_item {
+  * <b>item_id</b> : int <<PK>>
+  --
+  * stage_id : int <<FK, ON DELETE CASCADE>>
+  * problem_id : int <<FK, UNIQUE, ON DELETE RESTRICT>>
+  * section : varchar(20)
+  * position : int
+}
+
+entity "problem_solve\n(Bài đã giải)" as e_problem_solve {
+  * <b>student_id</b> : uuid <<PK, FK>>
+  * <b>problem_id</b> : int <<PK, FK, ON DELETE CASCADE>>
+  --
+  * first_solved_at : timestamptz
+  * counts_for_streak : bool
+}
+
+entity "student_stage\n(Chặng đã mở)" as e_student_stage {
+  * <b>student_id</b> : uuid <<PK, FK>>
+  * <b>stage_id</b> : int <<PK, FK, ON DELETE CASCADE>>
+  --
+  * unlocked_at : timestamptz
+  passed_at : timestamptz
+  passed_via : varchar(20)
+}
+
 e_class |o--o{ e_user : "gồm"
 e_user |o--o{ e_user : "khoá (locked_by)"
 e_user ||--o{ e_course : "tạo (created_by)"
 e_user ||--o{ e_enrollment : "ghi danh"
 e_course ||--o{ e_enrollment : "có"
 e_course ||--o{ e_lesson : "gồm"
-e_lesson ||--o{ e_problem : "gồm"
+e_lesson |o--o{ e_problem : "gồm"
+e_problem |o--o{ e_problem : "bản sao (source_problem_id)"
 e_problem ||--o{ e_testcase : "có"
 e_problem ||--o{ e_problem_tag : "gắn"
 e_tag ||--o{ e_problem_tag : "dùng cho"
@@ -209,6 +254,12 @@ e_user ||--o{ e_submission : "nộp"
 e_user ||--o{ e_ai_review_usage : "dùng lượt"
 e_problem ||--o{ e_ai_review_usage : "giới hạn theo"
 e_submission ||--o{ e_ai_review_usage : "review"
+e_roadmap_stage ||--o{ e_roadmap_item : "gồm"
+e_problem ||--o| e_roadmap_item : "nằm trong"
+e_user ||--o{ e_problem_solve : "đã giải"
+e_problem ||--o{ e_problem_solve : "được giải"
+e_user ||--o{ e_student_stage : "đã mở"
+e_roadmap_stage ||--o{ e_student_stage : "được mở"
 e_course ||--o{ e_exam : "có"
 e_exam ||--o{ e_problem : "gồm"
 e_exam ||--o{ e_exam_attempt : "có"
@@ -224,6 +275,11 @@ legend right
   role_id: 1 = Admin, 2 = Giáo viên, 3 = Sinh viên
   user.class_id chỉ có giá trị với Sinh viên
   user.locked_by: người đã khoá tài khoản (NULL khi đang hoạt động), ON DELETE SET NULL
+  problem.source_problem_id: bài ngân hàng mà bản sao trong lớp hoặc bài kiểm tra lấy từ đó, ON DELETE SET NULL
+  submission.total_testcases: số testcase lúc chấm; queued_at: lần gần nhất vào hàng đợi chấm
+  roadmap_stage.status: draft | published; roadmap_item.section: practice | apply | challenge
+  problem_solve.problem_id: bài nguồn nếu sinh viên giải ở bản sao còn liên kết
+  student_stage.passed_via: completed | skipped (NULL khi chưa qua)
   submission.grading_claimed_at: lease của worker đang chấm (NULL khi không ai giữ)
   login_attempt: đếm đăng nhập sai theo email (không FK, email chưa có tài khoản cũng được đếm)
   problem: bài bank khi lesson_id và exam_id đều NULL

@@ -57,3 +57,6 @@ CLAUDE.md
 
 /test-results/
 /playwright-report/
+
+# Lời giải mẫu và testcase ẩn của lộ trình luyện tập: lưu ngoài repo, không commit
+/content/

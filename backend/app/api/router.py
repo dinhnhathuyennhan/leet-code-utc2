@@ -1,12 +1,14 @@
 from fastapi import APIRouter
 
 from app.api import (
+    admin_roadmap,
     auth,
     classrooms,
     courses,
     enrollments,
     exams,
     lessons,
+    practice,
     problems,
     submissions,
     tags,
@@ -32,3 +34,5 @@ api_router.include_router(tags.router)
 api_router.include_router(ai_review.router)
 api_router.include_router(ai_review.admin_router)
 api_router.include_router(judge0.router)
+api_router.include_router(practice.router)
+api_router.include_router(admin_roadmap.router)

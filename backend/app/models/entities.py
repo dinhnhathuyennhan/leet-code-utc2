@@ -123,6 +123,15 @@ class Problem(SQLModel, table=True):
     end_datetime: datetime = Field(sa_type=UTCDateTime)
     total_number_testcase: int = Field(default=0)
     report: str | None = Field(default=None, max_length=255)
+    # Bài ngân hàng mà bản sao trong lớp được chép ra; NULL với bài ngân hàng và bài tạo
+    # thẳng trong lớp. Giải bản sao được tính là đã giải bài nguồn ở khu luyện tập.
+    source_problem_id: int | None = Field(
+        default=None, foreign_key="problem.problem_id", ondelete="SET NULL", index=True
+    )
+    # Admin tắt để giữ kín bài, không cho luyện tập (chỉ có nghĩa với bài ngân hàng).
+    practice_enabled: bool = Field(default=True, sa_column_kwargs={"server_default": true()})
+    # Lần gần nhất sửa testcase; bài nộp trước mốc này không hiện kết quả từng testcase.
+    testcases_updated_at: datetime | None = Field(default=None, sa_type=UTCDateTime)
 
     lesson: Lesson | None = Relationship(back_populates="problems")
     testcases: list["Testcase"] = Relationship(back_populates="problem")
@@ -194,6 +203,10 @@ class Submission(SQLModel, table=True):
     testcase_results: list[dict] | None = Field(default=None, sa_type=JSON)
     # Lease của worker đang chấm bài (status processing); NULL khi không ai giữ quyền chấm.
     grading_claimed_at: datetime | None = Field(default=None, sa_type=UTCDateTime)
+    # Tổng testcase lúc chấm; NULL với bài chấm trước khi có cột này (dùng tổng của đề).
+    total_testcases: int | None = None
+    # Lần gần nhất vào hàng đợi chấm; submitted_datetime giữ nguyên khi chấm lại.
+    queued_at: datetime | None = Field(default=None, sa_type=UTCDateTime)
     # Lượt thi tạo ra bài nộp này; NULL với bài nộp của buổi học.
     exam_attempt_id: int | None = Field(
         default=None, foreign_key="exam_attempt.attempt_id", index=True
@@ -298,3 +311,66 @@ class AIReviewUsage(SQLModel, table=True):
     submission_id: int = Field(foreign_key="submission.submission_id")
     attempt_no: int
     created_at: datetime = Field(sa_type=UTCDateTime)
+
+
+# ==================== PRACTICE ROADMAP ====================
+class RoadmapStage(SQLModel, table=True):
+    """Một chặng của lộ trình luyện tập (docs/proposals/practice-roadmap.md)."""
+
+    __tablename__ = "roadmap_stage"
+
+    stage_id: int | None = Field(default=None, primary_key=True)
+    position: int
+    title_vi: str = Field(max_length=255)
+    title_en: str = Field(max_length=255)
+    summary_vi: str = Field(default="")
+    summary_en: str = Field(default="")
+    # Bài đọc dạng markdown
+    reading_vi: str = Field(default="")
+    reading_en: str = Field(default="")
+    status: str = Field(default="draft", max_length=20)  # draft | published
+
+
+class RoadmapItem(SQLModel, table=True):
+    """Bài ngân hàng nằm trong một chặng; mỗi bài chỉ thuộc một chặng."""
+
+    __tablename__ = "roadmap_item"
+    __table_args__ = (UniqueConstraint("problem_id", name="uq_roadmap_item_problem"),)
+
+    item_id: int | None = Field(default=None, primary_key=True)
+    stage_id: int = Field(
+        foreign_key="roadmap_stage.stage_id", ondelete="CASCADE", index=True
+    )
+    # RESTRICT: không xoá được bài đang nằm trong chặng
+    problem_id: int = Field(foreign_key="problem.problem_id", ondelete="RESTRICT")
+    section: str = Field(max_length=20)  # practice | apply | challenge
+    position: int
+
+
+class ProblemSolve(SQLModel, table=True):
+    """Sinh viên đã giải một bài; bản sao trong lớp được ghi theo bài nguồn (nếu có)."""
+
+    __tablename__ = "problem_solve"
+
+    student_id: uuid.UUID = Field(foreign_key="user.user_id", primary_key=True)
+    # CASCADE là bắt buộc: thiếu nó thì xoá cưỡng bức khoá học có bài đã giải luôn thất bại
+    problem_id: int = Field(
+        foreign_key="problem.problem_id", primary_key=True, ondelete="CASCADE", index=True
+    )
+    # Giờ nộp (không phải giờ chấm xong) của bài nộp accepted sớm nhất
+    first_solved_at: datetime = Field(sa_type=UTCDateTime)
+    counts_for_streak: bool = Field(default=True)
+
+
+class StudentStage(SQLModel, table=True):
+    """Chặng đã mở với một sinh viên; đã mở hoặc đã qua thì không khoá lại."""
+
+    __tablename__ = "student_stage"
+
+    student_id: uuid.UUID = Field(foreign_key="user.user_id", primary_key=True)
+    stage_id: int = Field(
+        foreign_key="roadmap_stage.stage_id", primary_key=True, ondelete="CASCADE", index=True
+    )
+    unlocked_at: datetime = Field(sa_type=UTCDateTime)
+    passed_at: datetime | None = Field(default=None, sa_type=UTCDateTime)
+    passed_via: str | None = Field(default=None, max_length=20)  # completed | skipped

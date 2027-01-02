@@ -298,13 +298,23 @@ class TestAdminProblemTestcasesAndPreview:
         self, session, problem_bank_problem, problem_admin, problem_student,
         problem_testcase_factory, problem_submission_factory,
     ):
+        """Bài ngân hàng: còn bài đang chấm là 409, đã chấm xong thì sửa được."""
         problem_testcase_factory(problem_bank_problem)
-        problem_submission_factory(problem_bank_problem, problem_student)
+        submission = problem_submission_factory(
+            problem_bank_problem, problem_student, status="pending"
+        )
+        mutation = AdminTestcaseMutation(input=[[1, 2], 3], expected_output=[0, 1])
         with pytest.raises(ConflictError):
             problem_service.add_admin_testcase(
-                session, problem_bank_problem.problem_id,
-                AdminTestcaseMutation(input=[1], expected_output=2), problem_admin,
+                session, problem_bank_problem.problem_id, mutation, problem_admin,
             )
+
+        submission.status = "wrong_answer"
+        session.flush()
+        updated = problem_service.add_admin_testcase(
+            session, problem_bank_problem.problem_id, mutation, problem_admin,
+        )
+        assert updated.total_number_testcase == 2
 
     # Bản sao đã gắn vào buổi học do giảng viên chủ lớp quản lý: Admin không sửa testcase
     # qua endpoint ngân hàng đề.

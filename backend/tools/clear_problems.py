@@ -1,4 +1,4 @@
-"""Xoá đề cũ (cùng testcase, bài nộp, lượt AI review) trước khi import lại đề theo chữ ký hàm.
+"""Xoá đề cũ (cùng testcase, bài nộp, lượt AI review, dữ liệu luyện tập) trước khi import lại đề theo chữ ký hàm.
 
 Mặc định chỉ CHẠY THỬ: in số dòng sẽ xoá rồi rollback, không đổi gì trong DB. Phải truyền
 ``--yes`` mới thực sự xoá. Luôn ``pg_dump`` backup trước (docs/problem-data-reset-guide.md).
@@ -9,9 +9,11 @@ Phạm vi:
 - ``--all``: mọi đề, kể cả đề đã có chữ ký.
 
 Bảng ``ai_review_usage``, ``submission``, ``testcase`` có khoá ngoại tới ``problem`` mà không
-``ON DELETE CASCADE``, nên script xoá theo đúng thứ tự trong một transaction, rồi đếm lại
+``ON DELETE CASCADE``, ``roadmap_item`` thì chặn xoá đề (RESTRICT), nên script xoá theo đúng thứ
+tự trong một transaction, rồi đếm lại
 ``lesson.total_number_assignment`` của các buổi học bị ảnh hưởng. Buổi học, lớp, tài khoản
-và tag giữ nguyên.
+và tag giữ nguyên. Chặng của lộ trình cũng giữ nguyên nhưng mất các bài bị xoá: chặng đang công
+bố có thể không còn đủ bài.
 
 Usage (trong ``backend/``, đọc kết nối DB từ ``.env`` ở gốc repo như backend)::
 
@@ -23,10 +25,19 @@ import argparse
 import sys
 from dataclasses import dataclass
 
-from sqlalchemy import Text, cast, delete, func, or_, select, update
+from sqlalchemy import Text, cast, delete, func, inspect, or_, select, update
 from sqlmodel import Session
 
-from app.models import AIReviewUsage, Lesson, Problem, ProblemTag, Submission, Testcase
+from app.models import (
+    AIReviewUsage,
+    Lesson,
+    Problem,
+    ProblemSolve,
+    ProblemTag,
+    RoadmapItem,
+    Submission,
+    Testcase,
+)
 
 
 @dataclass(frozen=True)
@@ -38,6 +49,8 @@ class ClearCounts:
     submissions: int
     ai_review_usages: int
     problem_tags: int
+    roadmap_items: int
+    problem_solves: int
     lessons: int
 
 
@@ -53,6 +66,15 @@ def _count(session: Session, model, column, problem_ids) -> int:
     return session.execute(
         select(func.count()).select_from(model).where(column.in_(problem_ids))
     ).scalar_one()
+
+
+def _has_table(session: Session, model) -> bool:
+    """Script còn chạy trên DB chưa có migration khu luyện tập (đề cũ phải xoá trước khi upgrade)."""
+    return inspect(session.connection()).has_table(model.__tablename__)
+
+
+def _count_practice(session: Session, model, problem_ids) -> int:
+    return _count(session, model, model.problem_id, problem_ids) if _has_table(session, model) else 0
 
 
 def count_targets(session: Session, include_all: bool = False) -> ClearCounts:
@@ -74,6 +96,8 @@ def count_targets(session: Session, include_all: bool = False) -> ClearCounts:
         submissions=_count(session, Submission, Submission.problem_id, problem_ids),
         ai_review_usages=_count(session, AIReviewUsage, AIReviewUsage.problem_id, problem_ids),
         problem_tags=_count(session, ProblemTag, ProblemTag.problem_id, problem_ids),
+        roadmap_items=_count_practice(session, RoadmapItem, problem_ids),
+        problem_solves=_count_practice(session, ProblemSolve, problem_ids),
         lessons=lessons,
     )
 
@@ -87,7 +111,10 @@ def clear_problems(session: Session, include_all: bool = False, apply: bool = Fa
         .where(Problem.problem_id.in_(problem_ids), Problem.lesson_id.is_not(None))
     ).scalars())
     try:
-        # Thứ tự theo khoá ngoại: ai_review_usage ⇒ submission ⇒ testcase ⇒ problem_tag ⇒ problem
+        # Thứ tự theo khoá ngoại: các bảng trỏ tới problem trước, problem sau cùng
+        for model in (RoadmapItem, ProblemSolve):
+            if _has_table(session, model):
+                session.execute(delete(model).where(model.problem_id.in_(problem_ids)))
         session.execute(delete(AIReviewUsage).where(AIReviewUsage.problem_id.in_(problem_ids)))
         session.execute(delete(Submission).where(Submission.problem_id.in_(problem_ids)))
         session.execute(delete(Testcase).where(Testcase.problem_id.in_(problem_ids)))
@@ -123,6 +150,8 @@ def _print_counts(counts: ClearCounts, include_all: bool, applied: bool) -> None
     print(f"  - bài nộp:       {counts.submissions}")
     print(f"  - lượt AI review: {counts.ai_review_usages}")
     print(f"  - gắn tag:       {counts.problem_tags}")
+    print(f"  - bài trong chặng: {counts.roadmap_items}")
+    print(f"  - lượt đã giải:   {counts.problem_solves}")
     if not applied:
         print("Đây là chạy thử, DB không thay đổi. Backup DB rồi chạy lại với --yes để xoá thật.")
 

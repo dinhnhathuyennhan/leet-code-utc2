@@ -37,6 +37,10 @@ AUTHN_TOKEN=<token giống JUDGE0_AUTH_TOKEN trong .env>
 # Hành vi API
 ENABLE_WAIT_RESULT=false
 MAX_QUEUE_SIZE=200
+# Số worker chạy song song, nên bằng số vCPU của máy Judge0. Để trống thì Judge0 1.13.1 dùng 2*nproc.
+# Tối thiểu 2: backend có hai hàng đợi (bài trên lớp, bài luyện tập), mỗi hàng đợi cần ít nhất 1.
+# GRADING_WORKERS + PRACTICE_GRADING_WORKERS trong .env không nên vượt số này.
+COUNT=4
 ENABLE_PER_PROCESS_AND_THREAD_TIME_LIMIT=true
 ENABLE_PER_PROCESS_AND_THREAD_MEMORY_LIMIT=true
 
@@ -65,7 +69,7 @@ openssl rand -hex 24   # dùng cho AUTHN_TOKEN
 
 Kết quả review production `1.0.0-rc.1` (19/11/2026): Judge0 chạy testcase **gần như tuần tự**. Một bài lặp vô hạn trên đề 50 test chiếm máy chấm khoảng 237 s, nên bài của sinh viên khác phải xếp hàng (và "Kiểm tra đáp án" với `RUN_TIMEOUT_SECONDS=10` bị quá giờ).
 
-- **Tăng số worker:** đặt `COUNT=<số worker>` trong `judge0.conf` (biến của Judge0 cho số tiến trình worker chạy song song), rồi chạy `docker compose restart workers`. Chọn bằng số vCPU của máy Judge0. EC2 1–2 vCPU chỉ đủ cho nhóm nhỏ, nên nâng lên loại 4 vCPU trước buổi thi hoặc demo. Cũng đặt `GRADING_WORKERS` ở backend bằng số này.
+- **Tăng số worker:** đặt `COUNT=<số worker>` trong `judge0.conf` (biến của Judge0 cho số tiến trình worker chạy song song), rồi chạy `docker compose restart workers` trên máy Judge0 riêng, hoặc `docker compose up -d judge0-workers` với compose của repo này (máy dùng file ghi đè cgroup v2 thì giữ đủ các cờ `-f` như lúc dựng, xem mục "Về cgroup v2"). Chọn bằng số vCPU của máy Judge0; mẫu đặt 4. Để trống thì Judge0 1.13.1 dùng `2*nproc`. EC2 1–2 vCPU chỉ đủ cho nhóm nhỏ, nên nâng lên loại 4 vCPU trước buổi thi hoặc demo. Ở backend, đặt `GRADING_WORKERS + PRACTICE_GRADING_WORKERS` (bài trên lớp và bài luyện tập) không vượt số này; `COUNT=4` thì đặt 3 và 1. `COUNT` tối thiểu là 2 vì mỗi hàng đợi cần ít nhất 1 worker. Máy đang chạy không tự nhận giá trị mới từ file mẫu, phải tự sửa `.env` và `judge0.conf`.
 - **Kiểm tra:** gửi 2 bài lặp vô hạn cùng lúc (Admin, `POST /problems/{id}/run-preview` ở 2 tab). Nếu tổng thời gian vẫn gấp đôi một bài, các worker chưa chạy song song.
 - **Backend chấm theo lô** `GRADING_CHUNK_SIZE` (mặc định 10 test). Lô có test quá thời gian thì không gửi các lô sau (test còn lại có trạng thái `skipped`), và lô lỗi biên dịch cũng dừng. Xem docs/api-design-submission.md, mục "Chấm theo lô và dừng sớm".
 - **Không chấm trùng:** mỗi bài chỉ một worker giữ quyền chấm (lease `GRADING_LEASE_SECONDS`, mặc định 120 s, gia hạn trong lúc chờ Judge0). Backend restart giữa chừng thì sau tối đa một lease bài được chấm lại. Xem docs/api-design-submission.md, mục "Nhận bài chấm và chống chấm trùng".
@@ -196,6 +200,28 @@ curl -s -H "X-Auth-Token: <JUDGE0_AUTH_TOKEN>" http://localhost:2358/about
 # Chấm thử đủ 5 ngôn ngữ + các trạng thái kết quả (cần backend chạy)
 cd backend && python -m tools.live_judge_check
 ```
+
+### Chấm lời giải tham khảo của lộ trình
+
+> Bài tập, lời giải mẫu và testcase ẩn **không nằm trong repo này** vì repo công khai. Chép thư mục nội dung vào `content/roadmap/` (đã có trong `.gitignore`), hoặc thêm `--content-dir <đường dẫn>` vào các lệnh bên dưới.
+
+`tools.roadmap_judge_check` chấm lời giải trong `content/roadmap/` trên Judge0 thật, bằng đúng hàm chấm bài nộp của backend. Chạy trước khi nạp bài mới vào hệ thống. Python lấy từ `solutions.json`, JavaScript/C/C++/Java từ `reference/NN.{js,c,cpp,java}` (NN là thứ tự trong `problems.json`).
+
+Công cụ không đọc `.env` và không dùng DB, nên phải đặt hai biến môi trường trong terminal:
+
+```powershell
+cd backend
+$env:JUDGE0_URL = "http://localhost:2358"; $env:JUDGE0_AUTH_TOKEN = "<AUTHN_TOKEN trong judge0.conf>"
+python -m tools.roadmap_judge_check                                  # mọi chặng đã có bài, cả 5 ngôn ngữ
+python -m tools.roadmap_judge_check --stage 2 --stage 3 --language c --language java --json ket-qua.json
+# Đo một lời giải chậm: đạt khi nó bị quá thời gian
+python -m tools.roadmap_judge_check --stage 2 --problem 4 --source cham.cpp --expect time_limit_exceeded
+```
+
+- Mỗi dòng gồm kết quả, số test đạt, thời gian CPU lớn nhất của một testcase trên giới hạn, và bộ nhớ lớn nhất của một lượt chạy. Dùng quá 50% giới hạn thời gian thì có cảnh báo, nhưng vẫn tính là đạt.
+- Mã thoát: 0 khi mọi ca như mong đợi, 1 khi có ca khác mong đợi (kể cả thiếu file lời giải) hoặc có lời giải thừa không ứng với bài nào, 2 khi sai tham số hoặc cấu hình. Chặng chưa có `problems.json` bị bỏ qua và được liệt kê ở đầu kết quả.
+- Giới hạn lấy từ giá trị mặc định trong `backend/app/core/config.py`. Biến môi trường đang có trong terminal vẫn ghi đè được, vd `JUDGE_LANGUAGES`, `JUDGE0_MAX_CPU_TIME_SECONDS`, `JUDGE0_MAX_WALL_TIME_SECONDS`, `JUDGE_CASES_PER_RUN`, `JUDGE_RUN_MAX_BYTES`. Công cụ không biết cấu hình riêng của máy chủ đang chạy backend: máy chủ đặt khác thì phải đặt cùng giá trị trong terminal trước khi đo.
+- Địa chỉ khác `localhost`/`127.0.0.1` bị từ chối, trừ khi thêm `--allow-remote`. `--jobs` (mặc định 2) không nên vượt số worker Judge0, nếu không số đo thời gian bị nhiễu.
 
 ### Kiểm tra luồng sinh viên và AI review (E2E Playwright)
 

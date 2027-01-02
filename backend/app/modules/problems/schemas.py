@@ -134,6 +134,9 @@ class ProblemDetailResponse(BaseModel):
     submitted_count: int | None = None
     testcases: list[ProblemTestcaseResponse]
     supported_languages: list[str] = Field(default_factory=list)
+    # Trạng thái ở khu luyện tập; None với Sinh viên.
+    practice_enabled: bool | None = None
+    in_roadmap: bool | None = None
 
 
 # Contract cập nhật nội dung bài tập theo đúng các thuộc tính đang có trong models.py.
@@ -250,6 +253,9 @@ class ProblemListItemResponse(BaseModel):
     total_number_testcase: int
     tags: list[TagResponse] = Field(default_factory=list)
     supported_languages: list[str] = Field(default_factory=list)
+    # Trạng thái ở khu luyện tập; None với Sinh viên.
+    practice_enabled: bool | None = None
+    in_roadmap: bool | None = None
 
 
 class ProblemListResponse(BaseModel):
@@ -306,6 +312,8 @@ class ProblemUpdateRequest(BaseModel):
     testcases: list[ProblemTestcaseUpdate] | None = Field(
         default=None, min_length=MIN_PROBLEM_TESTCASES, max_length=MAX_PROBLEM_TESTCASES
     )
+    # Cho phép luyện tập bài này; null: giữ nguyên.
+    practice_enabled: bool | None = None
 
     @model_validator(mode="before")
     @classmethod

@@ -7,6 +7,7 @@ from contextlib import contextmanager
 from dataclasses import replace
 from datetime import datetime, timedelta
 from typing import Any
+from uuid import UUID
 
 from sqlalchemy import and_, or_, update
 from sqlmodel import Session, func, select
@@ -23,6 +24,7 @@ from app.modules.courses.access import (
     get_lesson_in_course,
     get_problem_in_lesson,
 )
+from app.modules.practice import progress
 from app.modules.submissions.judge0 import grading_queue
 from app.modules.submissions.judge0.signature.drivers import build_source, cases_stdin
 from app.modules.submissions.judge0.signature.problem import (
@@ -61,7 +63,7 @@ GRADING_TIMEOUT_SECONDS = config.GRADING_TIMEOUT_SECONDS
 GRADE_RETRY_DELAY_SECONDS = config.GRADE_RETRY_DELAY_SECONDS
 # Bài active quá hạn này bị coi là hỏng: không còn chặn sinh viên nộp lại, và thôi chấm thử lại
 PENDING_TTL = timedelta(minutes=config.PENDING_TTL_MINUTES)
-_ACTIVE_STATUSES = ("pending", "processing")
+ACTIVE_STATUSES = ("pending", "processing")
 # Thời hạn giữ quyền chấm một bài: worker gia hạn trong lúc chờ Judge0 (heartbeat). Quá hạn
 # mà chưa gia hạn thì coi worker đã chết (backend bị dừng giữa chừng) và worker khác được nhận.
 GRADING_LEASE = timedelta(seconds=config.GRADING_LEASE_SECONDS)
@@ -93,17 +95,22 @@ def _build_source(problem: Problem, language: str, code: str, marker: str | None
     return build_source(signature, language, code, marker or new_result_marker(), case_cpu)
 
 _run_slots = threading.BoundedSemaphore(config.RUN_CONCURRENCY)
+_practice_run_slots = threading.BoundedSemaphore(config.PRACTICE_RUN_CONCURRENCY)
 _running_users: set[str] = set()
 _running_lock = threading.Lock()
 
 
 @contextmanager
-def _run_slot(user_id: str):
-    """Mỗi sinh viên một lượt Run tại một thời điểm, và giới hạn tổng số lượt Run đang chạy."""
+def _run_slot(user_id: UUID | str, practice: bool = False):
+    """Mỗi sinh viên một lượt Run tại một thời điểm, và giới hạn tổng số lượt Run đang chạy.
+
+    Lớp học và khu luyện tập có hạn mức tổng riêng, nhưng dùng chung giới hạn mỗi sinh viên.
+    """
+    slots = _practice_run_slots if practice else _run_slots
     with _running_lock:
         if user_id in _running_users:
             raise ConflictError("Bạn đang có một lượt chạy thử, vui lòng đợi kết quả")
-        if not _run_slots.acquire(blocking=False):
+        if not slots.acquire(blocking=False):
             raise JudgeBusyError("Hệ thống đang có nhiều lượt chạy thử, vui lòng thử lại sau vài giây")
         _running_users.add(user_id)
     try:
@@ -111,7 +118,7 @@ def _run_slot(user_id: str):
     finally:
         with _running_lock:
             _running_users.discard(user_id)
-        _run_slots.release()
+        slots.release()
 
 
 def _get_student_problem(
@@ -434,20 +441,25 @@ def run(
     current_user: User,
 ) -> RunResponse:
     problem = _get_student_problem(session, course_id, lesson_id, problem_id, current_user)
-    return run_samples(session, problem, data, current_user)
+    return run_problem(session, problem, data, current_user.user_id)
 
 
-def run_samples(session: Session, problem: Problem, data: CodeRequest, current_user: User) -> RunResponse:
-    """Chạy code với testcase mẫu của ``problem`` (đã kiểm tra quyền ở hàm gọi).
+def run_problem(
+    session: Session,
+    problem: Problem,
+    data: CodeRequest,
+    user_id: UUID,
+    *,
+    practice: bool = False,
+) -> RunResponse:
+    """Chạy thử với testcase mẫu, dùng chung cho buổi học, bài kiểm tra và khu luyện tập.
 
-    Dùng chung cho "Chạy thử" của buổi học và của bài kiểm tra.
+    Người gọi đã kiểm tra quyền; hàm này đóng ``session``.
     """
-    user_id = current_user.user_id
-    problem_id = problem.problem_id
     samples = list(
         session.exec(
             select(Testcase)
-            .where(Testcase.problem_id == problem_id, Testcase.is_sample == True)  # noqa: E712
+            .where(Testcase.problem_id == problem.problem_id, Testcase.is_sample == True)  # noqa: E712
             .order_by(Testcase.testcase_id)
         ).all()
     )
@@ -455,7 +467,7 @@ def run_samples(session: Session, problem: Problem, data: CodeRequest, current_u
         raise ConflictError("Bài tập chưa có testcase mẫu để chạy thử")
     session.close()  # trả kết nối DB về pool trước khi chờ Judge0 (tối đa RUN_TIMEOUT_SECONDS)
 
-    with _run_slot(user_id):
+    with _run_slot(user_id, practice):
         judged = _judge_testcases(problem, data, samples, RUN_TIMEOUT_SECONDS)
     cases = [
         RunCaseResponse(
@@ -558,6 +570,60 @@ def _compile_output_of(
     return HIDDEN_COMPILE_ERROR_NOTE if found_hidden_error else None
 
 
+def _require_submittable(problem: Problem, data: CodeRequest) -> None:
+    """Bài phải có testcase và hỗ trợ ngôn ngữ đã chọn."""
+    if not problem.total_number_testcase:
+        raise ConflictError("Bài tập chưa có testcase để chấm")
+    _build_source(problem, data.language, data.code)
+
+
+def queued_since():
+    """Biểu thức SQL: lúc bài vào hàng đợi (bài cũ chưa có ``queued_at`` thì lấy giờ nộp).
+
+    Dùng cho khu luyện tập. ``submit`` trên lớp xét "đang chấm" theo ``submitted_datetime``.
+    """
+    return func.coalesce(Submission.queued_at, Submission.submitted_datetime)
+
+
+def create_submission(
+    session: Session, problem: Problem, data: CodeRequest, user_id: UUID
+) -> Submission:
+    """Thêm bài nộp ``pending`` rồi flush.
+
+    Người gọi tự kiểm tra quyền và bài đang chấm, tự commit rồi enqueue.
+    """
+    _require_submittable(problem, data)
+    now = now_utc()
+    submission = Submission(
+        problem_id=problem.problem_id,
+        student_id=user_id,
+        language=data.language,
+        submitted_code=data.code,
+        status="pending",
+        submitted_datetime=now,
+        queued_at=now,
+    )
+    session.add(submission)
+    session.flush()
+    return submission
+
+
+def requeue_submission(session: Session, submission: Submission) -> None:
+    """Đặt bài về ``pending`` để chấm lại từ đầu, giữ nguyên giờ nộp.
+
+    Người gọi tự kiểm tra quyền và trạng thái, tự commit rồi enqueue.
+    """
+    submission.status = "pending"
+    submission.queued_at = now_utc()
+    submission.passed_count = 0
+    submission.total_testcases = None
+    submission.compile_output = None
+    submission.judge_tokens = None
+    submission.testcase_results = None
+    submission.grading_claimed_at = None
+    session.add(submission)
+
+
 def submit(
     session: Session,
     course_id: str,
@@ -569,9 +635,7 @@ def submit(
     problem = _get_student_problem(session, course_id, lesson_id, problem_id, current_user)
     if as_utc(problem.end_datetime) < now_utc():
         raise SubmissionClosedError("Bài tập đã hết hạn nộp")
-    if not problem.total_number_testcase:
-        raise ConflictError("Bài tập chưa có testcase để chấm")
-    _build_source(problem, data.language, data.code)  # kiểm tra ngôn ngữ được hỗ trợ trước khi lưu
+    _require_submittable(problem, data)  # báo lỗi đề/ngôn ngữ trước lỗi "đang được chấm"
 
     active = session.exec(
         select(func.count())
@@ -579,22 +643,15 @@ def submit(
         .where(
             Submission.problem_id == problem_id,
             Submission.student_id == current_user.user_id,
-            Submission.status.in_(_ACTIVE_STATUSES),
+            Submission.status.in_(ACTIVE_STATUSES),
+            # Theo giờ nộp, không theo queued_at: giảng viên chấm lại bài cũ không được chặn nộp mới
             Submission.submitted_datetime >= now_utc() - PENDING_TTL,
         )
     ).one()
     if active:
         raise ConflictError("Bạn có bài nộp đang được chấm, vui lòng đợi kết quả")
 
-    submission = Submission(
-        problem_id=problem_id,
-        student_id=current_user.user_id,
-        language=data.language,
-        submitted_code=data.code,
-        status="pending",
-        submitted_datetime=now_utc(),
-    )
-    session.add(submission)
+    submission = create_submission(session, problem, data, current_user.user_id)
     session.commit()
     session.refresh(submission)
     return submission
@@ -668,7 +725,15 @@ class _GradingClaim:
         return result.rowcount == 1
 
 
-def _claim_submission(submission_id: int) -> _GradingClaim | None:
+def _schedule_retry(submission_id: int, delay_seconds: float, practice: bool) -> None:
+    """Hẹn chấm lại ở đúng hàng đợi của bài."""
+    if practice:
+        grading_queue.enqueue(submission_id, delay_seconds, practice=True)
+    else:
+        grading_queue.enqueue(submission_id, delay_seconds)
+
+
+def _claim_submission(submission_id: int, practice: bool = False) -> _GradingClaim | None:
     """Nhận quyền chấm bằng một UPDATE có điều kiện (an toàn khi nhiều worker/backend cùng chạy).
 
     Nhận được khi bài đang ``pending``, hoặc ``processing`` mà lease đã hết hạn (worker cũ
@@ -713,7 +778,7 @@ def _claim_submission(submission_id: int) -> _GradingClaim | None:
             submission_id,
             expires_in,
         )
-        grading_queue.enqueue(submission_id, expires_in + 1)
+        _schedule_retry(submission_id, expires_in + 1, practice)
     return None
 
 
@@ -818,9 +883,12 @@ def _testcase_results(
     ]
 
 
-def grade_submission(submission_id: int) -> None:
-    """Chạy trong worker nền: mở Session riêng và không giữ kết nối DB trong lúc chờ Judge0."""
-    claim = _claim_submission(submission_id)
+def grade_submission(submission_id: int, practice: bool = False) -> None:
+    """Chạy trong worker nền: mở Session riêng và không giữ kết nối DB trong lúc chờ Judge0.
+
+    ``practice``: bài đang ở hàng đợi luyện tập, mọi lần hẹn chấm lại phải quay về hàng đợi đó.
+    """
+    claim = _claim_submission(submission_id, practice)
     if claim is None:
         return
 
@@ -852,11 +920,11 @@ def grade_submission(submission_id: int) -> None:
                 tokens, marker = submission.judge_tokens, submission.result_marker
             else:
                 tokens, marker = None, new_result_marker()
-            submitted_at = as_utc(submission.submitted_datetime)
+            queued_at = as_utc(submission.queued_at or submission.submitted_datetime)
     except Exception:
         # Vẫn đang giữ lease: hẹn chấm lại khi lease hết hạn thay vì để bài treo tới lần restart
         logger.exception("Không đọc được bài nộp để chấm, submission_id=%s", submission_id)
-        grading_queue.enqueue(submission_id, GRADING_LEASE.total_seconds() + 1)
+        _schedule_retry(submission_id, GRADING_LEASE.total_seconds() + 1, practice)
         return
 
     retry = False
@@ -887,7 +955,7 @@ def grade_submission(submission_id: int) -> None:
         return
     except Judge0Error:
         logger.warning("Judge0 không khả dụng khi chấm, submission_id=%s", submission_id)
-        if now_utc() - submitted_at > PENDING_TTL:
+        if now_utc() - queued_at > PENDING_TTL:
             status = "internal_error"
         else:
             status, retry = "pending", True
@@ -898,6 +966,7 @@ def grade_submission(submission_id: int) -> None:
     saved = claim.finish(
         status=status,
         passed_count=passed_count,
+        total_testcases=None if retry else len(testcases),  # chưa chấm xong thì chưa chốt tổng
         compile_output=compile_output,
         testcase_results=results,
     )
@@ -910,20 +979,20 @@ def grade_submission(submission_id: int) -> None:
         return
 
     if retry:
-        grading_queue.enqueue(submission_id, GRADE_RETRY_DELAY_SECONDS)
+        _schedule_retry(submission_id, GRADE_RETRY_DELAY_SECONDS, practice)
+    elif status == "accepted":
+        # Kết quả đã commit: lỗi ghi tiến độ không được ảnh hưởng, phần thiếu được bù lần sau.
+        try:
+            progress.record_accepted(submission_id, engine)
+        except Exception:
+            logger.exception("Không ghi được tiến độ luyện tập, submission_id=%s", submission_id)
 
 
 def regrade(session: Session, submission_id: int, current_user: User) -> Submission:
     submission = get_visible_submission(session, submission_id, current_user)[0]  # raise nếu không đủ quyền xem
     if submission.status != "internal_error":
         raise ConflictError("Chỉ chấm lại được bài bị lỗi hệ thống chấm")
-    submission.status = "pending"
-    submission.passed_count = 0
-    submission.compile_output = None
-    submission.judge_tokens = None
-    submission.testcase_results = None
-    submission.grading_claimed_at = None
-    session.add(submission)
+    requeue_submission(session, submission)
     session.commit()
     session.refresh(submission)
     grading_queue.enqueue(submission.submission_id)
@@ -938,14 +1007,19 @@ def get_result(session: Session, submission_id: int, current_user: User) -> Subm
             Submission.problem_id,
             Submission.status,
             Submission.passed_count,
+            Submission.total_testcases,
             Submission.compile_output,
         ).where(Submission.submission_id == submission_id)
     ).first()
     if submission is None or submission.student_id != current_user.user_id:
         raise NotFoundError("Không tìm thấy bài nộp")
-    total = session.exec(
-        select(func.count()).select_from(Testcase).where(Testcase.problem_id == submission.problem_id)
-    ).one()
+    total = submission.total_testcases
+    if total is None:  # chưa chấm xong, hoặc chấm trước khi có cột này
+        total = session.exec(
+            select(func.count())
+            .select_from(Testcase)
+            .where(Testcase.problem_id == submission.problem_id)
+        ).one()
     return SubmissionResultResponse(
         submission_id=submission.submission_id,
         status=submission.status,

@@ -12,11 +12,15 @@ Các phase 0–3 đã xong, phase 4 (AI review) đã chạy được với Ollam
 
 **Chức năng**
 
-- Chấm bài qua Judge0 cho 5 ngôn ngữ (Python, JavaScript, C, C++, Java), có chế độ chấm stdin/stdout.
+- Chấm bài qua Judge0 cho 5 ngôn ngữ (Python, JavaScript, C, C++, Java) theo chữ ký hàm, giống LeetCode. Chế độ stdin/stdout đã bỏ.
 - Hàng đợi chấm có lease, nên khi chạy nhiều worker không bị chấm trùng.
 - Bảng điểm và file xlsx dùng chung một nguồn tính điểm ở backend.
 - Admin quản lý tài khoản (tạo, import Excel, reset mật khẩu, khoá/mở khoá), lớp hành chính và ngân hàng đề. Admin chỉ xem khoá học; mọi thao tác trên khoá học thuộc về giảng viên sở hữu.
 - AI review song ngữ. Sinh viên được dùng 3 lần cho mỗi bài.
+- **Khu luyện tập theo lộ trình** (cập nhật 31/12/2026):
+  - Giai đoạn 1, backend: đã có code. Sinh viên luyện bài ngân hàng theo chặng, qua chặng này thì mở chặng sau; Admin soạn lộ trình, công bố chặng và chấm lại sau khi sửa testcase. Kết quả không tính vào điểm lớp. Xem [api-design-practice.md](api-design-practice.md).
+  - Giai đoạn 1, giao diện và nội dung các chặng: đang làm.
+  - Giai đoạn 2 (lửa cá nhân, bài hôm nay): chưa làm. Xem [proposals/practice-roadmap.md](proposals/practice-roadmap.md).
 - Bảo mật đăng nhập:
   - Sai 5 lần thì email bị chặn tạm.
   - Luật mật khẩu mạnh, kiểm tra cả ở backend.

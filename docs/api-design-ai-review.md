@@ -53,14 +53,16 @@ Code, ngôn ngữ và đề bài luôn được lấy từ database theo `submis
 |---|---|---|
 | 404 | `NOT_FOUND` | Bài nộp không tồn tại hoặc không phải của người gọi |
 | 403 | `FORBIDDEN` | Bài nộp thuộc bài kiểm tra (`exam_attempt_id` khác null): không dùng được AI review, kể cả `GET .../usage` |
-| 409 | `SUBMISSION_NOT_ACCEPTED` | Bài nộp chưa pass toàn bộ testcase |
+| 409 | `SUBMISSION_NOT_ACCEPTED` | Bài nộp chưa pass toàn bộ testcase, so với số testcase **lúc chấm** (`submission.total_testcases`; rỗng thì dùng số testcase hiện tại của đề) |
 | 429 | `AI_REVIEW_LIMIT_REACHED` | Đã dùng hết `AI_REVIEW_MAX_PER_PROBLEM` lượt cho bài này |
+| 409 | `PROBLEM_IN_EXAM` | Sinh viên đang thi một đề có bản sao của bài này; nộp bài thi xong thì dùng lại được (kể cả `GET .../usage`) |
 
 **Quy tắc nghiệp vụ**
 
 - Lượt được giữ **trước** khi gọi Ollama (bảng `ai_review_usage`, unique theo sinh viên, bài và số thứ tự lượt), nên bấm liên tục cũng không vượt giới hạn.
 - Nếu AI lỗi (timeout, mất kết nối, sai schema...) thì lượt vừa giữ được hoàn lại.
 - Giới hạn tính theo **bài tập**, không theo bài nộp. Nộp lại bài mới không làm tăng số lượt.
+- Dùng được cho cả bài nộp luyện tập ([api-design-practice.md](api-design-practice.md)). Bài ngân hàng và bản sao trên lớp là hai bài khác nhau nên lượt tính riêng.
 - **Yêu cầu quyền**: Student, và phải là chủ bài nộp.
 
 ## GET /ai/review/{submission_id}/usage: số lượt còn lại

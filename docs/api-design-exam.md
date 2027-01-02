@@ -92,7 +92,7 @@ Xoá Exam cùng các bài, testcase và lượt cấp thêm của nó. **Respons
 
 ### POST /courses/{course_id}/exams/{exam_id}/problems — Thêm bài có sẵn
 
-**Request body**: `{ "problem_ids": [1, 2] }` (1–50 phần tử, phần tử trùng bị bỏ). Bài nguồn có thể từ ngân hàng đề hoặc từ Lesson/Exam của Course mà Teacher sở hữu. Mỗi bài được sao chép thành bản riêng kèm testcase, với `exam_id` là Exam đích và khung giờ theo Exam. Bài nguồn giữ nguyên.
+**Request body**: `{ "problem_ids": [1, 2] }` (1–50 phần tử, phần tử trùng bị bỏ). Bản sao giữ liên kết tới bài ngân hàng (`source_problem_id`), nên giải đúng trong bài kiểm tra cũng được tính là đã giải bài đó ở khu luyện tập ([api-design-practice.md](api-design-practice.md)). Bài đang nằm trong lộ trình (`in_roadmap`) thì sinh viên đã luyện được trước, không nên dùng làm đề. Bài nguồn có thể từ ngân hàng đề hoặc từ Lesson/Exam của Course mà Teacher sở hữu. Mỗi bài được sao chép thành bản riêng kèm testcase, với `exam_id` là Exam đích và khung giờ theo Exam. Bài nguồn giữ nguyên.
 
 **Response 200 OK**: `ExamResponse` kèm `problems`. **Lỗi**: 403 (kể cả khi không có quyền sao chép bài nguồn), 404, **409** khi đã có lượt làm bài, 422.
 

@@ -3,6 +3,7 @@
 ## Quy ước
 
 - Submission hiện tham chiếu trực tiếp Problem, Student và testcase của Problem.
+- Bài nộp ở khu luyện tập là Submission của Problem bank (`lesson_id = null`): sinh viên nộp, xem và chấm lại qua `/practice/*` ([api-design-practice.md](api-design-practice.md)), không tính vào điểm lớp.
 - Các màn hình Teacher hiện truy vấn Submission qua Problem → Lesson → Course; vì vậy Problem bank (`lesson_id = null`) không thuộc phạm vi các danh sách/chi tiết Submission này. Khi thêm bài bank vào Lesson, hệ thống tạo Problem bản sao với `problem_id` riêng; Submission cũ không được sao chép.
 - Router này chỉ cung cấp chức năng quản lý bài nộp cho Teacher chủ Course (`require_role(Role.TEACHER)`): danh sách bài cần xử lý, chi tiết, ghi feedback/điểm tay, chấm lại.
 - Teacher chỉ xem và xử lý bài thuộc Course mình tạo. **Admin không quản lý bài nộp**: gọi các endpoint `/submissions/pending`, `/submissions/{submission_id}` (GET, PATCH) và `/submissions/{submission_id}/regrade` nhận 403.
@@ -41,7 +42,7 @@ Mỗi bài có `judge_kind` gom status thành 4 nhóm: `accepted`, `pending`, `c
 
 ## GET /submissions/{submission_id} — Chi tiết bài nộp
 
-**Response 200 OK**: `SubmissionDetailResponse`, gồm thông tin Student/Course/Lesson/Problem, code, language, status, compile_output, feedback, passed_count, tổng testcase, submitted_datetime và testcase. Function-call testcase trả input là mảng đối số và output JSON; stdin/stdout testcase trả cả input và output dạng chuỗi.
+**Response 200 OK**: `SubmissionDetailResponse`, gồm thông tin Student/Course/Lesson/Problem, code, language, status, compile_output, feedback, passed_count, tổng testcase, submitted_datetime và testcase. Testcase trả `input` là mảng đối số và `expected_output` là giá trị JSON.
 
 Mỗi phần tử `testcases` có thêm `status` và `time`: kết quả chấm **thật** của testcase đó (`accepted`, `wrong_answer`, `runtime_error`, `time_limit_exceeded`, `compile_error`, `internal_error`, `skipped`). `status = null` với bài nộp chấm trước khi hệ thống lưu kết quả từng test; khi đó giao diện chỉ hiện tổng `passed_count/total_testcases`, không suy ra đúng/sai từng test theo thứ tự.
 
@@ -86,9 +87,15 @@ Chỉ chủ bài nộp (role Student). Bài của người khác trả 404 (khô
 - `testcases`: **chỉ testcase mẫu** (`is_sample = true`), kèm `input`, `expected_output`, `status`, `time`.
 - `testcase_results`: kết quả của **mọi** testcase (cả test ẩn) gồm `index`, `is_sample`, `status`, `time`. Không bao giờ chứa `input`/`expected_output` của test ẩn.
 
+## GET /submissions/{submission_id}/result — Theo dõi kết quả chấm
+
+Chỉ Student là chủ bài nộp; bài của người khác trả 404. Dùng cho cả bài trên lớp và bài luyện tập.
+
+**Response 200 OK**: `submission_id`, `status`, `passed_count`, `total_testcases`, `compile_output`. `total_testcases` là số testcase lúc chấm; chưa chấm xong hoặc bài chấm trước khi có cột này thì là số testcase hiện tại của đề.
+
 ## POST /submissions/{submission_id}/regrade — Chấm lại bài lỗi hệ thống
 
-Teacher (trong phạm vi lớp của mình). Chỉ nhận bài có `status = internal_error`; reset `passed_count`, `compile_output`, token Judge0, `testcase_results` và lease chấm (`grading_claimed_at`), rồi đưa vào hàng đợi chấm.
+Teacher (trong phạm vi lớp của mình). Bài luyện tập không thuộc lớp nào nên trả 404. Chỉ nhận bài có `status = internal_error`; reset `passed_count`, `total_testcases`, `compile_output`, token Judge0, `testcase_results` và lease chấm (`grading_claimed_at`), rồi ghi `queued_at` và đưa vào hàng đợi chấm. `submitted_datetime` giữ nguyên.
 
 **Response 202 Accepted**: `{"submission_id": int, "status": "pending"}`. **409** nếu bài không ở trạng thái `internal_error`; **403** với Student và Admin.
 
@@ -103,12 +110,20 @@ Khi `JUDGE_BATCH_TESTCASES=true` (mặc định), backend gửi mỗi lần ch�
 - `time` của testcase lấy từ lần chạy chung là thời gian CPU của riêng lời gọi hàm, không tính thời gian khởi động trình thông dịch hay JVM.
 - C, C++ và Python chạy mỗi testcase trong một tiến trình con, nên biến toàn cục không giữ giá trị giữa các testcase. Java và JavaScript giữ biến static/toàn cục giữa các testcase của cùng một lần chạy, giống LeetCode. Mỗi testcase vẫn dùng một đối tượng `Solution` mới.
 
+## Hai hàng đợi chấm
+
+Bài trên lớp và bài luyện tập chấm ở hai nhóm worker riêng trong backend, `GRADING_WORKERS` (mặc định 4) và `PRACTICE_GRADING_WORKERS` (mặc định 1), để người luyện tập không làm chậm bài sát hạn trên lớp. Tổng hai số không nên vượt `COUNT` của Judge0. Khi backend khởi động, bài `pending`/`processing` được đưa lại vào đúng hàng đợi của nó.
+
+- `submission.queued_at`: lần gần nhất bài vào hàng đợi. Rỗng thì dùng `submitted_datetime`. Judge0 lỗi thì bài được thử lại cho tới khi quá `PENDING_TTL_MINUTES` tính từ mốc này, sau đó thành `internal_error`.
+- `submission.total_testcases`: số testcase lúc chấm xong; rỗng khi chưa chấm xong và với bài chấm trước khi có cột này. Cần cột này vì testcase của bài bank sửa được sau khi đã có bài nộp.
+- Bài `accepted` (cả trên lớp lẫn luyện tập) được ghi vào tiến độ luyện tập sau khi kết quả đã lưu; bước đó lỗi thì kết quả chấm không đổi.
+
 ## Nhận bài chấm và chống chấm trùng
 
 - Worker nhận bài bằng một UPDATE có điều kiện trên `submission.grading_claimed_at` (lease): chỉ nhận được bài `pending`, hoặc `processing` mà lease trống/đã hết hạn. Nhờ vậy khôi phục lúc khởi động backend và lượt enqueue mới không chấm trùng một bài.
 - Lease mặc định 120 giây (`GRADING_LEASE_SECONDS`). Trong lúc chờ Judge0, worker gia hạn lease mỗi 1/4 thời hạn. Worker chết (backend dừng giữa chừng) thì sau tối đa một lease, worker khác nhận lại bài.
 - Bài đang được worker khác giữ lease thì được hẹn kiểm tra lại lúc lease hết hạn.
-- Mọi lần ghi của worker (lưu token, gia hạn, ghi kết quả) đều kèm điều kiện lease còn đúng giá trị worker đã ghi. Worker mất lease (hết hạn, bị worker khác nhận, hoặc giáo viên sửa `status` qua PATCH) thì bỏ kết quả.
+- Mọi lần ghi của worker (lưu token, gia hạn, ghi kết quả) đều kèm điều kiện lease còn đúng giá trị worker đã ghi. Worker mất lease (hết hạn hoặc bị worker khác nhận) thì bỏ kết quả.
 - Bài nộp bị xoá trong lúc chấm (Admin xoá cưỡng bức lớp học phần) thì worker dừng và bỏ qua, không chấm lại.
 - Ghi kết quả xong thì lease được trả về `null`.
 

@@ -267,6 +267,7 @@ def add_bank_problems(
     exam = _lock_exam(session, course_id, exam_id)
     _assert_no_attempts(session, exam, "Bài kiểm tra đã có sinh viên làm bài, không thể đổi đề")
     problem_ids = list(dict.fromkeys(problem_ids))
+    problem_service._lock_bank_sources(session, problem_ids)
     problem_service.assert_can_copy_problems(session, problem_ids, current_user)
     sources, testcases_by_source = problem_service.load_copy_sources(session, problem_ids)
     for pid in problem_ids:
@@ -657,8 +658,8 @@ def run_in_attempt(
     problem = session.get(Problem, data.problem_id)
     if problem is None or problem.exam_id != attempt.exam_id:
         raise NotFoundError("Không tìm thấy bài trong bài kiểm tra")
-    return judge_service.run_samples(
-        session, problem, CodeRequest(language=data.language, code=data.code), current_user
+    return judge_service.run_problem(
+        session, problem, CodeRequest(language=data.language, code=data.code), current_user.user_id
     )
 
 
